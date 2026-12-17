@@ -301,7 +301,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const BATH_ES = { 'en-suite': 'baño privado', shared: 'baño compartido', 'own toilet': 'aseo propio', 'shower block': 'duchas compartidas' };
       const groups = new Map();
       raw.forEach((r) => {
-        const k = r.kind === 'room' ? ['room', r.beds, r.bathroom, r.price_night].join('|') : 'one|' + r.id;
+        const k = (r.kind === 'room' || r.kind === 'bell_tent') ? [r.kind, r.beds, r.bathroom, r.price_night].join('|') : 'one|' + r.id;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(r);
       });
@@ -316,13 +316,14 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
         const first = g[0];
         const isRoom = first.kind === 'room';
         const bath = first.bathroom === 'shared' ? (es ? BATH_ES.shared : 'shared bathroom') : (es ? (BATH_ES[first.bathroom] || first.bathroom) : first.bathroom);
-        const name = isRoom ? (es ? `Habitación ${String(first.beds || '').toLowerCase()}, ${bath}` : `${first.beds} room, ${bath}`) : (es && first.name_es ? first.name_es : first.name_en);
+        const isTent = first.kind === 'bell_tent' && g.length > 1;
+        const name = isRoom ? (es ? `Habitación ${String(first.beds || '').toLowerCase()}, ${bath}` : `${first.beds} room, ${bath}`) : isTent ? (es ? `Tienda campana, ${String(first.beds || '').toLowerCase()}` : `Bell tent, ${String(first.beds || '').toLowerCase()}`) : (es && first.name_es ? first.name_es : first.name_en);
         const desc = (g.find((x) => x.description_en) || {});
-        return { ...first, photo: r.photo, name_en: name, name_es: name, bathroom: isRoom ? '' : first.bathroom, beds: isRoom ? '' : first.beds, description_en: desc.description_en || '', description_es: desc.description_es || '', count: g.length };
+        return { ...first, photo: r.photo, name_en: name, name_es: name, bathroom: isRoom ? '' : first.bathroom, beds: (isRoom || isTent) ? '' : first.beds, description_en: desc.description_en || '', description_es: desc.description_es || '', count: g.length };
       });
       const KIND_ES = { room: 'Habitación', apartment: 'Apartamento', bell_tent: 'Tienda campana', pitch: 'Parcela' };
       if (d.style === 'table') {
-        const beds = raw.reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
+        const beds = raw.filter((r) => r.kind === 'room' || r.kind === 'bell_tent').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
         const houseBeds = raw.filter((r) => r.kind === 'room').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
         const label = (r) => r.count > 1 ? `${r.count} × ${r.name_en}` : r.name_en;
         body += `<section style="background:#fff"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div><div><b class="serif">${beds}</b><span>${es ? 'en total, con tiendas' : 'in total, with tents'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Por noche' : 'Per night'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom ? `<small>${esc([r.beds, r.bathroom].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(r.price_night) : ''}</span></div>`).join('')}</div></div></section>`;
