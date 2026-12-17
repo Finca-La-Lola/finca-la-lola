@@ -73,6 +73,16 @@ h2.big{font-size:42px;margin:0}
 .fform .consent{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;font-size:14px;line-height:1.45}
 .fform .consent input{width:18px;height:18px;margin-top:2px;flex:none}
 .fmsg{margin:0;font-size:15px}
+.spaces{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:24px}
+.space{background:#fff;border:1px solid #ece5cf;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.space .st{padding:18px 20px 22px;display:flex;flex-direction:column;gap:6px}.space b{font-size:26px;color:${R}}.space i{font-style:normal;font-weight:600;font-size:16px}.space small{color:${GREY};font-size:14px}.space span{font-size:15px;line-height:1.55}
+.pastlist{border-top:1px solid #e4dcc6}.prow{display:grid;grid-template-columns:200px minmax(0,1fr) 220px;gap:16px;padding:16px 0;border-bottom:1px solid #e4dcc6;align-items:baseline}.prow small{color:${R};font-weight:600;font-size:14px}.prow b{font-size:19px}.prow span{color:${GREY}}
+.pq{margin:12px 0 0;padding:0 0 0 0;font-family:'Marcellus SC',serif;font-size:24px;line-height:1.4}.pq cite{display:block;font-family:Figtree,sans-serif;font-style:normal;font-size:14px;color:${GREY};margin-top:8px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.opt{background:#fff;border:1px solid #ece5cf;border-radius:10px;padding:26px;display:flex;flex-direction:column;gap:10px;border-top:6px solid ${Y}}
+.opt2{border-top-color:${R}}.opt3{background:${LY};border-top-color:#7a2a31}
+.opt b{font-size:26px}.opt span{font-size:16px;line-height:1.55;color:${GREY}}.opt strong{color:${R};font-size:17px;margin-top:auto}
+ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;flex-direction:column;gap:10px}ol.steps li::marker{color:${R};font-weight:700}
 @media (max-width:700px){.hero h1{font-size:40px}.hero{height:560px}h2.big{font-size:32px}.wrap{padding:56px 22px}header.site{padding:14px 20px}.figs .g>div+div{border-left:0;margin-top:24px}}
 `;
 
@@ -183,14 +193,16 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   const used = new Set();
   const photo = (block, d, field, labelField, cls, extra) => photoBase(block, d, field, labelField, cls, extra, media, used, edit);
   const kinds = new Set(blocks.map((b) => b.kind));
+  const spaces = kinds.has('spaces') ? (await env.DB.prepare("SELECT * FROM spaces WHERE is_public = 1 AND COALESCE(kind,'practice') <> 'project' ORDER BY sort, id").all()).results : [];
+  const { results: allEvents } = await env.DB.prepare('SELECT * FROM events WHERE is_public = 1 OR status = \'past\' ORDER BY COALESCE(starts_on,\'9999\')').all();
   const rooms = kinds.has('rooms') ? (await env.DB.prepare('SELECT * FROM rooms WHERE is_public = 1 ORDER BY sort, id').all()).results : [];
   const facts = {};
-  if (kinds.has('text_photo') || kinds.has('facts_list') || kinds.has('friends')) {
+  if (kinds.has('text_photo') || kinds.has('facts_list') || kinds.has('friends') || kinds.has('options')) {
     const { results: fr } = await env.DB.prepare('SELECT key, label, value_en, value_es, is_public FROM facts').all();
     fr.forEach((f) => { facts[f.key] = f; });
   }
   const fact = (k) => { const f = facts[k]; if (!f || !f.is_public) return ''; return (es && f.value_es) ? f.value_es : (f.value_en || ''); };
-  const links = { '/stay': '/stay', '/rooms': '/rooms', '/holistic-holidays': '/holistic-holidays', '/rent': '/rent', '/retreats': '/retreats', '/events': '/events', '/contact': '/contact' };
+  const links = { '/retreats-here': '/retreats-here', '/host': '/host', '/stay': '/stay', '/rooms': '/rooms', '/holistic-holidays': '/holistic-holidays', '/rent': '/rent', '/retreats': '/retreats', '/events': '/events', '/contact': '/contact' };
   const link = (v) => links[v] || '/contact';
   let body = '';
   for (const b of blocks) {
@@ -206,7 +218,8 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const links = ['/retreats', '/events', '/stay'];
       body += `<section class="wrap" style="padding-top:16px"><div class="doors">${[1, 2, 3].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/5;'); return `<a href="${links[i - 1]}" style="text-decoration:none;color:inherit;display:block">${p.open}${p.label}</div>${T('h3', 't' + i, 'class="serif"')}${T('p', 'x' + i)}</a>`; }).join('')}</div></section>`;
     } else if (b.kind === 'events') {
-      body += `<section style="background:#fff"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">${T('h2', 'title', 'class="serif big"')}<a href="/events" style="font-weight:600">${T('span', 'link')}</a></div><div class="cards">${events.map((e) => `<a class="card" href="/events"><small>${esc(fmtDates(e))}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(es && e.summary_es ? e.summary_es : (e.summary_en || ''))}</span></a>`).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These cards come from Events in the dashboard. Change dates and wording there.</p>' : ''}</div></section>`;
+      const evs = d.kind ? allEvents.filter((e) => e.is_public && d.kind.split(',').includes(e.kind) && !['past', 'parked'].includes(e.status || '')) : events;
+      body += `<section style="background:#fff"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">${T('h2', 'title', 'class="serif big"')}<a href="/events" style="font-weight:600">${T('span', 'link')}</a></div>${d.intro_en ? T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:760px"') : ''}<div class="cards">${evs.map((e) => `<a class="card" href="/events"><small>${esc(fmtDates(e))}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(es && e.summary_es ? e.summary_es : (e.summary_en || ''))}</span></a>`).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These cards come from Events in the dashboard. Change dates and wording there.</p>' : ''}</div></section>`;
     } else if (b.kind === 'day') {
       const p = photo(b, d, 'photo', 'photo_label', '', 'aspect-ratio:4/5;');
       body += `<section class="wrap split">${p.open}${p.label}</div><div style="display:flex;flex-direction:column;gap:18px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('div', 'rows', 'class="rows"', true)}<a class="btn" href="/stay" style="align-self:flex-start">${T('span', 'btn')}</a></div></section>`;
@@ -217,6 +230,27 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     } else if (b.kind === 'cta') {
       const p = photo(b, d, 'photo', 'photo_label');
       body += `<section class="cta"><div class="split"><div class="txt">${T('p', 'eyebrow', 'class="eye" style="color:#191919"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.55;margin:0"')}<a class="btn" href="/retreats" style="align-self:flex-start">${T('span', 'btn')}</a></div>${p.open}${p.label}</div></div></section>`;
+    } else if (b.kind === 'spaces') {
+      const list = spaces.filter((x) => !d.only || d.only.split(',').includes(x.kind || 'practice'));
+      body += `<section${d.bg === 'white' ? ' style="background:#fff"' : ''}><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="spaces">${list.map((x) => {
+        let ph = x.photo;
+        if (!ph) { const tag = String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim(); const m = pickBest(media, tag, used); if (m) { ph = m.r2_key; used.add(ph); } }
+        const facts2 = [x.size, x.capacity ? (es ? 'Hasta ' + x.capacity + ' personas' : 'Up to ' + x.capacity + ' people') : ''].filter(Boolean).join(' · ');
+        const name = String(es && x.name_es ? x.name_es : x.name_en).replace(/\s*\(.*\)\s*/g, ' ').trim();
+        const tag = es && x.tagline_es ? x.tagline_es : x.tagline_en;
+        const desc = es && x.description_es ? x.description_es : x.description_en;
+        return `<article class="space"><div class="photo ${ph ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"><span class="ph-label">${esc(name)}</span></div><div class="st"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${facts2 ? `<small>${esc(facts2)}</small>` : ''}${desc ? `<span>${esc(desc)}</span>` : ''}</div></article>`;
+      }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Spaces in the dashboard: names, headlines, descriptions, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
+    } else if (b.kind === 'past') {
+      const evs = allEvents.filter((e) => e.status === 'past' && (!d.kind || d.kind.split(',').includes(e.kind)));
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="pastlist">${evs.map((e) => `<div class="prow"><small>${esc(e.date_note || e.starts_on || '')}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(e.who || '')}</span></div>`).join('')}</div>${d.quote_en ? `<blockquote class="pq">${T('span', 'quote')}<cite>${T('span', 'who')}</cite></blockquote>` : ''}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Past events come from Events in the dashboard (status: past).</p>' : ''}</section>`;
+    } else if (b.kind === 'options') {
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="opts">${[1, 2, 3].map((i) => { const f = d['f' + i] ? fact(d['f' + i]) : ''; return `<div class="opt opt${i}">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}<strong>${esc(f || (es ? 'Precio a consultar' : 'Ask us for a price'))}</strong></div>`; }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Prices come from House info (Prices). Empty ones show "Ask us for a price".</p>' : ''}</section>`;
+    } else if (b.kind === 'steps') {
+      const rows = String((es && d.rows_es) ? d.rows_es : (d.rows_en || '')).split('\n').filter(Boolean);
+      body += `<section${d.bg === 'white' ? ' style="background:#fff"' : ''}><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div>${edit ? T('div', 'rows', 'class="steps" style="white-space:pre-line;line-height:2;font-size:17px"', true) : `<ol class="steps">${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>`}</div></div></section>`;
+    } else if (b.kind === 'contact_cta') {
+      body += `<section class="friends"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye" style="color:#F1DDA9"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div><a class="btn" href="/contact" style="background:#F0A33A;color:#191919;font-weight:700">${T('span', 'btn')}</a></div></div></section>`;
     } else if (b.kind === 'values') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:680px"')}</div><div class="vals">${[1, 2, 3, 4, 5, 6].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/3;'); return `<div class="val">${p.open}${p.label}</div>${T('h3', 'v' + i, 'class="serif"')}${T('p', 'x' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'page_hero') {

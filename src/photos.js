@@ -52,7 +52,16 @@ export async function describe(env, id, dataUrl) {
   const m = await env.DB.prepare('SELECT * FROM media WHERE id = ?').bind(id).first();
   if (!m) return { ok: false, error: 'Photo not found' };
   const tags = await tagList(env);
-  const prompt = `You are cataloguing photos for Finca La Lola, a rural finca in Andalucía, Spain, that hosts retreats, festivals and holidays. Describe this photo in one plain, factual sentence of under 25 words, as a person would to a friend (no marketing words). Then choose 2 to 6 tags that fit, only from this list: ${tags.join(', ')}. Reply with JSON only, like {"caption":"...","tags":["...","..."]}.`;
+  const { results: places } = await env.DB.prepare("SELECT name_en, size, description_en FROM spaces WHERE COALESCE(kind,'') <> 'project' ORDER BY sort").all();
+  const placeText = places.map((p) => `- ${p.name_en.replace(/\s*\(.*\)\s*/g, '')}${p.size ? ' (' + p.size + ')' : ''}: ${String(p.description_en || '').slice(0, 220)}`).join('\n');
+  const hint = [m.folder && m.folder !== 'other' ? `It was uploaded to the "${m.folder}" folder.` : '', m.tags ? `Tags already on it: ${m.tags}.` : ''].filter(Boolean).join(' ');
+  const prompt = `You are cataloguing photos of Finca La Lola, a rural finca near Archidona in Andalucía, Spain, that hosts retreats, festivals and holidays. These are the places on the Finca and what they look like:
+${placeText}
+A circular sandy arena with whitewashed walls is always the Plaza de Tienta (the old bullring), not just "sand". A large round dome structure is El Domo.
+${hint}
+Describe this photo in one plain, specific sentence of under 30 words, as a person who knows the Finca would to a friend: say where it is on the Finca if you can tell, what is happening and the time of day or light. No marketing words, no guessing names of people.
+Then choose 2 to 6 tags, only from this list: ${tags.join(', ')}. Include the place's tag when you name a place.
+Reply with JSON only, like {"caption":"...","tags":["...","..."]}.`;
   const messages = [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }];
   let out = null, lastErr = '';
   for (const model of MODELS) {
@@ -77,7 +86,7 @@ export async function describe(env, id, dataUrl) {
   }
   if (!caption && !aiTags.length) return fail(env, id, 'No description came back');
   const merged = [...new Set([...normTags(m.tags), ...aiTags])].join(', ');
-  await env.DB.prepare("UPDATE media SET caption_en = CASE WHEN COALESCE(caption_en,'') = '' THEN ? ELSE caption_en END, tags = ?, ai_caption = ?, ai_tags = ?, ai_status = 'done' WHERE id = ?")
+  await env.DB.prepare("UPDATE media SET caption_en = CASE WHEN COALESCE(caption_en,'') = '' OR caption_en = COALESCE(ai_caption,'') THEN ? ELSE caption_en END, tags = ?, ai_caption = ?, ai_tags = ?, ai_status = 'done' WHERE id = ?")
     .bind(caption, merged, caption, aiTags.join(', '), id).run();
   return { ok: true, caption, tags: merged };
 }
@@ -184,7 +193,7 @@ ${where.length ? `<p class="lused" title="${esc(where.join(', '))}">Used: ${esc(
   }).join('');
   return `
 <div class="top"><div><h1>Photo library</h1><p class="lead">Search, tag and star your photos. Pages and spaces use the best photo with the right tags until you choose one.</p></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/media?csv=1">Download photo list</a><button type="button" class="btn" id="describeAll" ${pending ? '' : 'disabled'}>Describe ${pending} photo${pending === 1 ? '' : 's'} automatically</button></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/media?csv=1">Download photo list</a><button type="button" class="btn" id="describeAll" data-pending="${pending}">${pending ? `Describe ${pending} photo${pending === 1 ? '' : 's'} automatically` : 'Describe all again'}</button><label class="tick" style="font-size:13px"><input type="checkbox" id="redo"> Redo ones already described (keeps descriptions you wrote yourself)</label></div></div>
 ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
 <form class="panel" id="up" method="post" action="/admin/media" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
 <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Add photos<input type="file" name="files" accept="image/*" multiple required></label>
@@ -281,7 +290,7 @@ document.getElementById('dsave').onclick=function(){post('/api/admin/media/'+cur
 document.getElementById('ddesc').onclick=function(){var m=document.getElementById('dmsg');m.textContent='Describing…';describeOne(cur.dataset.id,cur.dataset.key).then(function(r){if(r.ok){document.getElementById('dcap').value=r.caption;document.getElementById('dtags').value=r.tags;m.textContent='Done. Check it and save.';}else{m.textContent='Could not describe it: '+r.error;}}).catch(function(){m.textContent='Could not describe it.';});};
 // describe all
 var da=document.getElementById('describeAll');
-da.onclick=function(){var todo=cards.filter(function(c){return c.dataset.ai!=='done';});var i=0,ok=0;da.disabled=true;
+da.onclick=function(){var redo=document.getElementById('redo').checked||da.dataset.pending==='0';var todo=cards.filter(function(c){return redo||c.dataset.ai!=='done';});var i=0,ok=0;da.disabled=true;
 (function next(){if(i>=todo.length){da.textContent='Described '+ok+' of '+todo.length+'. Reloading…';setTimeout(function(){location.reload();},1200);return;}
 var c=todo[i++];da.textContent='Describing '+i+' of '+todo.length+'…';describeOne(c.dataset.id,c.dataset.key).then(function(r){if(r.ok){ok++;c.querySelector('.lcap').textContent=r.caption;c.dataset.ai='done';}else if(/allocation|limit|quota|capacity/i.test(r.error||'')){todo.length=i;da.textContent='Daily free AI allowance used up. Try the rest tomorrow.';}}).catch(function(){}).then(next);})();};
 // upload: shrink big photos first, then describe each
