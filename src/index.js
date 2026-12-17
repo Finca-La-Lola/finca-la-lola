@@ -50,6 +50,24 @@ export default {
       return json({ ok: true, tables: row ? row.n : 0 });
     }
 
+    if (p === '/api/friends' && request.method === 'POST') {
+      const b = await request.json().catch(() => null);
+      const es = b && b.lang === 'es';
+      if (!b || b.website) return json({ ok: false, error: 'Something went wrong.' }, 400);
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: es ? 'Revisa tu email.' : 'Please check your email address.' }, 400);
+      if (!b.consent) return json({ ok: false, error: es ? 'Marca la casilla para unirte.' : 'Please tick the box to join.' }, 400);
+      const consent = 'Yes, send me news and dates from Finca La Lola. I can unsubscribe at any time.';
+      await env.DB.prepare('INSERT INTO friends (email, name, lang, consent_text, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
+        .bind(email, String(b.name || '').trim().slice(0, 120) || null, es ? 'es' : 'en', consent, 'website').run();
+      const code = await env.DB.prepare("SELECT value_en FROM facts WHERE key = 'friends_code'").first();
+      const c = code && code.value_en ? code.value_en : '';
+      const message = es
+        ? `¡Bienvenido a los Amigos de La Lola!${c ? ' Tu código para un 10% de descuento en 2027: ' + c : ''}`
+        : `Welcome to the Friends of La Lola!${c ? ' Your code for 10% off bookings in 2027: ' + c : ''}`;
+      return json({ ok: true, message });
+    }
+
     if (p.startsWith('/media/')) {
       const key = decodeURIComponent(p.slice(7));
       const obj = await env.MEDIA.get(key);

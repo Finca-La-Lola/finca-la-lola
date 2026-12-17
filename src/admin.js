@@ -86,6 +86,7 @@ function nav(active, email) {
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
+<div class="sec">Community</div>${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Pages', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec" style="opacity:.55">Coming next</div><span class="soon">Enquiries</span><span class="soon">People</span><span class="soon">Stays</span><span class="soon">Projects</span><span class="soon">Marketing</span><span class="soon">Finance</span>
 <div class="who">Signed in as ${esc(email)}</div>
@@ -342,6 +343,19 @@ export async function handleAdmin(request, env, url, email) {
       return redirect('/admin/website?page=' + encodeURIComponent(slug));
     }
     return websitePage(env, email, url);
+  }
+  if (section === 'friends') {
+    const { results } = await env.DB.prepare('SELECT * FROM friends ORDER BY id DESC').all();
+    if (url.searchParams.get('csv') === '1') {
+      const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const csv = ['email,name,language,signed_up,consent'].concat(results.map((r) => [r.email, r.name, r.lang, r.created_at, r.consent_text].map(cell).join(','))).join('\n');
+      return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="friends-of-la-lola.csv"' } });
+    }
+    const code = await env.DB.prepare("SELECT id, value_en FROM facts WHERE key = 'friends_code'").first();
+    return layout('Friends of La Lola', 'friends', email, `
+<div class="top"><div><h1>Friends of La Lola</h1><p class="lead">Everyone who has signed up on the website. They get the code below for 10% off 2027 bookings.</p></div><a class="btn2" href="/admin/friends?csv=1">Download as a spreadsheet (CSV)</a></div>
+<section class="keys"><div><b>${results.length}</b><span>Friends</span></div><div><b>${esc(code ? code.value_en : '')}</b><span>Discount code${code ? ` · <a href="/admin/facts/${code.id}">change</a>` : ''}</span></div><div><b>${results.filter((r) => r.lang === 'es').length}</b><span>Signed up in Spanish</span></div></section>
+<div class="panel tablebox"><table><thead><tr><th>Email</th><th>Name</th><th>Language</th><th>Signed up</th></tr></thead><tbody>${results.map((r) => `<tr><td>${esc(r.email)}</td><td>${esc(r.name)}</td><td>${esc(r.lang)}</td><td>${esc(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="4">No Friends yet. The sign-up goes live with the website.</td></tr>'}</tbody></table></div>`);
   }
   if (section === 'media') {
     if (method === 'POST') { const n = await uploadMedia(env, request); return mediaPage(env, email, n ? `${n} photo${n === 1 ? '' : 's'} added.` : 'No photos were added. Check they are image files.'); }
