@@ -48,6 +48,10 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .tabs{display:flex;flex-wrap:wrap;gap:6px}
 .tabs a{font-size:14px;text-decoration:none;color:#191919;border:1px solid #ddd8bd;border-radius:8px;padding:7px 12px;background:transparent}
 .tabs a.on{background:#fff;font-weight:700;border-color:#cfc8a6}
+.picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;max-height:320px;overflow:auto;padding:4px}
+.pick{cursor:pointer}.pick input{position:absolute;opacity:0}
+.pick span{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;border-radius:8px;background:#e6dcc0 center/cover;border:3px solid transparent;font-size:13px;color:#4a4a42}
+.pick input:checked+span{border-color:${G}}.pick input:focus-visible+span{outline:2px solid ${G}}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .media figure{margin:0;background:#fff;border:1px solid #ddd8bd;border-radius:10px;overflow:hidden}
 .media .img{aspect-ratio:4/3;background-size:cover;background-position:center}
@@ -71,11 +75,12 @@ function layout(title, active, email, content, extraHead = '') {
   return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title>${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
 
-const KIND = { room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+const KIND = { practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
 
 function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
   if (name === 'check_note') return v ? `<span class="chip check" title="${esc(v)}">To check</span>` : '';
+  if (name === 'photo') return v ? `<span style="display:inline-block;width:64px;height:44px;border-radius:6px;background:url('/media/${encodeURI(v)}') center/cover"></span>` : '<span class="chip hid">No photo</span>';
   if (name === 'price_night') return v === null || v === undefined || v === '' ? '' : '€' + esc(v);
   if (name === 'kind') return esc(KIND[v] || v || '');
   if (typeof v === 'string' && v.length > 70) return esc(v.slice(0, 70)) + '…';
@@ -95,9 +100,13 @@ async function listPage(env, name, email, url) {
 <div class="panel tablebox"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${t.list.length}">Nothing here yet.</td></tr>`}</tbody></table></div>`);
 }
 
-function field(f, r) {
+function field(f, r, media) {
   const [n, label, type, opts] = f;
   const v = r ? r[n] : '';
+  if (type === 'photo') {
+    const items = (media || []).map((m) => `<label class="pick"><input type="radio" name="${n}" value="${esc(m.r2_key)}" ${m.r2_key === v ? 'checked' : ''}><span style="background-image:url('/media/${encodeURI(m.r2_key)}')" title="${esc(m.r2_key)}"></span></label>`).join('');
+    return `<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">${esc(label)}</div><div class="picks"><label class="pick none"><input type="radio" name="${n}" value="" ${v ? '' : 'checked'}><span>No photo</span></label>${items || '<span class="lead">No photos in the library yet.</span>'}</div></div>`;
+  }
   const wide = type === 'textarea' ? ' class="wide"' : '';
   if (type === 'bool') return `<label class="tick"><input class="checkbox" type="checkbox" name="${n}" value="1" ${v ? 'checked' : ''}> ${esc(label)}</label>`;
   if (type === 'select') return `<label>${esc(label)}<select name="${n}"><option value=""></option>${opts.map((o) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(KIND[o] || o)}</option>`).join('')}</select></label>`;
@@ -110,7 +119,8 @@ async function editPage(env, name, id, email) {
   const r = id === 'new' ? null : await env.DB.prepare(`SELECT * FROM ${name} WHERE id = ?`).bind(id).first();
   if (id !== 'new' && !r) return html('Not found', 404);
   const title = r ? (r.name_en || r.title_en || r.label || 'Edit') : 'New ' + t.single;
-  const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r)).join('');
+  const media = t.fields.some((f) => f[2] === 'photo') ? (await env.DB.prepare('SELECT r2_key, folder FROM media ORDER BY folder, id DESC').all()).results : [];
+  const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r, media)).join('');
   const check = t.fields.find((f) => f[0] === 'check_note');
   return layout(title, name, email, `
 <div><a href="/admin/${name}" style="font-size:14px">‹ ${esc(t.title)}</a><h1 style="margin-top:8px">${esc(title)}</h1></div>

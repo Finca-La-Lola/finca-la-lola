@@ -4,25 +4,28 @@ export const TABLES = {
   rooms: {
     title: 'Rooms and tents', single: 'room', section: 'finca', order: 'sort, id',
     intro: 'Every room, bell tent and pitch. Prices per night. These feed the website, Beds24 and proposals.',
-    list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'is_public', 'check_note'],
+    list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
       ['kind', 'Type', 'select', ['room', 'apartment', 'bell_tent', 'pitch']],
       ['beds', 'Beds', 'text'], ['bathroom', 'Bathroom', 'select', ['en-suite', 'shared', 'own toilet', 'shower block']],
       ['sleeps', 'Sleeps', 'number'], ['price_night', 'Price per night (€)', 'number'], ['price_note', 'Price note', 'text'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
+      ['photo', 'Photo', 'photo'],
       ['beds24_id', 'Beds24 room ID', 'text'], ['sort', 'Order', 'number'],
       ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
   },
   spaces: {
-    title: 'Spaces', single: 'space', section: 'finca', order: 'sort, id',
-    intro: 'Practice spaces, pools and shared areas, with sizes and capacities.',
-    list: ['name_en', 'size', 'capacity', 'is_public', 'check_note'],
+    title: 'Spaces', single: 'space', section: 'finca', order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
+    intro: 'Practice spaces for retreats, and the places around the Finca that guests use: pools, the Bodega and the land.',
+    list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
+      ['kind', 'Type', 'select', ['practice', 'around', 'project']],
       ['size', 'Size', 'text'], ['capacity', 'Capacity (people)', 'number'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
+      ['photo', 'Photo', 'photo'],
       ['sort', 'Order', 'number'], ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
   },
