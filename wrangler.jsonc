@@ -1,0 +1,17 @@
+{
+  // Finca La Lola: website and dashboard (one Worker)
+  "name": "finca-la-lola",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fll-db",
+      "database_id": "PASTE_D1_DATABASE_ID_HERE",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "fll-media" }
+  ]
+}

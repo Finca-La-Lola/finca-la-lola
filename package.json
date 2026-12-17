@@ -1,0 +1,11 @@
+{
+  "name": "finca-la-lola",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler d1 migrations apply fll-db --remote && wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}
