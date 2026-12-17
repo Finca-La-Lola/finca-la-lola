@@ -11,7 +11,7 @@ body{margin:0;background:${BG};color:#191919;font-family:Figtree,sans-serif}
 a{color:${G}}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
 .side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px;display:flex;flex-direction:column;gap:2px}
-.side .brand{font-family:'Marcellus SC',serif;font-size:26px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px}
+.side .brand{font-family:'Marcellus SC',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;align-items:center}
 .side .sec{font-size:16px;font-weight:600;padding:12px 10px 4px;color:#F1EFDC;text-decoration:none;border-radius:8px}
 .side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:7px 10px 7px 22px}
 .side .on{background:#7a2a31;font-weight:600}
@@ -83,7 +83,7 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 function nav(active, email) {
   const L = (href, label, key) => `<a class="sub ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
   return `<nav class="side" aria-label="Main menu">
-<a class="brand" href="/admin">Finca La Lola</a>
+<a class="brand" href="/admin"><img src="/logo-160.png" width="52" height="52" alt="" style="vertical-align:middle;margin-right:12px;border-radius:50%;box-shadow:0 0 0 3px #F1EFDC">Finca La Lola</a>
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
@@ -95,7 +95,7 @@ function nav(active, email) {
 }
 
 function layout(title, active, email, content, extraHead = '') {
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title>${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title><link rel="icon" href="/favicon.png">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
 
 const KIND = { practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };

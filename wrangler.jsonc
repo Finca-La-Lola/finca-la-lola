@@ -12,6 +12,7 @@
     }
   ],
   "ai": { "binding": "AI" },
+  "assets": { "directory": "./public" },
   "r2_buckets": [
     { "binding": "MEDIA", "bucket_name": "finca-la-lola-media" }
   ]

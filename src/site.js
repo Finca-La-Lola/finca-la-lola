@@ -20,12 +20,12 @@ header.site nav{display:flex;flex-wrap:wrap;gap:28px;font-size:16px}
 header.site nav a{color:${INK};text-decoration:none}
 .logo{display:flex;align-items:center;gap:12px;text-decoration:none}
 .logo span{font-family:'Marcellus SC',serif;font-size:24px;color:${R};letter-spacing:1px}
-.logo i{width:56px;height:56px;border-radius:50%;background:${LY};display:block}
+.logo img{width:64px;height:64px;display:block}
 .photo{position:relative;background:#e6dcc0;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;color:${GREY};font-size:14px;text-align:center;border-radius:6px;overflow:hidden}
 .photo.has-img .ph-label{display:none}
 .hero{position:relative;height:640px;display:flex;align-items:flex-end}
 .hero .photo{position:absolute;inset:0;border-radius:0;align-items:flex-start;padding-top:32px;background-color:#d8cfb4}
-.hero .over{position:relative;width:100%;padding:160px 40px 72px;background:linear-gradient(to top,rgba(25,25,25,.78),rgba(25,25,25,.4) 60%,rgba(25,25,25,0));color:${CR}}
+.hero .over{position:relative;width:100%;padding:160px max(40px, calc(50% - 560px)) 72px;background:linear-gradient(to top,rgba(25,25,25,.78),rgba(25,25,25,.4) 60%,rgba(25,25,25,0));color:${CR}}
 .hero h1{font-size:60px;line-height:1.05;margin:0;max-width:820px}
 .hero p{font-size:20px;line-height:1.5;margin:16px 0 28px;max-width:640px}
 .doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:32px}
@@ -90,6 +90,22 @@ h2.big{font-size:42px;margin:0}
 .opt2{border-top-color:${R}}.opt3{background:${LY};border-top-color:#7a2a31}
 .opt b{font-size:26px}.opt span{font-size:16px;line-height:1.55;color:${GREY}}.opt strong{color:${R};font-size:17px;margin-top:auto}
 ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;flex-direction:column;gap:10px}ol.steps li::marker{color:${R};font-weight:700}
+.fspaces{display:flex;flex-direction:column;gap:28px}
+.fspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));background:#fff;border:1px solid #ece5cf;border-radius:12px;overflow:hidden}
+.fspace .photo{min-height:340px;border-radius:0}
+.fspace:nth-child(even) .photo{order:2}
+.fspace .ft{padding:36px 40px;display:flex;flex-direction:column;gap:12px;justify-content:center}
+.fspace b{font-size:34px;color:${R};line-height:1.1}.fspace i{font-style:normal;font-weight:600;font-size:18px}.fspace span{font-size:17px;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.chips .chip{background:${LY};border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}
+.rtable{border:1px solid #ece5cf;border-radius:12px;overflow:hidden;background:${CR}}
+.rhead,.rrow{display:grid;grid-template-columns:minmax(0,1fr) 80px 100px;gap:12px;padding:14px 20px;align-items:center}
+.rhead{background:${R};color:${CR};font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.rrow{border-top:1px solid #ece5cf;font-size:16px}.rrow small{display:block;color:${GREY};font-size:13px}.rrow span:nth-child(3){color:${R};font-weight:700}
+.bigfigs{display:flex;gap:36px;margin-top:6px}.bigfigs b{display:block;font-size:52px;color:${R};line-height:1}.bigfigs span{font-size:14px;color:${GREY}}
+.points{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.pt{background:#fff;border-radius:10px;padding:24px;border-left:0;border-top:5px solid ${Y};display:flex;flex-direction:column;gap:8px;border:1px solid #ece5cf;border-top:5px solid ${Y}}
+.pt:nth-child(3n+2){border-top-color:${R}}.pt:nth-child(3n){border-top-color:#7a2a31}
+.pt b{font-size:24px}.pt span{font-size:16px;line-height:1.55;color:${GREY}}
 @media (max-width:700px){.hero h1{font-size:40px}.hero{height:560px}h2.big{font-size:32px}.wrap{padding:56px 22px}header.site{padding:14px 20px}.figs .g>div+div{border-left:0;margin-top:24px}}
 `;
 
@@ -239,13 +255,17 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       body += `<section class="cta"><div class="split"><div class="txt">${T('p', 'eyebrow', 'class="eye" style="color:#191919"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.55;margin:0"')}<a class="btn" href="/retreats" style="align-self:flex-start">${T('span', 'btn')}</a></div>${p.open}${p.label}</div></div></section>`;
     } else if (b.kind === 'spaces') {
       const list = spaces.filter((x) => !d.only || d.only.split(',').includes(x.kind || 'practice'));
-      body += `<section${d.bg === 'white' ? ' style="background:#fff"' : ''}><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="spaces">${list.map((x) => {
+      body += `<section${d.bg === 'white' ? ' style="background:#fff"' : ''}><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="${d.style === 'feature' ? 'fspaces' : 'spaces'}">${list.map((x) => {
         let ph = x.photo;
         if (!ph) { const tag = String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim(); const m = pickBest(media, tag, used); if (m) { ph = m.r2_key; used.add(ph); } }
         const facts2 = [x.size, x.capacity ? (es ? 'Hasta ' + x.capacity + ' personas' : 'Up to ' + x.capacity + ' people') : ''].filter(Boolean).join(' · ');
         const name = String(es && x.name_es ? x.name_es : x.name_en).replace(/\s*\(.*\)\s*/g, ' ').trim();
         const tag = es && x.tagline_es ? x.tagline_es : x.tagline_en;
         const desc = es && x.description_es ? x.description_es : x.description_en;
+        if (d.style === 'feature') {
+          const chips = [x.capacity ? (es ? 'Hasta ' + x.capacity + ' personas' : 'Up to ' + x.capacity + ' people') : '', x.size].filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join('');
+          return `<article class="fspace"><div class="photo ${ph ? 'has-img' : ''}" style="${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"><span class="ph-label">${esc(name)}</span></div><div class="ft"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${desc ? `<span>${esc(desc)}</span>` : ''}<div class="chips">${chips}</div></div></article>`;
+        }
         return `<article class="space"><div class="photo ${ph ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"><span class="ph-label">${esc(name)}</span></div><div class="st"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${facts2 ? `<small>${esc(facts2)}</small>` : ''}${desc ? `<span>${esc(desc)}</span>` : ''}</div></article>`;
       }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Spaces in the dashboard: names, headlines, descriptions, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
     } else if (b.kind === 'past') {
@@ -258,6 +278,8 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       body += `<section${d.bg === 'white' ? ' style="background:#fff"' : ''}><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div>${edit ? T('div', 'rows', 'class="steps" style="white-space:pre-line;line-height:2;font-size:17px"', true) : `<ol class="steps">${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>`}</div></div></section>`;
     } else if (b.kind === 'contact_cta') {
       body += `<section class="friends"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div><a class="btn" href="/contact" style="font-weight:700">${T('span', 'btn')}</a></div></div></section>`;
+    } else if (b.kind === 'points') {
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="points">${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}</div>`).join('')}</div></section>`;
     } else if (b.kind === 'values') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:680px"')}</div><div class="vals">${[1, 2, 3, 4, 5, 6].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/3;'); return `<div class="val">${p.open}${p.label}</div>${T('h3', 'v' + i, 'class="serif"')}${T('p', 'x' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'page_hero') {
@@ -299,6 +321,13 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
         return { ...first, photo: r.photo, name_en: name, name_es: name, bathroom: isRoom ? '' : first.bathroom, beds: isRoom ? '' : first.beds, description_en: desc.description_en || '', description_es: desc.description_es || '', count: g.length };
       });
       const KIND_ES = { room: 'Habitación', apartment: 'Apartamento', bell_tent: 'Tienda campana', pitch: 'Parcela' };
+      if (d.style === 'table') {
+        const beds = raw.reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
+        const houseBeds = raw.filter((r) => r.kind === 'room').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
+        const label = (r) => r.count > 1 ? `${r.count} × ${r.name_en}` : r.name_en;
+        body += `<section style="background:#fff"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div><div><b class="serif">${beds}</b><span>${es ? 'en total, con tiendas' : 'in total, with tents'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Por noche' : 'Per night'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom ? `<small>${esc([r.beds, r.bathroom].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(r.price_night) : ''}</span></div>`).join('')}</div></div></section>`;
+        continue;
+      }
       body += `<section style="background:#fff"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="rooms">${list.map((r) => { const img = r.photo ? `background-image:url('/media/${encodeURI(r.photo)}')` : ''; const meta = [r.beds, r.bathroom, r.sleeps ? (es ? 'Hasta ' + r.sleeps + (r.sleeps > 1 ? ' personas' : ' persona') : 'Sleeps ' + r.sleeps) : '', r.count > 1 ? (es ? r.count + ' como esta' : r.count + ' like this') : ''].filter(Boolean).join(' · '); return `<div class="room"><div class="photo ${r.photo ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${img}"><span class="ph-label">${esc(r.name_en)}</span></div><div class="rt"><b>${esc(es && r.name_es ? r.name_es : r.name_en)}</b><small>${esc(meta)}</small>${r.description_en ? `<span>${esc(es && r.description_es ? r.description_es : r.description_en)}</span>` : ''}${r.price_night ? `<strong>€${esc(r.price_night)}<i> ${es ? 'por noche' : 'a night'}</i></strong>` : ''}</div></div>`; }).join('')}</div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Rooms and tents in the dashboard: names, prices, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
     } else if (b.kind === 'pills') {
       const items = String((es && d.items_es) ? d.items_es : (d.items_en || '')).split('\n').filter(Boolean);
@@ -313,10 +342,10 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   }
   if (!blocks.length) body = `<section class="wrap"><h1 class="serif big">${esc(page.title_en)}</h1><p>This page has not been built yet.</p></section>`;
   const menu = MENU.map(([t, h]) => `<a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>`).join('');
-  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title_en)} · Finca La Lola</title>${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body>
-<header class="site"><a class="logo" href="/"><i></i><span>Finca La Lola</span></a><nav>${menu}</nav><div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div></header>
+  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body>
+<header class="site"><a class="logo" href="/"><img src="/logo-160.png" srcset="/logo-160.png 1x, /logo-320.png 2x" width="64" height="64" alt=""><span>Finca La Lola</span></a><nav>${menu}</nav><div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div></header>
 ${body}
-<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:28px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
+<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><img src="/logo-320.png" width="120" height="120" alt="Finca La Lola" style="margin-bottom:6px;border-radius:50%;box-shadow:0 0 0 4px #FBF8EF"><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${edit ? '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;width:100%;margin-top:10px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Add and tag photos in the Photo library.</p></div></div>' + editScript() : ''}
 </body></html>`;
