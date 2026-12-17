@@ -65,13 +65,13 @@ export const TABLES = {
   events: {
     title: 'Events', single: 'event', section: 'events', order: 'COALESCE(starts_on, \'9999\'), id',
     intro: 'Our own events, hosted retreats, Holistic Holidays seasons and day events. Public ones appear on the website calendar.',
-    list: ['title_en', 'kind', 'starts_on', 'date_note', 'status', 'is_public', 'check_note'],
+    list: ['title_en', 'series', 'kind', 'starts_on', 'date_note', 'status', 'is_public', 'check_note'],
     fields: [
       ['title_en', 'Title (English)', 'text'], ['title_es', 'Title (Spanish)', 'text'],
       ['kind', 'Type', 'select', ['festival', 'retreat', 'holistic_holiday', 'day_event', 'private']],
       ['status', 'Status', 'select', ['confirmed', 'planning', 'on hold', 'parked', 'past']],
       ['starts_on', 'Starts', 'date'], ['ends_on', 'Ends', 'date'], ['date_note', 'Dates in words', 'text'],
-      ['who', 'With', 'text'],
+      ['who', 'With', 'text'], ['series', 'Series (e.g. Spring Saturdays)', 'text'],
       ['summary_en', 'Short summary (English)', 'textarea'], ['summary_es', 'Short summary (Spanish)', 'textarea'],
       ['ticket_url', 'Ticket or booking link', 'text'], ['price_note', 'Price note', 'text'],
       ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
