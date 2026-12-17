@@ -1,10 +1,11 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
+import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
 
-const CSS = `
+const CSS = LIB_CSS + `
 *{box-sizing:border-box}
 body{margin:0;background:${BG};color:#191919;font-family:Figtree,sans-serif}
 a{color:${G}}
@@ -156,17 +157,19 @@ function field(f, r, media, links) {
   if (type === 'photos') {
     const chosen = new Map((links || []).map((l) => [l.r2_key, l.is_main]));
     const folders = [...new Set((media || []).map((m) => m.folder || 'other'))];
-    const sorted = [...(media || [])].sort((a, b) => (chosen.has(b.r2_key) - chosen.has(a.r2_key)));
-    const tiles = sorted.map((m) => `<div class="ptile" data-folder="${esc(m.folder || 'other')}" data-chosen="${chosen.has(m.r2_key) ? 1 : 0}">
-<label class="psel" title="${esc(m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
+    const nameTag = String((r && r.name_en) || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim();
+    const tagged = (m) => (nameTag && normTags(m.tags).includes(nameTag) ? 1 : 0);
+    const sorted = [...(media || [])].sort((a, b) => (chosen.has(b.r2_key) - chosen.has(a.r2_key)) || (tagged(b) - tagged(a)) || ((b.is_fav || 0) - (a.is_fav || 0)));
+    const tiles = sorted.map((m) => `<div class="ptile" data-folder="${esc(m.folder || 'other')}" data-chosen="${chosen.has(m.r2_key) ? 1 : 0}" data-tagged="${tagged(m)}">
+<label class="psel" title="${esc(m.caption_en || m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
 <label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="${esc(m.r2_key)}" ${chosen.get(m.r2_key) ? 'checked' : ''}><span aria-hidden="true">★</span><span class="sr">Main photo</span></label></div>`).join('');
     return `<div class="wide"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:13px;font-weight:600">${esc(label)}: tick the ones that belong here, and star the main one. <span id="pcount" class="chip check"></span></div>
-<div class="pfilters"><button type="button" data-f="__chosen">Chosen</button><button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+<div class="pfilters"><button type="button" data-f="__chosen">Chosen</button>${nameTag ? `<button type="button" data-f="__tagged">Tagged "${esc(nameTag)}"</button>` : ''}<button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
 <div class="ptiles">${tiles || '<span class="lead">No photos in the library yet.</span>'}</div></div>
 <script>(function(){var box=document.currentScript.previousElementSibling.previousElementSibling?document.currentScript.parentElement:document;var tiles=[].slice.call(document.querySelectorAll('.ptile'));
 function count(){var n=document.querySelectorAll('.ptile input[type=checkbox]:checked').length;document.getElementById('pcount').textContent=n+' chosen';}
 tiles.forEach(function(t){var cb=t.querySelector('input[type=checkbox]'),st=t.querySelector('input[type=radio]');cb.addEventListener('change',function(){t.dataset.chosen=cb.checked?1:0;if(!cb.checked&&st.checked)st.checked=false;count();});st.addEventListener('change',function(){if(st.checked){cb.checked=true;t.dataset.chosen=1;count();}});});
-document.querySelectorAll('.pfilters button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.pfilters button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');var f=b.dataset.f;tiles.forEach(function(t){t.style.display=(!f||(f==='__chosen'&&t.dataset.chosen==='1')||t.dataset.folder===f)?'':'none';});});});count();})();</script>`;
+document.querySelectorAll('.pfilters button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.pfilters button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');var f=b.dataset.f;tiles.forEach(function(t){t.style.display=(!f||(f==='__chosen'&&t.dataset.chosen==='1')||(f==='__tagged'&&t.dataset.tagged==='1')||t.dataset.folder===f)?'':'none';});});});count();})();</script>`;
   }
   if (type === 'photo') {
     const items = (media || []).map((m) => `<label class="pick"><input type="radio" name="${n}" value="${esc(m.r2_key)}" ${m.r2_key === v ? 'checked' : ''}><span style="background-image:url('/media/${encodeURI(m.r2_key)}')" title="${esc(m.r2_key)}"></span></label>`).join('');
@@ -185,7 +188,7 @@ async function editPage(env, name, id, email, saved) {
   if (id !== 'new' && !r) return html('Not found', 404);
   const title = r ? (r.name_en || r.title_en || r.label || 'Edit') : 'New ' + t.single;
   const hasPhotos = t.fields.some((f) => f[2] === 'photo' || f[2] === 'photos');
-  const media = hasPhotos ? (await env.DB.prepare('SELECT r2_key, folder FROM media ORDER BY folder, id DESC').all()).results : [];
+  const media = hasPhotos ? (await env.DB.prepare('SELECT r2_key, folder, tags, is_fav, caption_en FROM media ORDER BY is_fav DESC, id DESC').all()).results : [];
   const links = hasPhotos && r ? (await env.DB.prepare('SELECT r2_key, is_main FROM photo_links WHERE record_type = ? AND record_id = ? ORDER BY is_main DESC, sort').bind(name, r.id).all()).results : [];
   const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r, media, links)).join('');
   const check = t.fields.find((f) => f[0] === 'check_note');
@@ -276,38 +279,6 @@ ${lang === 'es' ? '<div class="note">Spanish view. Anything shaded yellow is sti
 <iframe title="Page preview" src="/preview/${cur.slug}?edit=1&lang=${lang}" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #ddd8bd;border-radius:12px;background:#fff"></iframe>`);
 }
 
-async function mediaPage(env, email, msg) {
-  const { results } = await env.DB.prepare('SELECT * FROM media ORDER BY id DESC').all();
-  const folders = ['rooms', 'tents', 'spaces', 'land', 'food', 'retreats', 'cosmic-dance', 'people', 'other'];
-  return layout('Photo library', 'media', email, `
-<div class="top"><div><h1>Photo library</h1><p class="lead">Photos here can be used anywhere on the website. Stored in your Cloudflare bucket.</p></div></div>
-${msg ? `<div class="note">${esc(msg)}</div>` : ''}
-<form class="panel" method="post" action="/admin/media" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
-<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Photos (choose several)<input type="file" name="files" accept="image/*" multiple required></label>
-<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Folder<select name="folder">${folders.map((f) => `<option>${f}</option>`).join('')}</select></label>
-<button class="btn" type="submit">Upload</button>
-<span class="lead" style="flex-basis:100%;margin:0">Tip: upload 10 to 20 at a time. Photos over about 3 MB slow the site down, so export them at around 2000 pixels wide if you can.</span>
-</form>
-<div class="media">${results.map((m) => `<figure><div class="img" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></div><figcaption>${esc(m.r2_key)}</figcaption></figure>`).join('') || '<p>No photos yet.</p>'}</div>`);
-}
-
-async function uploadMedia(env, request) {
-  const form = await request.formData();
-  const folder = String(form.get('folder') || 'other').replace(/[^a-z0-9-]/g, '') || 'other';
-  let n = 0;
-  for (const f of form.getAll('files')) {
-    if (!f || typeof f === 'string' || !f.size) continue;
-    if (!(f.type || '').startsWith('image/')) continue;
-    const base = (f.name || 'photo').toLowerCase().replace(/\.[^.]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'photo';
-    const ext = ((f.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
-    const key = `${folder}/${base}-${Date.now().toString(36)}${n}.${ext}`;
-    await env.MEDIA.put(key, f.stream(), { httpMetadata: { contentType: f.type } });
-    await env.DB.prepare('INSERT INTO media (r2_key, folder) VALUES (?, ?)').bind(key, folder).run();
-    n++;
-  }
-  return n;
-}
-
 export async function handleAdmin(request, env, url, email) {
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const parts = path.split('/').filter(Boolean); // ['admin', ...]
@@ -315,10 +286,7 @@ export async function handleAdmin(request, env, url, email) {
 
   // JSON API used by the website editor
   if (parts[0] === 'api') {
-    if (parts[2] === 'media' && method === 'GET') {
-      const { results } = await env.DB.prepare('SELECT id, r2_key, folder FROM media ORDER BY id DESC').all();
-      return json({ items: results });
-    }
+    if (parts[2] === 'media') return mediaApi(request, env, parts, url);
     if (parts[2] === 'blocks' && parts[3] && method === 'POST') {
       const body = await request.json().catch(() => null);
       if (!body || typeof body.field !== 'string' || !/^[a-z0-9_]{1,40}$/.test(body.field)) return json({ error: 'bad field' }, 400);
@@ -358,8 +326,13 @@ export async function handleAdmin(request, env, url, email) {
 <div class="panel tablebox"><table><thead><tr><th>Email</th><th>Name</th><th>Language</th><th>Signed up</th></tr></thead><tbody>${results.map((r) => `<tr><td>${esc(r.email)}</td><td>${esc(r.name)}</td><td>${esc(r.lang)}</td><td>${esc(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="4">No Friends yet. The sign-up goes live with the website.</td></tr>'}</tbody></table></div>`);
   }
   if (section === 'media') {
-    if (method === 'POST') { const n = await uploadMedia(env, request); return mediaPage(env, email, n ? `${n} photo${n === 1 ? '' : 's'} added.` : 'No photos were added. Check they are image files.'); }
-    return mediaPage(env, email, '');
+    if (url.searchParams.get('csv') === '1') return new Response(await photoListCsv(env), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="finca-la-lola-photos.csv"' } });
+    if (method === 'POST') {
+      const added = await uploadFiles(env, await request.formData());
+      if (url.searchParams.get('ajax') === '1') return json({ added });
+      return layout('Photo library', 'media', email, await libraryHtml(env, added.length ? `${added.length} photo${added.length === 1 ? '' : 's'} added. Use "Describe automatically" to describe them.` : 'No photos were added. Check they are image files.'));
+    }
+    return layout('Photo library', 'media', email, await libraryHtml(env, ''));
   }
   if (TABLES[section]) {
     const id = parts[2];

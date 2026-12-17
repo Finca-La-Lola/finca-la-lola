@@ -1,6 +1,7 @@
 // The public website renderer. Pages are built from blocks stored in D1.
 // mode 'draft' shows draft_json (dashboard preview); 'live' shows live_json (the real site).
 import { esc, FONTS } from './lib.js';
+import { pickBest, allMedia } from './photos.js';
 
 const R = '#A73E46', Y = '#F0A33A', LY = '#F1DDA9', CR = '#FBF8EF', INK = '#191919', GREY = '#4a4a42';
 
@@ -88,6 +89,8 @@ const EDIT_CSS = `
 #picker .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
 #picker button.img{border:2px solid transparent;border-radius:8px;padding:0;cursor:pointer;aspect-ratio:4/3;background-size:cover;background-position:center}
 #picker button.img:hover{border-color:#3B4E3E}
+#picker button.img.match{box-shadow:0 0 0 3px #3B4E3E inset}
+.autotag{position:absolute;left:12px;bottom:12px;background:rgba(240,163,58,.95);color:#191919;font:600 12px Figtree,sans-serif;padding:5px 10px;border-radius:999px;z-index:2;max-width:80%}
 `;
 
 function editScript() {
@@ -113,7 +116,12 @@ function editScript() {
       fetch('/api/admin/media').then(function(r){return r.json();}).then(function(d){
         if(!d.items.length){grid.innerHTML='<p>No photos yet. Add some in the Photo library first.</p>';return;}
         grid.innerHTML='';
-        d.items.forEach(function(m){var b=document.createElement('button');b.className='img';b.title=m.r2_key;b.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';
+        var want=(el.dataset.tags||'').toLowerCase().split(',').map(function(x){return x.trim();}).filter(Boolean);
+        function score(m){var t=(m.tags||'').toLowerCase().split(',').map(function(x){return x.trim();});var s=0;want.forEach(function(w){if(t.indexOf(w)>=0)s+=10;});return s+(m.is_fav?5:0);}
+        var items=d.items.slice().sort(function(a,b){return score(b)-score(a);});
+        var srch=document.getElementById('psearch');srch.value='';
+        srch.oninput=function(){var w=srch.value.toLowerCase();[].forEach.call(grid.children,function(b){b.style.display=(!w||b.dataset.s.indexOf(w)>=0)?'':'none';});};
+        items.forEach(function(m){var b=document.createElement('button');b.className='img';b.title=m.caption_en||m.r2_key;b.dataset.s=((m.caption_en||'')+' '+(m.tags||'')+' '+m.r2_key).toLowerCase();if(score(m)>=10)b.classList.add('match');b.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';
           b.onclick=function(){picker.style.display='none';target.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';target.classList.add('has-img');save(target.dataset.block,{field:target.dataset.photo,value:m.r2_key,raw:true});};
           grid.appendChild(b);});
       });
@@ -123,10 +131,18 @@ function editScript() {
 </script>`;
 }
 
-function photo(block, d, field, labelField, cls, extra) {
-  const key = d[field];
+function photoBase(block, d, field, labelField, cls, extra, media, used, edit) {
+  let key = d[field];
+  let auto = false;
+  if (!key && media) {
+    const m = pickBest(media, d[field + '_tags'], used);
+    if (m) { key = m.r2_key; auto = true; }
+  }
+  if (key && used) used.add(key);
   const style = key ? `background-image:url('/media/${encodeURI(key)}');` : '';
-  return { open: `<div class="photo ${cls || ''} ${key ? 'has-img' : ''}" style="${style}${extra || ''}" data-block="${block.id}" data-photo="${field}">`, label: `<span class="ph-label">${esc(d[labelField] || 'Photo')}</span>` };
+  const tagsAttr = d[field + '_tags'] ? ` data-tags="${esc(d[field + '_tags'])}"` : '';
+  const hint = edit && auto ? `<span class="autotag">Suggested by tags: ${esc(d[field + '_tags'])}. Click to choose.</span>` : (edit && !key && d[field + '_tags'] ? `<span class="autotag">Wants a photo tagged: ${esc(d[field + '_tags'])}</span>` : '');
+  return { open: `<div class="photo ${cls || ''} ${key ? 'has-img' : ''}" style="${style}${extra || ''}" data-block="${block.id}" data-photo="${field}"${tagsAttr}>${hint}`, label: `<span class="ph-label">${esc(d[labelField] || 'Photo')}</span>` };
 }
 
 function makeT(block, d, lang, edit) {
@@ -163,6 +179,9 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   const { results: blocks } = await env.DB.prepare(`SELECT id, kind, sort, is_hidden, ${col} AS data FROM blocks WHERE page_slug = ? ORDER BY sort`).bind(slug).all();
   const { results: events } = await env.DB.prepare("SELECT * FROM events WHERE is_public = 1 AND COALESCE(status,'') NOT IN ('past','parked') ORDER BY COALESCE(starts_on,'9999') LIMIT 4").all();
   const es = lang === 'es';
+  const media = await allMedia(env);
+  const used = new Set();
+  const photo = (block, d, field, labelField, cls, extra) => photoBase(block, d, field, labelField, cls, extra, media, used, edit);
   const kinds = new Set(blocks.map((b) => b.kind));
   const rooms = kinds.has('rooms') ? (await env.DB.prepare('SELECT * FROM rooms WHERE is_public = 1 ORDER BY sort, id').all()).results : [];
   const facts = {};
@@ -224,7 +243,13 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
         groups.get(k).push(r);
       });
       const list = [...groups.values()].map((g) => {
-        const r = g.find((x) => x.photo) || g[0];
+        let r = g.find((x) => x.photo) || g[0];
+        if (!r.photo) {
+          const f = g[0];
+          const want = f.kind === 'bell_tent' ? 'bell tent' : f.kind === 'pitch' ? 'campervan' : (/single/i.test(f.beds || '') ? 'single room' : 'double room');
+          const m = pickBest(media, want, used);
+          if (m) { used.add(m.r2_key); r = { ...r, photo: m.r2_key }; }
+        }
         const first = g[0];
         const isRoom = first.kind === 'room';
         const bath = first.bathroom === 'shared' ? (es ? BATH_ES.shared : 'shared bathroom') : (es ? (BATH_ES[first.bathroom] || first.bathroom) : first.bathroom);
@@ -252,6 +277,6 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
 ${body}
 <footer class="site"><div class="band1"></div><div class="band2"></div><div class="cols"><div style="display:flex;flex-direction:column;gap:10px"><span class="serif" style="font-size:22px;color:${R}">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div style="display:flex;flex-direction:column;gap:8px"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div><b>${es ? 'Únete a la comunidad' : 'Join the community'}</b><p style="margin:8px 0 0">${es ? 'Noticias, fechas y un 10% de descuento al reservar directamente.' : 'News, dates and 10% off direct bookings.'}</p></div></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
-${edit ? '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Add new photos in the dashboard\'s Photo library.</p></div></div>' + editScript() : ''}
+${edit ? '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;width:100%;margin-top:10px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Add and tag photos in the Photo library.</p></div></div>' + editScript() : ''}
 </body></html>`;
 }

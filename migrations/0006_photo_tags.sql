@@ -1,0 +1,38 @@
+-- Photo library: descriptions, tags, favourites and automatic descriptions. Page photo slots ask for tags.
+ALTER TABLE media ADD COLUMN tags TEXT;
+ALTER TABLE media ADD COLUMN is_fav INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE media ADD COLUMN ai_status TEXT;
+ALTER TABLE media ADD COLUMN ai_caption TEXT;
+ALTER TABLE media ADD COLUMN ai_tags TEXT;
+ALTER TABLE media ADD COLUMN ai_error TEXT;
+UPDATE media SET tags = folder WHERE folder IS NOT NULL AND folder NOT IN ('other') AND tags IS NULL;
+UPDATE media SET tags = 'the land' WHERE tags = 'land';
+UPDATE media SET tags = 'bell tent' WHERE tags = 'tents';
+UPDATE media SET tags = 'cosmic dance' WHERE tags = 'cosmic-dance';
+UPDATE media SET tags = 'retreat' WHERE tags = 'retreats';
+
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'landscape, the land') WHERE page_slug = 'home' AND kind = 'hero' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p1_tags', 'practice, retreat') WHERE page_slug = 'home' AND kind = 'doors' AND json_extract(draft_json, '$.p1_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p2_tags', 'cosmic dance, dance') WHERE page_slug = 'home' AND kind = 'doors' AND json_extract(draft_json, '$.p2_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p3_tags', 'main pool') WHERE page_slug = 'home' AND kind = 'doors' AND json_extract(draft_json, '$.p3_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p1_tags', 'vitality, main pool') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p1_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p2_tags', 'awareness, night') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p2_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p3_tags', 'joyfulness, cosmic dance') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p3_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p4_tags', 'connection, food') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p4_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p5_tags', 'regeneration, garden') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p5_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p6_tags', 'growth, building') WHERE page_slug = 'home' AND kind = 'values' AND json_extract(draft_json, '$.p6_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'food, morning terrace') WHERE page_slug = 'home' AND kind = 'day' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'group, practice') WHERE page_slug = 'home' AND kind = 'cta' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'main pool') WHERE page_slug = 'stay' AND kind = 'page_hero' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p1_tags', 'holistic holidays, practice') WHERE page_slug = 'stay' AND kind = 'tiles' AND json_extract(draft_json, '$.p1_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p2_tags', 'rooms') WHERE page_slug = 'stay' AND kind = 'tiles' AND json_extract(draft_json, '$.p2_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.p3_tags', 'house') WHERE page_slug = 'stay' AND kind = 'tiles' AND json_extract(draft_json, '$.p3_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'garden') WHERE page_slug = 'stay' AND kind = 'text_photo' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'rooms') WHERE page_slug = 'rooms' AND kind = 'page_hero' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'main pool') WHERE page_slug = 'rooms' AND kind = 'text_photo' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'holistic holidays, practice') WHERE page_slug = 'holistic-holidays' AND kind = 'page_hero' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'el domo, practice') WHERE page_slug = 'holistic-holidays' AND kind = 'text_photo' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'food, bodega') WHERE page_slug = 'holistic-holidays' AND kind = 'day' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'house') WHERE page_slug = 'rent' AND kind = 'page_hero' AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'food, people') WHERE page_slug = 'rent' AND kind = 'text_photo' AND sort = 1 AND json_extract(draft_json, '$.photo_tags') IS NULL;
+UPDATE blocks SET draft_json = json_set(draft_json, '$.photo_tags', 'food') WHERE page_slug = 'rent' AND kind = 'text_photo' AND sort = 3 AND json_extract(draft_json, '$.photo_tags') IS NULL;
