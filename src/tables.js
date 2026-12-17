@@ -17,7 +17,8 @@ export const TABLES = {
     ]
   },
   spaces: {
-    title: 'Spaces', single: 'space', section: 'finca', cards: 'kind', order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
+    title: 'Spaces', single: 'space', section: 'finca', cards: 'kind',
+    groups: [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['project', 'Projects, not built yet']], order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
     intro: 'Practice spaces for retreats, and the places around the Finca that guests use: pools, the Bodega and the land.',
     list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],
     fields: [
@@ -26,6 +27,26 @@ export const TABLES = {
       ['tagline_en', 'Headline (English)', 'text'], ['tagline_es', 'Headline (Spanish)', 'text'],
       ['size', 'Size', 'text'], ['capacity', 'Capacity (people)', 'number'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
+      ['photos', 'Photos', 'photos'],
+      ['sort', 'Order', 'number'], ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
+    ]
+  },
+  activities: {
+    title: 'Activities', single: 'activity', section: 'finca', cards: 'kind',
+    groups: [['workshop', 'Workshops and classes'], ['treatment', 'Treatments'], ['trip', 'Trips and days out'], ['food', 'Food and evenings']],
+    order: "CASE kind WHEN 'workshop' THEN 0 WHEN 'treatment' THEN 1 WHEN 'trip' THEN 2 ELSE 3 END, sort, id",
+    intro: 'Workshops, treatments, trips and evenings guests can add to their stay. These show on the website as pop-ups, and later get booked against guests.',
+    list: ['name_en', 'kind', 'guide_price', 'duration', 'photo', 'is_public', 'check_note'],
+    fields: [
+      ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
+      ['kind', 'Type', 'select', ['workshop', 'treatment', 'trip', 'food']],
+      ['short_en', 'One line (English)', 'text'], ['short_es', 'One line (Spanish)', 'text'],
+      ['description_en', 'More detail (English)', 'textarea'], ['description_es', 'More detail (Spanish)', 'textarea'],
+      ['guide_price', 'Guide price, as shown (e.g. From €35 per person)', 'text'], ['price_band', 'Price band if no price yet', 'select', ['€', '€€', '€€€']],
+      ['price_eur', 'Price for bookings (€, number)', 'number'], ['price_per', 'Charged per', 'select', ['person', 'group', 'session']],
+      ['duration', 'How long', 'text'], ['min_people', 'Minimum people', 'number'], ['max_people', 'Maximum people', 'number'],
+      ['where_at', 'Where', 'text'], ['notice', 'How much notice we need', 'text'],
+      ['provider', 'Run by (private: not shown on the website)', 'text'], ['provider_contact', 'Their contact (private)', 'text'], ['provider_cost', 'What we pay them (private)', 'text'],
       ['photos', 'Photos', 'photos'],
       ['sort', 'Order', 'number'], ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]

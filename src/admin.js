@@ -73,7 +73,7 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .scard:hover{box-shadow:0 8px 22px rgba(25,25,25,.18)}
 .scard .badges{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap}
 .scard .txt{display:flex;flex-direction:column;gap:4px}.scard b{font-family:'Marcellus SC',serif;font-weight:400;font-size:26px}.scard i{font-style:normal;font-size:15px}.scard small{font-size:13px;opacity:.9}
-.scard .nophoto{position:absolute;top:50%;left:0;right:0;text-align:center;color:#4a4a42;font-size:13px}
+.scard .nophoto{position:absolute;top:34%;left:0;right:0;text-align:center;color:#4a4a42;font-size:13px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .media figure{margin:0;background:#fff;border:1px solid #ddd8bd;border-radius:10px;overflow:hidden}
 .media .img{aspect-ratio:4/3;background-size:cover;background-position:center}
@@ -85,7 +85,7 @@ function nav(active, email) {
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><img src="/logo-160.png" width="52" height="52" alt="" style="vertical-align:middle;margin-right:12px;border-radius:50%;box-shadow:0 0 0 3px #F1EFDC">Finca La Lola</a>
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
-<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/facts', 'House info', 'facts')}
+<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
 <div class="sec">Community</div>${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Pages', 'website')}${L('/admin/media', 'Photo library', 'media')}
@@ -98,7 +98,7 @@ function layout(title, active, email, content, extraHead = '') {
   return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title><link rel="icon" href="/favicon.png">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
 
-const KIND = { practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
 
 function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
@@ -118,17 +118,17 @@ async function photoCounts(env, name) {
 async function cardsPage(env, name, email, results, onlyCheck, nCheck) {
   const t = TABLES[name];
   const counts = await photoCounts(env, name);
-  const groups = [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['project', 'Projects, not built yet']];
+  const groups = t.groups;
   const card = (r) => {
     const img = r.photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), url('/media/${encodeURI(r.photo)}');` : 'background:#d8cfb4;';
-    const facts = [r.size, r.capacity ? 'Up to ' + r.capacity + ' people' : ''].filter(Boolean).join(' · ');
+    const facts = [r.size, r.capacity ? 'Up to ' + r.capacity + ' people' : '', r.guide_price || r.price_band, r.duration].filter(Boolean).join(' · ');
     return `<a class="scard" href="/admin/${name}/${r.id}" style="${img}">
 <span class="badges">${r.check_note ? '<span class="chip check">To check</span>' : ''}${r.is_public ? '' : '<span class="chip" style="background:#fff">Hidden</span>'}<span class="chip" style="background:rgba(255,255,255,.9)">${counts[r.id] || 0} photo${counts[r.id] === 1 ? '' : 's'}</span></span>
 ${r.photo ? '' : '<span class="nophoto">No main photo yet</span>'}
-<span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${r.tagline_en ? `<i>${esc(r.tagline_en)}</i>` : ''}<small>${esc(facts)}</small></span></a>`;
+<span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${(r.tagline_en || r.short_en) ? `<i>${esc(r.tagline_en || r.short_en)}</i>` : ''}<small>${esc(facts)}</small></span></a>`;
   };
   const body = groups.map(([k, label]) => {
-    const rows = results.filter((r) => (r.kind || 'practice') === k);
+    const rows = results.filter((r) => (r.kind || groups[0][0]) === k);
     if (!rows.length) return '';
     return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${label}</h2><div class="scards">${rows.map(card).join('')}</div></section>`;
   }).join('');

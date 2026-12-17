@@ -17,6 +17,8 @@ export const normTags = (v) => [...new Set(String(v || '').toLowerCase().split(/
 export async function tagList(env) {
   const { results } = await env.DB.prepare("SELECT lower(name_en) AS n FROM spaces WHERE COALESCE(kind,'') <> 'project'").all();
   const spaces = results.map((r) => r.n.replace(/\s*\(.*\)\s*/g, '').trim());
+  const { results: acts } = await env.DB.prepare('SELECT lower(name_en) AS n FROM activities').all().catch(() => ({ results: [] }));
+  acts.forEach((a) => spaces.push(a.n));
   const { results: used } = await env.DB.prepare("SELECT tags FROM media WHERE COALESCE(tags,'') <> ''").all();
   const extra = used.flatMap((r) => normTags(r.tags));
   return [...new Set([...spaces, ...BASE_TAGS, ...extra])];

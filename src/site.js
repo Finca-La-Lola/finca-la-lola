@@ -74,11 +74,18 @@ h2.big{font-size:42px;margin:0}
 .pills{display:flex;flex-wrap:wrap;gap:10px}.pills span{background:${LY};border-radius:999px;padding:8px 16px;font-size:16px}
 .flist{border-top:1px solid #e4dcc6}.frow{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;padding:16px 0;border-bottom:1px solid #e4dcc6;font-size:17px}.frow span{color:${GREY}}
 .friends{background:${LY};color:${INK}}
-.fform{display:flex;flex-direction:column;gap:14px;background:#fff;color:${INK};border-radius:12px;padding:28px}
+.fform{position:relative;display:flex;flex-direction:column;gap:16px;background:#fff;color:${INK};border-radius:18px;padding:36px 36px 52px;box-shadow:0 18px 40px rgba(122,42,49,.16);overflow:hidden}
+.fform .ftitle{font-size:30px;line-height:1.1;color:${R};padding-right:90px}.fform .fsub{font-size:15px;color:${GREY};margin-top:-8px}
+.fbadge{position:absolute;top:22px;right:22px;width:84px;height:84px;border-radius:50%;background:${R};color:${CR};display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;line-height:1.1;transform:rotate(-8deg)}
+.fbadge b{font-family:'Marcellus SC',serif;font-size:28px;font-weight:400}
+.frow2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
 .fform label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
-.fform input[name=name],.fform input[type=email]{font:inherit;font-weight:400;padding:12px 14px;border:1px solid #d9d0b4;border-radius:999px}
+.fform input[name=name],.fform input[type=email]{font:inherit;font-size:16px;font-weight:400;padding:14px 16px;border:1.5px solid #e2d8bb;border-radius:12px;background:${CR}}
+.fform input[name=name]:focus,.fform input[type=email]:focus{outline:none;border-color:${R};background:#fff}
+.fsend{border:0;font:inherit;font-weight:700;font-size:17px;cursor:pointer;width:100%;padding:16px 24px}
+.fz{position:absolute;left:0;right:0;bottom:0}.fz i{display:block;height:6px;background:${Y}}.fz i+i{height:14px;background:${R}}
 .fform .consent{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;font-size:14px;line-height:1.45}
-.fform .consent input{width:18px;height:18px;margin-top:2px;flex:none}
+.fform .consent input{width:20px;height:20px;margin-top:1px;flex:none;accent-color:${R}}
 .fmsg{margin:0;font-size:15px}
 .spaces{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:24px}
 .space{background:#fff;border:1px solid #ece5cf;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
@@ -107,6 +114,22 @@ ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;
 .pt{background:#fff;border-radius:10px;padding:24px;border-left:0;border-top:5px solid ${Y};display:flex;flex-direction:column;gap:8px;border:1px solid #ece5cf;border-top:5px solid ${Y}}
 .pt:nth-child(3n+2){border-top-color:${R}}.pt:nth-child(3n){border-top-color:#7a2a31}
 .pt b{font-size:24px}.pt span{font-size:16px;line-height:1.55;color:${GREY}}
+.acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px}
+.act{font:inherit;text-align:left;padding:0;border:1px solid #ece5cf;border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;display:flex;flex-direction:column;color:${INK};transition:transform .15s, box-shadow .15s}
+.act:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(25,25,25,.12)}
+.act .photo{display:flex}
+.act .at{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px}.act b{font-size:22px;color:${R}}.act .at>span{font-size:15px;line-height:1.5;color:${GREY}}.act em{font-style:normal;font-weight:700;font-size:14px;margin-top:4px}
+.actdlg{border:0;border-radius:16px;padding:0;width:min(940px,94vw);max-height:90vh;overflow:auto}
+.actdlg[open]{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.actdlg::backdrop{background:rgba(25,25,25,.55)}
+.dgal{display:flex;flex-direction:column;background:#e6dcc0}.dmain{flex:1;min-height:340px;border-radius:0}
+.dthumbs{display:flex;gap:6px;padding:8px;background:#fff}.dthumbs button{width:64px;height:48px;border:0;border-radius:6px;background:center/cover;cursor:pointer}
+.dtxt{position:relative;padding:32px 32px 28px;display:flex;flex-direction:column;gap:12px}
+.dtxt>b{font-size:32px;color:${R};line-height:1.1;padding-right:30px}.dtxt i{font-style:normal;font-weight:600}.dtxt p{margin:0;font-size:16px;line-height:1.6}
+.dclose{position:absolute;top:12px;right:12px;width:38px;height:38px;border-radius:50%;border:0;background:${LY};font-size:22px;cursor:pointer}
+.dprice{background:${LY};border-radius:10px;padding:12px 16px;display:flex;flex-direction:column}.dprice small{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${GREY}}.dprice strong{font-size:20px;color:${R}}
+.dtxt dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}.dtxt dt{font-weight:700}.dtxt dd{margin:0;color:${GREY}}
+.dtxt .btn{align-self:flex-start;margin-top:6px}
 @media (max-width:700px){.hero h1{font-size:40px}.hero{height:560px}h2.big{font-size:32px}.wrap{padding:56px 22px}header.site{padding:14px 20px}.figs .g>div+div{border-left:0;margin-top:24px}}
 `;
 
@@ -201,6 +224,9 @@ function makeT(block, d, lang, edit) {
 
 const FRIENDS_JS = `<script>document.querySelectorAll('form[data-friends]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('.fmsg');var d=new FormData(f);m.textContent='...';fetch('/api/friends',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:d.get('name'),email:d.get('email'),consent:d.get('consent'),website:d.get('website'),lang:document.documentElement.lang})}).then(function(r){return r.json();}).then(function(j){if(j.ok){f.innerHTML='<p class="fmsg" style="font-size:18px">'+j.message+'</p>';}else{m.textContent=j.error||'Something went wrong. Please try again.';}}).catch(function(){m.textContent='Something went wrong. Please try again.';});});});</script>`;
 
+const ACTS_JS = `<script>document.querySelectorAll('[data-dlg]').forEach(function(b){b.addEventListener('click',function(){var d=document.getElementById(b.dataset.dlg);if(d&&d.showModal)d.showModal();});});
+document.querySelectorAll('.actdlg').forEach(function(d){d.addEventListener('click',function(e){if(e.target===d)d.close();});d.querySelector('.dclose').addEventListener('click',function(){d.close();});d.querySelectorAll('.dthumbs button').forEach(function(t){t.addEventListener('click',function(){var m=d.querySelector('.dmain');m.style.backgroundImage='url('+t.dataset.src+')';m.classList.add('has-img');});});});</script>`;
+
 const MENU = [['Retreats', '/retreats'], ['Events', '/events'], ['Stay', '/stay'], ['About', '/about'], ['Contact', '/contact']];
 const MENU_ES = { Retreats: 'Retiros', Events: 'Eventos', Stay: 'Alójate', About: 'Sobre nosotros', Contact: 'Contacto' };
 
@@ -219,6 +245,12 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   const kinds = new Set(blocks.map((b) => b.kind));
   const spaces = kinds.has('spaces') ? (await env.DB.prepare("SELECT * FROM spaces WHERE is_public = 1 AND COALESCE(kind,'practice') <> 'project' ORDER BY sort, id").all()).results : [];
   const { results: allEvents } = await env.DB.prepare('SELECT * FROM events WHERE is_public = 1 OR status = \'past\' ORDER BY COALESCE(starts_on,\'9999\')').all();
+  let acts = [], actPhotos = {};
+  if (kinds.has('activities')) {
+    acts = (await env.DB.prepare("SELECT * FROM activities WHERE is_public = 1 ORDER BY CASE kind WHEN 'workshop' THEN 0 WHEN 'treatment' THEN 1 WHEN 'trip' THEN 2 ELSE 3 END, sort, id").all()).results;
+    const { results: pl } = await env.DB.prepare("SELECT record_id, r2_key FROM photo_links WHERE record_type = 'activities' ORDER BY is_main DESC, sort").all();
+    pl.forEach((x) => { (actPhotos[x.record_id] = actPhotos[x.record_id] || []).push(x.r2_key); });
+  }
   const rooms = kinds.has('rooms') ? (await env.DB.prepare('SELECT * FROM rooms WHERE is_public = 1 ORDER BY sort, id').all()).results : [];
   const facts = {};
   if (kinds.has('text_photo') || kinds.has('facts_list') || kinds.has('friends') || kinds.has('options')) {
@@ -338,8 +370,25 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const keys = String(d.keys || '').split(',').map((x) => x.trim()).filter(Boolean);
       const rowsHtml = keys.map((k) => { const f = facts[k]; const v = fact(k); if (!f || !v) return ''; return `<div class="frow"><b>${esc(f.label)}</b><span>${esc(v)}</span></div>`; }).join('');
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:20px;padding-top:56px">${T('h2', 'title', 'class="serif big"')}<div class="flist">${rowsHtml}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These lines come from House info in the dashboard.</p>' : ''}</section>`;
+    } else if (b.kind === 'activities') {
+      const L = (a, f) => (es && a[f + '_es']) ? a[f + '_es'] : (a[f + '_en'] || '');
+      const price = (a) => a.guide_price || (a.price_band ? (es ? 'Guía de precio: ' : 'Price guide: ') + a.price_band : (es ? 'Pregúntanos' : 'Ask us'));
+      const cardsHtml = acts.map((a) => {
+        let ph = actPhotos[a.id] || [];
+        if (!ph.length) { const m = pickBest(media, String(a.name_en || '').toLowerCase(), used); if (m) { ph = [m.r2_key]; } }
+        if (ph[0]) used.add(ph[0]);
+        const img = ph[0] ? `background-image:url('/media/${encodeURI(ph[0])}')` : '';
+        const facts2 = [[es ? 'Duración' : 'How long', a.duration], [es ? 'Dónde' : 'Where', a.where_at], [es ? 'Grupo' : 'Group size', a.min_people || a.max_people ? [a.min_people, a.max_people].filter(Boolean).join(' to ') + (es ? ' personas' : ' people') : ''], [es ? 'Reserva' : 'Booking', a.notice]].filter((x) => x[1]);
+        return `<button type="button" class="act" data-dlg="act-${a.id}"><span class="photo ${ph[0] ? 'has-img' : ''}" style="aspect-ratio:4/3;border-radius:0;${img}"><span class="ph-label">${esc(L(a, 'name'))}</span></span><span class="at"><b class="serif">${esc(L(a, 'name'))}</b>${L(a, 'short') ? `<span>${esc(L(a, 'short'))}</span>` : ''}<em>${esc(price(a))}</em></span></button>
+<dialog id="act-${a.id}" class="actdlg"><div class="dgal"><div class="dmain photo ${ph[0] ? 'has-img' : ''}" style="${img}"><span class="ph-label">${esc(L(a, 'name'))}</span></div>${ph.length > 1 ? `<div class="dthumbs">${ph.slice(0, 6).map((k) => `<button type="button" data-src="/media/${encodeURI(k)}" style="background-image:url('/media/${encodeURI(k)}')" aria-label="${es ? 'Ver foto' : 'Show photo'}"></button>`).join('')}</div>` : ''}</div>
+<div class="dtxt"><button type="button" class="dclose" aria-label="${es ? 'Cerrar' : 'Close'}">×</button><b class="serif">${esc(L(a, 'name'))}</b>${L(a, 'short') ? `<i>${esc(L(a, 'short'))}</i>` : ''}${L(a, 'description') ? `<p>${esc(L(a, 'description'))}</p>` : ''}
+<div class="dprice"><small>${es ? 'Precio orientativo' : 'Guide price'}</small><strong>${esc(a.guide_price || (a.price_band ? a.price_band + (es ? ' · pregúntanos' : ' · ask us for details') : (es ? 'Pregúntanos' : 'Ask us')))}</strong></div>
+${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+<a class="btn" href="/contact?about=${encodeURIComponent(a.name_en)}">${es ? 'Pregunta por esto' : 'Ask about this'}</a></div></dialog>`;
+      }).join('');
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="acts">${cardsHtml}</div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Activities in the dashboard: names, details, prices and photos.</p>' : ''}</section>`;
     } else if (b.kind === 'friends') {
-      body += `<section id="friends" class="friends"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><form class="fform" data-friends="1"><label>${es ? 'Tu nombre' : 'Your name'}<input name="name" autocomplete="given-name"></label><label>Email<input name="email" type="email" required autocomplete="email"></label><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><label class="consent"><input type="checkbox" name="consent" value="1" required> <span>${T('span', 'consent')}</span></label><button class="btn" type="submit" style="border:0;font:inherit;font-weight:700;cursor:pointer;align-self:flex-start">${T('span', 'btn')}</button><p class="fmsg" role="status"></p></form></div></section>`;
+      body += `<section id="friends" class="friends"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><form class="fform" data-friends="1"><span class="fbadge" aria-hidden="true"><b>10%</b>${es ? 'en 2027' : 'off 2027'}</span><b class="serif ftitle">${es ? 'Únete gratis' : 'Join for free'}</b><span class="fsub">${es ? 'Te enviamos tu código al momento.' : 'Your code arrives straight away.'}</span><div class="frow2"><label>${es ? 'Nombre' : 'First name'}<input name="name" autocomplete="given-name" placeholder="${es ? 'Tu nombre' : 'Your name'}"></label><label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label></div><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><label class="consent"><input type="checkbox" name="consent" value="1" required> <span>${T('span', 'consent')}</span></label><button class="btn fsend" type="submit">${T('span', 'btn')}</button><p class="fmsg" role="status"></p><span class="fz" aria-hidden="true"><i></i><i></i></span></form></div></section>`;
     }
   }
   if (!blocks.length) body = `<section class="wrap"><h1 class="serif big">${esc(page.title_en)}</h1><p>This page has not been built yet.</p></section>`;
@@ -349,6 +398,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
 ${body}
 <footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><img src="/logo-320.png" width="120" height="120" alt="Finca La Lola" style="margin-bottom:6px;border-radius:50%;box-shadow:0 0 0 4px #FBF8EF"><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
+${kinds.has('activities') ? ACTS_JS : ''}
 ${edit ? '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;width:100%;margin-top:10px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Add and tag photos in the Photo library.</p></div></div>' + editScript() : ''}
 </body></html>`;
 }
