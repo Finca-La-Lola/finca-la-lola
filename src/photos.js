@@ -43,7 +43,9 @@ export async function allMedia(env) {
 }
 
 // ---------- AI descriptions ----------
-const MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
+// Open-licence vision models. Not Meta's Llama 3.2 vision, whose licence excludes EU-based companies.
+// Mistral Small 3.1 (Apache 2.0) first; Google's Gemma 3 as a fallback.
+const MODELS = ['@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/google/gemma-3-12b-it'];
 
 export async function describe(env, id, dataUrl) {
   if (!env.AI) return { ok: false, error: 'Workers AI is not connected to this Worker yet.' };
@@ -51,19 +53,18 @@ export async function describe(env, id, dataUrl) {
   if (!m) return { ok: false, error: 'Photo not found' };
   const tags = await tagList(env);
   const prompt = `You are cataloguing photos for Finca La Lola, a rural finca in Andalucía, Spain, that hosts retreats, festivals and holidays. Describe this photo in one plain, factual sentence of under 25 words, as a person would to a friend (no marketing words). Then choose 2 to 6 tags that fit, only from this list: ${tags.join(', ')}. Reply with JSON only, like {"caption":"...","tags":["...","..."]}.`;
-  const run = () => env.AI.run(MODEL, { messages: [{ role: 'user', content: prompt }], image: dataUrl, max_tokens: 200 });
-  let out;
-  try {
-    out = await run();
-  } catch (e) {
-    const msg = String(e && e.message || e);
-    if (/agree/i.test(msg)) {
-      // Meta's model needs its licence accepted once per account.
-      try { await env.AI.run(MODEL, { prompt: 'agree' }); out = await run(); } catch (e2) { return fail(env, id, String(e2 && e2.message || e2)); }
-    } else {
-      return fail(env, id, msg);
+  const messages = [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: dataUrl } }] }];
+  let out = null, lastErr = '';
+  for (const model of MODELS) {
+    try {
+      out = await env.AI.run(model, { messages, max_tokens: 200 });
+      if (out) break;
+    } catch (e) {
+      lastErr = String(e && e.message || e);
+      if (/allocation|neurons|quota|limit/i.test(lastErr)) break;
     }
   }
+  if (!out) return fail(env, id, lastErr || 'No answer from the AI');
   const text = String((out && (out.response ?? out.result?.response)) || '');
   const match = text.match(/\{[\s\S]*\}/);
   let caption = '', aiTags = [];
