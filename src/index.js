@@ -2,6 +2,11 @@
 import { html, json } from './lib.js';
 import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
+import logo160 from '../public/logo-160.png';
+import logo320 from '../public/logo-320.png';
+import favicon from '../public/favicon.png';
+
+const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon };
 
 const HOLDING = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,6 +49,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
+
+    if (STATIC[p]) return new Response(STATIC[p], { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
 
     if (p === '/api/health') {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();

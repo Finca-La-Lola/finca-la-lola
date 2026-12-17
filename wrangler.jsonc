@@ -2,6 +2,7 @@
   // Finca La Lola: website and dashboard (one Worker)
   "name": "finca-la-lola",
   "main": "src/index.js",
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
   "compatibility_date": "2026-12-01",
   "d1_databases": [
     {
@@ -12,7 +13,6 @@
     }
   ],
   "ai": { "binding": "AI" },
-  "assets": { "directory": "./public" },
   "r2_buckets": [
     { "binding": "MEDIA", "bucket_name": "finca-la-lola-media" }
   ]
