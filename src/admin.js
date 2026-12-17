@@ -1,7 +1,7 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
-import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags } from './photos.js';
+import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
 
@@ -164,7 +164,7 @@ function field(f, r, media, links) {
 <label class="psel" title="${esc(m.caption_en || m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
 <label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="${esc(m.r2_key)}" ${chosen.get(m.r2_key) ? 'checked' : ''}><span aria-hidden="true">★</span><span class="sr">Main photo</span></label></div>`).join('');
     return `<div class="wide"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:13px;font-weight:600">${esc(label)}: tick the ones that belong here, and star the main one. <span id="pcount" class="chip check"></span></div>
-<div class="pfilters"><button type="button" data-f="__chosen">Chosen</button>${nameTag ? `<button type="button" data-f="__tagged">Tagged "${esc(nameTag)}"</button>` : ''}<button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+<div class="pfilters"><button type="button" data-f="__chosen">Chosen</button>${nameTag ? `<button type="button" data-f="__tagged">Tagged "${esc(cap(nameTag))}"</button>` : ''}<button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
 <div class="ptiles">${tiles || '<span class="lead">No photos in the library yet.</span>'}</div></div>
 <script>(function(){var box=document.currentScript.previousElementSibling.previousElementSibling?document.currentScript.parentElement:document;var tiles=[].slice.call(document.querySelectorAll('.ptile'));
 function count(){var n=document.querySelectorAll('.ptile input[type=checkbox]:checked').length;document.getElementById('pcount').textContent=n+' chosen';}

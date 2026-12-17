@@ -10,6 +10,8 @@ export const BASE_TAGS = [
   'vitality', 'awareness', 'joyfulness', 'connection', 'regeneration', 'growth'
 ];
 
+export const cap = (t) => { const x = String(t || ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+
 export const normTags = (v) => [...new Set(String(v || '').toLowerCase().split(/[,;\n]/).map((t) => t.trim().replace(/\s+/g, ' ')).filter((t) => t && t.length <= 40))];
 
 export async function tagList(env) {
@@ -54,7 +56,7 @@ export async function describe(env, id, dataUrl) {
   const tags = await tagList(env);
   const { results: places } = await env.DB.prepare("SELECT name_en, size, description_en FROM spaces WHERE COALESCE(kind,'') <> 'project' ORDER BY sort").all();
   const placeText = places.map((p) => `- ${p.name_en.replace(/\s*\(.*\)\s*/g, '')}${p.size ? ' (' + p.size + ')' : ''}: ${String(p.description_en || '').slice(0, 220)}`).join('\n');
-  const hint = [m.folder && m.folder !== 'other' ? `It was uploaded to the "${m.folder}" folder.` : '', m.tags ? `Tags already on it: ${m.tags}.` : ''].filter(Boolean).join(' ');
+  const hint = '';
   const prompt = `You are cataloguing photos of Finca La Lola, a rural finca near Archidona in Andalucía, Spain, that hosts retreats, festivals and holidays. These are the places on the Finca and what they look like:
 ${placeText}
 A circular sandy arena with whitewashed walls is always the Plaza de Tienta (the old bullring), not just "sand". A large round dome structure is El Domo.
@@ -85,7 +87,9 @@ Reply with JSON only, like {"caption":"...","tags":["...","..."]}.`;
     caption = text.replace(/[{}"]/g, '').trim().slice(0, 300);
   }
   if (!caption && !aiTags.length) return fail(env, id, 'No description came back');
-  const merged = [...new Set([...normTags(m.tags), ...aiTags])].join(', ');
+  const oldAi = new Set(normTags(m.ai_tags));
+  const handAdded = normTags(m.tags).filter((t) => !oldAi.has(t));
+  const merged = [...new Set([...handAdded, ...aiTags])].join(', ');
   await env.DB.prepare("UPDATE media SET caption_en = CASE WHEN COALESCE(caption_en,'') = '' OR caption_en = COALESCE(ai_caption,'') THEN ? ELSE caption_en END, tags = ?, ai_caption = ?, ai_tags = ?, ai_status = 'done' WHERE id = ?")
     .bind(caption, merged, caption, aiTags.join(', '), id).run();
   return { ok: true, caption, tags: merged };
@@ -188,7 +192,7 @@ export async function libraryHtml(env, msg) {
 <button type="button" class="lfav" aria-pressed="${m.is_fav ? 'true' : 'false'}" title="Favourite">★</button>
 <button type="button" class="limg" style="background-image:url('/media/${encodeURI(m.r2_key)}')" aria-label="Edit this photo"></button>
 <div class="lbody"><p class="lcap">${esc(m.caption_en || (m.ai_status === 'error' ? 'Could not describe this one yet' : 'Not described yet'))}</p>
-<div class="ltags">${t.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
+<div class="ltags">${t.map((x) => `<span>${esc(cap(x))}</span>`).join('')}</div>
 ${where.length ? `<p class="lused" title="${esc(where.join(', '))}">Used: ${esc(where.slice(0, 2).join(', '))}${where.length > 2 ? ' +' + (where.length - 2) : ''}</p>` : ''}</div></article>`;
   }).join('');
   return `
@@ -197,22 +201,22 @@ ${where.length ? `<p class="lused" title="${esc(where.join(', '))}">Used: ${esc(
 ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
 <form class="panel" id="up" method="post" action="/admin/media" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
 <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Add photos<input type="file" name="files" accept="image/*" multiple required></label>
-<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Folder<select name="folder">${folders.map((f) => `<option>${esc(f)}</option>`).join('')}</select></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Folder (optional)<select name="folder"><option value="other">No folder</option>${folders.filter((f) => f !== 'other').map((f) => `<option value="${esc(f)}">${esc(cap(f.replace(/-/g, ' ')))}</option>`).join('')}</select></label>
 <button class="btn" type="submit">Upload</button>
 <span class="lead" id="upmsg" style="flex-basis:100%;margin:0">Big photos are made web-sized before uploading, then described automatically.</span>
 </form>
 <div class="panel lbar">
 <input type="search" id="q" placeholder="Search: pool sunset, Domo, food…" aria-label="Search photos" style="flex:1 1 260px">
-<select id="ff" aria-label="Folder"><option value="">All folders</option>${folders.map((f) => `<option>${esc(f)}</option>`).join('')}</select>
+<select id="ff" aria-label="Folder"><option value="">All folders</option>${folders.map((f) => `<option value="${esc(f)}">${esc(cap(f.replace(/-/g, ' ')))}</option>`).join('')}</select>
 <label class="tick" style="font-size:14px"><input type="checkbox" id="onlyfav"> Favourites only</label>
 <label class="tick" style="font-size:14px"><input type="checkbox" id="onlynew"> Not described or untagged</label>
 <span id="count" class="lead" style="margin:0"></span>
-<div class="ltagfilter" id="tf">${tags.map((t) => `<button type="button" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+<div class="ltagfilter" id="tf">${tags.map((t) => `<button type="button" data-t="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div>
 </div>
 <div class="panel lbulk" id="bulk" hidden><b id="nsel">0 selected</b>
 <input id="btag" list="taglist" placeholder="Tag to add, e.g. plaza de tienta" aria-label="Tag to add to selected photos"><button type="button" class="btn" id="badd">Add tag</button>
 <button type="button" class="btn2" id="brem">Remove tag</button><button type="button" class="btn2" id="bfav">★ Favourite</button><button type="button" class="btn2" id="bclear">Clear selection</button></div>
-<datalist id="taglist">${tags.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+<datalist id="taglist">${tags.map((t) => `<option value="${esc(cap(t))}">`).join('')}</datalist>
 <div class="lgrid" id="grid">${cards || '<p>No photos yet.</p>'}</div>
 <dialog id="dlg" style="border:0;border-radius:14px;padding:0;max-width:880px;width:92vw">
 <form method="dialog" id="dform" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0">
@@ -282,12 +286,13 @@ document.getElementById('bclear').onclick=function(){cards.forEach(function(c){c
 function shrink(src,max,q){return new Promise(function(res,rej){var img=new Image();img.crossOrigin='anonymous';img.onload=function(){var s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));var cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*s);cv.height=Math.round(img.naturalHeight*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);res(cv);};img.onerror=rej;img.src=src;});}
 function describeOne(id,key){return shrink('/media/'+encodeURI(key),768).then(function(cv){return post('/api/admin/media/'+id+'/describe',{image:cv.toDataURL('image/jpeg',0.8)});});}
 // edit dialog
+function capf(t){return t?t.charAt(0).toUpperCase()+t.slice(1):t;}
 var dlg=document.getElementById('dlg'),cur=null,TAGS=${'${JSON_TAGS}'};
-function openD(c){cur=c;document.getElementById('dimg').style.backgroundImage="url('/media/"+encodeURI(c.dataset.key)+"')";var cap=c.querySelector('.lcap').textContent;document.getElementById('dcap').value=(c.dataset.ai==='done'||cap.indexOf('Not described')<0&&cap.indexOf('Could not')<0)?cap:'';document.getElementById('dtags').value=c.dataset.tags.split('|').filter(Boolean).join(', ');document.getElementById('dfav').checked=c.dataset.fav==='1';var u=c.querySelector('.lused');document.getElementById('dused').textContent=u?u.title:'Not used anywhere yet.';document.getElementById('dmsg').textContent='';
-var sg=document.getElementById('dsugg');sg.innerHTML='';TAGS.forEach(function(t){var b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=function(){var v=document.getElementById('dtags');var list=v.value.split(',').map(function(x){return x.trim();}).filter(Boolean);if(list.indexOf(t)<0)list.push(t);v.value=list.join(', ');};sg.appendChild(b);});dlg.showModal();}
+function openD(c){cur=c;document.getElementById('dimg').style.backgroundImage="url('/media/"+encodeURI(c.dataset.key)+"')";var cap=c.querySelector('.lcap').textContent;document.getElementById('dcap').value=(c.dataset.ai==='done'||cap.indexOf('Not described')<0&&cap.indexOf('Could not')<0)?cap:'';document.getElementById('dtags').value=c.dataset.tags.split('|').filter(Boolean).map(capf).join(', ');document.getElementById('dfav').checked=c.dataset.fav==='1';var u=c.querySelector('.lused');document.getElementById('dused').textContent=u?u.title:'Not used anywhere yet.';document.getElementById('dmsg').textContent='';
+var sg=document.getElementById('dsugg');sg.innerHTML='';TAGS.forEach(function(t){var b=document.createElement('button');b.type='button';b.textContent=capf(t);b.onclick=function(){var v=document.getElementById('dtags');var list=v.value.split(',').map(function(x){return x.trim();}).filter(Boolean);if(list.map(function(x){return x.toLowerCase();}).indexOf(t)<0)list.push(capf(t));v.value=list.join(', ');};sg.appendChild(b);});dlg.showModal();}
 cards.forEach(function(c){c.querySelector('.limg').addEventListener('click',function(){openD(c);});});
 document.getElementById('dsave').onclick=function(){post('/api/admin/media/'+cur.dataset.id,{caption:document.getElementById('dcap').value,tags:document.getElementById('dtags').value,fav:document.getElementById('dfav').checked}).then(function(){location.reload();});};
-document.getElementById('ddesc').onclick=function(){var m=document.getElementById('dmsg');m.textContent='Describing…';describeOne(cur.dataset.id,cur.dataset.key).then(function(r){if(r.ok){document.getElementById('dcap').value=r.caption;document.getElementById('dtags').value=r.tags;m.textContent='Done. Check it and save.';}else{m.textContent='Could not describe it: '+r.error;}}).catch(function(){m.textContent='Could not describe it.';});};
+document.getElementById('ddesc').onclick=function(){var m=document.getElementById('dmsg');m.textContent='Describing…';describeOne(cur.dataset.id,cur.dataset.key).then(function(r){if(r.ok){document.getElementById('dcap').value=r.caption;document.getElementById('dtags').value=String(r.tags).split(',').map(function(x){return capf(x.trim());}).join(', ');m.textContent='Done. Check it and save.';}else{m.textContent='Could not describe it: '+r.error;}}).catch(function(){m.textContent='Could not describe it.';});};
 // describe all
 var da=document.getElementById('describeAll');
 da.onclick=function(){var redo=document.getElementById('redo').checked||da.dataset.pending==='0';var todo=cards.filter(function(c){return redo||c.dataset.ai!=='done';});var i=0,ok=0;da.disabled=true;
