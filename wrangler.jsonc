@@ -7,7 +7,7 @@
     {
       "binding": "DB",
       "database_name": "fll-db",
-      "database_id": "PASTE_D1_DATABASE_ID_HERE",
+      "database_id": "6d5a0bed-bbda-4235-8a03-a218265cd928",
       "migrations_dir": "migrations"
     }
   ],
