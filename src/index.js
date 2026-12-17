@@ -1,5 +1,9 @@
-// Finca La Lola: holding page for now. The website and dashboard grow from here.
-const PAGE = `<!doctype html>
+// Finca La Lola: one Worker for the public site, the dashboard and photos.
+import { html, json } from './lib.js';
+import { handleAdmin } from './admin.js';
+import { renderPage } from './site.js';
+
+const HOLDING = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finca La Lola</title>
 <link href="https://fonts.googleapis.com/css2?family=Marcellus+SC&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
@@ -18,13 +22,54 @@ a{color:#A73E46;font-weight:600}
 <div class="z1"></div><div class="z2"></div>
 </body></html>`;
 
+const NEEDS_LOGIN = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Login needed</title>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:80px auto;padding:0 24px;line-height:1.6;color:#191919}h1{color:#A73E46}</style></head><body>
+<h1>The dashboard is locked</h1>
+<p>The dashboard only opens for people signed in through Cloudflare Access, and Access isn't switched on for this Worker yet.</p>
+<p>In Cloudflare: Workers &amp; Pages, then <b>finca-la-lola</b>, then switch on Cloudflare Access for all traffic, and allow your email address. Then reload this page.</p>
+</body></html>`;
+
+async function signedInEmail(ctx) {
+  // Cloudflare Access fills ctx.access only after it has checked the person's login.
+  if (!ctx || !ctx.access) return null;
+  try {
+    const id = await ctx.access.getIdentity();
+    return (id && id.email) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") {
+    const p = url.pathname;
+
+    if (p === '/api/health') {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();
-      return Response.json({ ok: true, tables: row ? row.n : 0 });
+      return json({ ok: true, tables: row ? row.n : 0 });
     }
-    return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+
+    if (p.startsWith('/media/')) {
+      const key = decodeURIComponent(p.slice(7));
+      const obj = await env.MEDIA.get(key);
+      if (!obj) return new Response('Not found', { status: 404 });
+      return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
+    }
+
+    // Everything below shows drafts or changes data: signed-in people only.
+    if (p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/') || p.startsWith('/preview/')) {
+      const email = await signedInEmail(ctx);
+      if (!email) return html(NEEDS_LOGIN, 403);
+      if (p.startsWith('/preview/')) {
+        const slug = p.slice(9).replace(/\/+$/, '') || 'home';
+        const out = await renderPage(env, slug, { mode: 'draft', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', edit: url.searchParams.get('edit') === '1' });
+        return out ? html(out) : html('Page not found', 404);
+      }
+      return handleAdmin(request, env, url, email);
+    }
+
+    // Public site: holding page until launch.
+    return html(HOLDING, 200, { 'cache-control': 'public, max-age=300' });
   },
 };

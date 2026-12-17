@@ -1,0 +1,268 @@
+// The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
+import { esc, html, json, redirect, FONTS } from './lib.js';
+import { TABLES } from './tables.js';
+
+const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
+
+const CSS = `
+*{box-sizing:border-box}
+body{margin:0;background:${BG};color:#191919;font-family:Figtree,sans-serif}
+a{color:${G}}
+.shell{display:flex;flex-wrap:wrap;min-height:100vh}
+.side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px;display:flex;flex-direction:column;gap:2px}
+.side .brand{font-family:'Marcellus SC',serif;font-size:26px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px}
+.side .sec{font-size:16px;font-weight:600;padding:12px 10px 4px;color:#F1EFDC;text-decoration:none;border-radius:8px}
+.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:7px 10px 7px 22px}
+.side .on{background:#7a2a31;font-weight:600}
+.side .soon{opacity:.55;font-size:15px;padding:7px 10px 7px 22px}
+.side .who{margin-top:auto;padding:24px 10px 0;font-size:13px;color:${LY}}
+main{flex:999 1 560px;min-width:0;padding:32px;display:flex;flex-direction:column;gap:22px}
+h1{font-family:'Marcellus SC',serif;font-weight:400;font-size:40px;margin:0;color:${R}}
+h2{font-family:'Marcellus SC',serif;font-weight:400;font-size:24px;margin:0;color:${R}}
+.lead{margin:6px 0 0;color:#4a4a42;font-size:15px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px}
+.btn{font:inherit;font-size:14px;font-weight:600;background:${G};color:#F1EFDC;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn2{font:inherit;font-size:14px;background:transparent;color:${G};border:1px solid ${G};border-radius:8px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn-del{font:inherit;font-size:14px;background:transparent;color:#7a2a31;border:1px solid #7a2a31;border-radius:8px;padding:9px 14px;cursor:pointer}
+.keys{background:${LY};border-radius:14px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.keys>div{text-align:center;padding:4px 12px}.keys>div+div{border-left:1px solid #d9c48a}
+.keys b{display:block;font-size:30px}.keys span{font-size:14px;color:#4a4a42}
+.panel{background:#fbfaf1;border:1px solid #ddd8bd;border-radius:14px;padding:20px}
+.tablebox{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:#4a4a42;font-weight:600;padding:8px 10px;border-bottom:1px solid #ddd8bd}
+td{padding:10px;border-bottom:1px solid #ebe6cd;vertical-align:top}
+tr.row:hover td{background:#f4efd8;cursor:pointer}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px}
+.chip.check{background:${LY};color:#191919}
+.chip.pub{border:1px solid ${G};color:${G}}
+.chip.hid{border:1px solid #a39c7c;color:#4a4a42}
+form.edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 22px}
+form.edit label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+form.edit .wide{grid-column:1/-1}
+input,select,textarea{font:inherit;font-size:15px;font-weight:400;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px;background:#fff}
+textarea{min-height:90px;resize:vertical}
+label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
+.checkbox{width:20px;height:20px}
+.note{background:${LY};border-radius:10px;padding:12px 14px;font-size:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs a{font-size:14px;text-decoration:none;color:#191919;border:1px solid #ddd8bd;border-radius:8px;padding:7px 12px;background:transparent}
+.tabs a.on{background:#fff;font-weight:700;border-color:#cfc8a6}
+.media{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.media figure{margin:0;background:#fff;border:1px solid #ddd8bd;border-radius:10px;overflow:hidden}
+.media .img{aspect-ratio:4/3;background-size:cover;background-position:center}
+.media figcaption{font-size:12px;color:#4a4a42;padding:6px 8px;word-break:break-all}
+`;
+
+function nav(active, email) {
+  const L = (href, label, key) => `<a class="sub ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  return `<nav class="side" aria-label="Main menu">
+<a class="brand" href="/admin">Finca La Lola</a>
+<a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
+<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/facts', 'House info', 'facts')}
+<div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
+<div class="sec">Website</div>${L('/admin/website', 'Pages', 'website')}${L('/admin/media', 'Photo library', 'media')}
+<div class="sec" style="opacity:.55">Coming next</div><span class="soon">Enquiries</span><span class="soon">People</span><span class="soon">Stays</span><span class="soon">Projects</span><span class="soon">Marketing</span><span class="soon">Finance</span>
+<div class="who">Signed in as ${esc(email)}</div>
+</nav>`;
+}
+
+function layout(title, active, email, content, extraHead = '') {
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title>${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
+}
+
+const KIND = { room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+
+function cell(name, v) {
+  if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
+  if (name === 'check_note') return v ? `<span class="chip check" title="${esc(v)}">To check</span>` : '';
+  if (name === 'price_night') return v === null || v === undefined || v === '' ? '' : '€' + esc(v);
+  if (name === 'kind') return esc(KIND[v] || v || '');
+  if (typeof v === 'string' && v.length > 70) return esc(v.slice(0, 70)) + '…';
+  return esc(v ?? '');
+}
+
+async function listPage(env, name, email, url) {
+  const t = TABLES[name];
+  const onlyCheck = url.searchParams.get('check') === '1';
+  const { results } = await env.DB.prepare(`SELECT * FROM ${name} ${onlyCheck ? "WHERE COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
+  const labels = Object.fromEntries(t.fields.map((f) => [f[0], f[1]]));
+  const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE COALESCE(check_note,'') <> ''`).first()).n;
+  const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', ''))}</th>`).join('');
+  const rows = results.map((r) => `<tr class="row" onclick="location.href='/admin/${name}/${r.id}'">${t.list.map((c, i) => `<td>${i === 0 ? `<a href="/admin/${name}/${r.id}" style="font-weight:600;color:#191919;text-decoration:none">${cell(c, r[c])}</a>` : cell(c, r[c])}</td>`).join('')}</tr>`).join('');
+  return layout(t.title, name, email, `
+<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${esc(t.single)}</a></div></div>
+<div class="panel tablebox"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${t.list.length}">Nothing here yet.</td></tr>`}</tbody></table></div>`);
+}
+
+function field(f, r) {
+  const [n, label, type, opts] = f;
+  const v = r ? r[n] : '';
+  const wide = type === 'textarea' ? ' class="wide"' : '';
+  if (type === 'bool') return `<label class="tick"><input class="checkbox" type="checkbox" name="${n}" value="1" ${v ? 'checked' : ''}> ${esc(label)}</label>`;
+  if (type === 'select') return `<label>${esc(label)}<select name="${n}"><option value=""></option>${opts.map((o) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(KIND[o] || o)}</option>`).join('')}</select></label>`;
+  if (type === 'textarea') return `<label${wide}>${esc(label)}<textarea name="${n}">${esc(v ?? '')}</textarea></label>`;
+  return `<label>${esc(label)}<input type="${type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text')}" ${type === 'number' ? 'step="any"' : ''} name="${n}" value="${esc(v ?? '')}"></label>`;
+}
+
+async function editPage(env, name, id, email) {
+  const t = TABLES[name];
+  const r = id === 'new' ? null : await env.DB.prepare(`SELECT * FROM ${name} WHERE id = ?`).bind(id).first();
+  if (id !== 'new' && !r) return html('Not found', 404);
+  const title = r ? (r.name_en || r.title_en || r.label || 'Edit') : 'New ' + t.single;
+  const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r)).join('');
+  const check = t.fields.find((f) => f[0] === 'check_note');
+  return layout(title, name, email, `
+<div><a href="/admin/${name}" style="font-size:14px">‹ ${esc(t.title)}</a><h1 style="margin-top:8px">${esc(title)}</h1></div>
+${r && r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</div>` : ''}
+<form class="edit panel" method="post" action="/admin/${name}/${id}">
+${fields}
+<label class="wide" style="background:${LY};padding:12px;border-radius:10px">${esc(check[1])}: anything still to confirm. Clear it once it's right.<textarea name="check_note">${esc(r ? r.check_note ?? '' : '')}</textarea></label>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between"><div style="display:flex;gap:10px"><button class="btn" type="submit">Save</button><a class="btn2" href="/admin/${name}">Cancel</a></div>
+${r ? `<button class="btn-del" type="submit" formaction="/admin/${name}/${id}/delete" onclick="return confirm('Delete this ${esc(t.single)}? This cannot be undone.')">Delete</button>` : ''}</div>
+</form>`);
+}
+
+async function saveRecord(env, name, id, form) {
+  const t = TABLES[name];
+  const cols = t.fields.map((f) => f[0]);
+  const vals = t.fields.map(([n, , type]) => {
+    if (type === 'bool') return form.get(n) ? 1 : 0;
+    const v = form.get(n);
+    if (v === null || v === '') return null;
+    if (type === 'number') return Number(v);
+    return String(v);
+  });
+  if (id === 'new') {
+    const r = await env.DB.prepare(`INSERT INTO ${name} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) RETURNING id`).bind(...vals).first();
+    return r.id;
+  }
+  await env.DB.prepare(`UPDATE ${name} SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE id = ?`).bind(...vals, id).run();
+  return id;
+}
+
+async function home(env, email) {
+  const counts = {};
+  const checks = [];
+  for (const name of Object.keys(TABLES)) {
+    counts[name] = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name}`).first()).n;
+    const t = TABLES[name];
+    const label = name === 'facts' ? 'label' : t.list[0];
+    const { results } = await env.DB.prepare(`SELECT id, ${label} AS label, check_note FROM ${name} WHERE COALESCE(check_note,'') <> '' ORDER BY ${t.order}`).all();
+    results.forEach((r) => checks.push({ ...r, table: name, area: t.title }));
+  }
+  const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
+  const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
+  const first = (email || '').split('@')[0];
+  return layout('Dashboard', 'home', email, `
+<div class="top"><div><h1>Welcome${first ? ', ' + esc(first.charAt(0).toUpperCase() + first.slice(1)) : ''}</h1><p class="lead">First version of the dashboard: check the Finca facts and shape the website.</p></div><a class="btn" href="/admin/website">Open the website editor</a></div>
+<section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms, tents and pitches</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
+<section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
+<div class="tablebox"><table><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
+${checks.map((c) => `<tr class="row" onclick="location.href='/admin/${c.table}/${c.id}'"><td>${esc(c.area)}</td><td style="font-weight:600">${esc(c.label)}</td><td>${esc(c.check_note)}</td></tr>`).join('')}
+</tbody></table></div></section>`);
+}
+
+async function websitePage(env, email, url) {
+  const slug = url.searchParams.get('page') || 'home';
+  const lang = url.searchParams.get('lang') === 'es' ? 'es' : 'en';
+  const { results: pages } = await env.DB.prepare('SELECT p.slug, p.title_en, p.section, p.status, (SELECT count(*) FROM blocks b WHERE b.page_slug = p.slug) AS nb, (SELECT count(*) FROM blocks b WHERE b.page_slug = p.slug AND COALESCE(b.draft_json,\'\') <> COALESCE(b.live_json,\'\')) AS nd FROM pages p ORDER BY p.sort').all();
+  const cur = pages.find((p) => p.slug === slug) || pages[0];
+  const tabs = pages.map((p) => `<a class="${p.slug === cur.slug ? 'on' : ''}" href="/admin/website?page=${p.slug}&lang=${lang}" title="${p.nb ? (p.nd ? p.nd + ' sections in draft' : 'Live') : 'Not built yet'}">${esc(p.title_en)}${p.nd ? ' <span style="color:#F0A33A">●</span>' : ''}${p.nb ? '' : ' <span style="color:#a39c7c">○</span>'}</a>`).join('');
+  return layout('Website', 'website', email, `
+<div class="top"><div><h1>Website</h1><p class="lead">Click any words on the page to change them. Click a photo to swap it. Changes save as a draft until you publish.</p></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<div class="tabs"><a class="${lang === 'en' ? 'on' : ''}" href="/admin/website?page=${cur.slug}&lang=en">English</a><a class="${lang === 'es' ? 'on' : ''}" href="/admin/website?page=${cur.slug}&lang=es">Español</a></div>
+<a class="btn2" href="/preview/${cur.slug}?lang=${lang}" target="_blank">Open draft full screen</a>
+<form method="post" action="/admin/website/publish?page=${cur.slug}" onsubmit="return confirm('Publish the draft of this page? It will replace what visitors see once the site is live.')"><button class="btn" type="submit">Publish this page${cur.nd ? ' (' + cur.nd + ')' : ''}</button></form>
+</div></div>
+<div class="tabs" aria-label="Pages">${tabs}</div>
+${lang === 'es' ? '<div class="note">Spanish view. Anything shaded yellow is still in English: click it and type the Spanish.</div>' : ''}
+<iframe title="Page preview" src="/preview/${cur.slug}?edit=1&lang=${lang}" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #ddd8bd;border-radius:12px;background:#fff"></iframe>`);
+}
+
+async function mediaPage(env, email, msg) {
+  const { results } = await env.DB.prepare('SELECT * FROM media ORDER BY id DESC').all();
+  const folders = ['rooms', 'tents', 'spaces', 'land', 'food', 'retreats', 'cosmic-dance', 'people', 'other'];
+  return layout('Photo library', 'media', email, `
+<div class="top"><div><h1>Photo library</h1><p class="lead">Photos here can be used anywhere on the website. Stored in your Cloudflare bucket.</p></div></div>
+${msg ? `<div class="note">${esc(msg)}</div>` : ''}
+<form class="panel" method="post" action="/admin/media" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Photos (choose several)<input type="file" name="files" accept="image/*" multiple required></label>
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Folder<select name="folder">${folders.map((f) => `<option>${f}</option>`).join('')}</select></label>
+<button class="btn" type="submit">Upload</button>
+<span class="lead" style="flex-basis:100%;margin:0">Tip: upload 10 to 20 at a time. Photos over about 3 MB slow the site down, so export them at around 2000 pixels wide if you can.</span>
+</form>
+<div class="media">${results.map((m) => `<figure><div class="img" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></div><figcaption>${esc(m.r2_key)}</figcaption></figure>`).join('') || '<p>No photos yet.</p>'}</div>`);
+}
+
+async function uploadMedia(env, request) {
+  const form = await request.formData();
+  const folder = String(form.get('folder') || 'other').replace(/[^a-z0-9-]/g, '') || 'other';
+  let n = 0;
+  for (const f of form.getAll('files')) {
+    if (!f || typeof f === 'string' || !f.size) continue;
+    if (!(f.type || '').startsWith('image/')) continue;
+    const base = (f.name || 'photo').toLowerCase().replace(/\.[^.]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'photo';
+    const ext = ((f.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
+    const key = `${folder}/${base}-${Date.now().toString(36)}${n}.${ext}`;
+    await env.MEDIA.put(key, f.stream(), { httpMetadata: { contentType: f.type } });
+    await env.DB.prepare('INSERT INTO media (r2_key, folder) VALUES (?, ?)').bind(key, folder).run();
+    n++;
+  }
+  return n;
+}
+
+export async function handleAdmin(request, env, url, email) {
+  const path = url.pathname.replace(/\/+$/, '') || '/admin';
+  const parts = path.split('/').filter(Boolean); // ['admin', ...]
+  const method = request.method;
+
+  // JSON API used by the website editor
+  if (parts[0] === 'api') {
+    if (parts[2] === 'media' && method === 'GET') {
+      const { results } = await env.DB.prepare('SELECT id, r2_key, folder FROM media ORDER BY id DESC').all();
+      return json({ items: results });
+    }
+    if (parts[2] === 'blocks' && parts[3] && method === 'POST') {
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body.field !== 'string' || !/^[a-z0-9_]{1,40}$/.test(body.field)) return json({ error: 'bad field' }, 400);
+      const b = await env.DB.prepare('SELECT draft_json FROM blocks WHERE id = ?').bind(parts[3]).first();
+      if (!b) return json({ error: 'not found' }, 404);
+      const d = b.draft_json ? JSON.parse(b.draft_json) : {};
+      d[body.field] = String(body.value ?? '').slice(0, 5000);
+      await env.DB.prepare("UPDATE blocks SET draft_json = ?, updated_at = datetime('now') WHERE id = ?").bind(JSON.stringify(d), parts[3]).run();
+      return json({ ok: true });
+    }
+    return json({ error: 'not found' }, 404);
+  }
+
+  if (parts.length === 1) return home(env, email);
+  const section = parts[1];
+
+  if (section === 'website') {
+    if (parts[2] === 'publish' && method === 'POST') {
+      const slug = url.searchParams.get('page') || 'home';
+      await env.DB.prepare('UPDATE blocks SET live_json = draft_json WHERE page_slug = ?').bind(slug).run();
+      await env.DB.prepare("UPDATE pages SET status = 'live' WHERE slug = ?").bind(slug).run();
+      return redirect('/admin/website?page=' + encodeURIComponent(slug));
+    }
+    return websitePage(env, email, url);
+  }
+  if (section === 'media') {
+    if (method === 'POST') { const n = await uploadMedia(env, request); return mediaPage(env, email, n ? `${n} photo${n === 1 ? '' : 's'} added.` : 'No photos were added. Check they are image files.'); }
+    return mediaPage(env, email, '');
+  }
+  if (TABLES[section]) {
+    const id = parts[2];
+    if (!id) return listPage(env, section, email, url);
+    if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
+    if (method === 'POST') {
+      if (parts[3] === 'delete' && id !== 'new') { await env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id).run(); return redirect('/admin/' + section); }
+      const newId = await saveRecord(env, section, id, await request.formData());
+      return redirect(`/admin/${section}?saved=${newId}`);
+    }
+    return editPage(env, section, id, email);
+  }
+  return html('Not found', 404);
+}
