@@ -103,6 +103,7 @@ ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;
 .rrow{border-top:1px solid #ece5cf;font-size:16px}.rrow small{display:block;color:${GREY};font-size:13px}.rrow span:nth-child(3){color:${R};font-weight:700}
 .bigfigs{display:flex;gap:36px;margin-top:6px}.bigfigs b{display:block;font-size:52px;color:${R};line-height:1}.bigfigs span{font-size:14px;color:${GREY}}
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.points.four{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
 .pt{background:#fff;border-radius:10px;padding:24px;border-left:0;border-top:5px solid ${Y};display:flex;flex-direction:column;gap:8px;border:1px solid #ece5cf;border-top:5px solid ${Y}}
 .pt:nth-child(3n+2){border-top-color:${R}}.pt:nth-child(3n){border-top-color:#7a2a31}
 .pt b{font-size:24px}.pt span{font-size:16px;line-height:1.55;color:${GREY}}
@@ -279,7 +280,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     } else if (b.kind === 'contact_cta') {
       body += `<section class="friends"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div><a class="btn" href="/contact" style="font-weight:700">${T('span', 'btn')}</a></div></div></section>`;
     } else if (b.kind === 'points') {
-      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="points">${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}</div>`).join('')}</div></section>`;
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="points${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).length === 4 ? ' four' : ''}">${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}</div>`).join('')}</div></section>`;
     } else if (b.kind === 'values') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:680px"')}</div><div class="vals">${[1, 2, 3, 4, 5, 6].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/3;'); return `<div class="val">${p.open}${p.label}</div>${T('h3', 'v' + i, 'class="serif"')}${T('p', 'x' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'page_hero') {
