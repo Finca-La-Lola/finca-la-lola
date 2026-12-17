@@ -11,21 +11,22 @@ export const TABLES = {
       ['beds', 'Beds', 'text'], ['bathroom', 'Bathroom', 'select', ['en-suite', 'shared', 'own toilet', 'shower block']],
       ['sleeps', 'Sleeps', 'number'], ['price_night', 'Price per night (€)', 'number'], ['price_note', 'Price note', 'text'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
-      ['photo', 'Photo', 'photo'],
+      ['photos', 'Photos', 'photos'],
       ['beds24_id', 'Beds24 room ID', 'text'], ['sort', 'Order', 'number'],
       ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
   },
   spaces: {
-    title: 'Spaces', single: 'space', section: 'finca', order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
+    title: 'Spaces', single: 'space', section: 'finca', cards: 'kind', order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
     intro: 'Practice spaces for retreats, and the places around the Finca that guests use: pools, the Bodega and the land.',
     list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
       ['kind', 'Type', 'select', ['practice', 'around', 'project']],
+      ['tagline_en', 'Headline (English)', 'text'], ['tagline_es', 'Headline (Spanish)', 'text'],
       ['size', 'Size', 'text'], ['capacity', 'Capacity (people)', 'number'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
-      ['photo', 'Photo', 'photo'],
+      ['photos', 'Photos', 'photos'],
       ['sort', 'Order', 'number'], ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
   },

@@ -52,6 +52,27 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .pick{cursor:pointer}.pick input{position:absolute;opacity:0}
 .pick span{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;border-radius:8px;background:#e6dcc0 center/cover;border:3px solid transparent;font-size:13px;color:#4a4a42}
 .pick input:checked+span{border-color:${G}}.pick input:focus-visible+span{outline:2px solid ${G}}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:460px;overflow:auto;padding:6px}
+.ptile{position:relative}
+.psel{display:block;cursor:pointer;position:relative}.psel input{position:absolute;opacity:0}
+.pimg{display:block;aspect-ratio:4/3;border-radius:10px;background:#e6dcc0 center/cover;border:4px solid transparent;opacity:.6;transition:opacity .1s}
+.psel:hover .pimg{opacity:.9}
+.psel input:checked~.pimg{opacity:1;border-color:${G};box-shadow:0 0 0 2px #fff inset}
+.psel input:focus-visible~.pimg{outline:3px solid ${R};outline-offset:2px}
+.ptick{display:none;position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;background:${G};color:#fff;font-weight:700;align-items:center;justify-content:center}
+.psel input:checked~.ptick{display:flex}
+.pstar{position:absolute;top:8px;right:8px;cursor:pointer}.pstar input{position:absolute;opacity:0}
+.pstar span[aria-hidden]{display:flex;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.85);color:#a39c7c;align-items:center;justify-content:center;font-size:17px}
+.pstar input:checked+span{background:#F0A33A;color:#191919}
+.pstar input:focus-visible+span{outline:3px solid ${R}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pfilters{display:flex;flex-wrap:wrap;gap:6px}.pfilters button{font:inherit;font-size:13px;border:1px solid #cfc8a6;background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer}.pfilters button.on{background:${G};color:#fff;border-color:${G}}
+.scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.scard{position:relative;min-height:240px;border-radius:14px;background-size:cover;background-position:center;text-decoration:none;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;overflow:hidden;border:1px solid #ddd8bd}
+.scard:hover{box-shadow:0 8px 22px rgba(25,25,25,.18)}
+.scard .badges{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap}
+.scard .txt{display:flex;flex-direction:column;gap:4px}.scard b{font-family:'Marcellus SC',serif;font-weight:400;font-size:26px}.scard i{font-style:normal;font-size:15px}.scard small{font-size:13px;opacity:.9}
+.scard .nophoto{position:absolute;top:50%;left:0;right:0;text-align:center;color:#4a4a42;font-size:13px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .media figure{margin:0;background:#fff;border:1px solid #ddd8bd;border-radius:10px;overflow:hidden}
 .media .img{aspect-ratio:4/3;background-size:cover;background-position:center}
@@ -87,12 +108,40 @@ function cell(name, v) {
   return esc(v ?? '');
 }
 
+async function photoCounts(env, name) {
+  const { results } = await env.DB.prepare('SELECT record_id, count(*) AS n FROM photo_links WHERE record_type = ? GROUP BY record_id').bind(name).all();
+  return Object.fromEntries(results.map((r) => [r.record_id, r.n]));
+}
+
+async function cardsPage(env, name, email, results, onlyCheck, nCheck) {
+  const t = TABLES[name];
+  const counts = await photoCounts(env, name);
+  const groups = [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['project', 'Projects, not built yet']];
+  const card = (r) => {
+    const img = r.photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), url('/media/${encodeURI(r.photo)}');` : 'background:#d8cfb4;';
+    const facts = [r.size, r.capacity ? 'Up to ' + r.capacity + ' people' : ''].filter(Boolean).join(' · ');
+    return `<a class="scard" href="/admin/${name}/${r.id}" style="${img}">
+<span class="badges">${r.check_note ? '<span class="chip check">To check</span>' : ''}${r.is_public ? '' : '<span class="chip" style="background:#fff">Hidden</span>'}<span class="chip" style="background:rgba(255,255,255,.9)">${counts[r.id] || 0} photo${counts[r.id] === 1 ? '' : 's'}</span></span>
+${r.photo ? '' : '<span class="nophoto">No main photo yet</span>'}
+<span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${r.tagline_en ? `<i>${esc(r.tagline_en)}</i>` : ''}<small>${esc(facts)}</small></span></a>`;
+  };
+  const body = groups.map(([k, label]) => {
+    const rows = results.filter((r) => (r.kind || 'practice') === k);
+    if (!rows.length) return '';
+    return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${label}</h2><div class="scards">${rows.map(card).join('')}</div></section>`;
+  }).join('');
+  return layout(t.title, name, email, `
+<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${esc(t.single)}</a></div></div>
+${body || '<p>Nothing here yet.</p>'}`);
+}
+
 async function listPage(env, name, email, url) {
   const t = TABLES[name];
   const onlyCheck = url.searchParams.get('check') === '1';
   const { results } = await env.DB.prepare(`SELECT * FROM ${name} ${onlyCheck ? "WHERE COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
   const labels = Object.fromEntries(t.fields.map((f) => [f[0], f[1]]));
   const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE COALESCE(check_note,'') <> ''`).first()).n;
+  if (t.cards) return cardsPage(env, name, email, results, onlyCheck, nCheck);
   const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', ''))}</th>`).join('');
   const rows = results.map((r) => `<tr class="row" onclick="location.href='/admin/${name}/${r.id}'">${t.list.map((c, i) => `<td>${i === 0 ? `<a href="/admin/${name}/${r.id}" style="font-weight:600;color:#191919;text-decoration:none">${cell(c, r[c])}</a>` : cell(c, r[c])}</td>`).join('')}</tr>`).join('');
   return layout(t.title, name, email, `
@@ -100,9 +149,24 @@ async function listPage(env, name, email, url) {
 <div class="panel tablebox"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${t.list.length}">Nothing here yet.</td></tr>`}</tbody></table></div>`);
 }
 
-function field(f, r, media) {
+function field(f, r, media, links) {
   const [n, label, type, opts] = f;
   const v = r ? r[n] : '';
+  if (type === 'photos') {
+    const chosen = new Map((links || []).map((l) => [l.r2_key, l.is_main]));
+    const folders = [...new Set((media || []).map((m) => m.folder || 'other'))];
+    const sorted = [...(media || [])].sort((a, b) => (chosen.has(b.r2_key) - chosen.has(a.r2_key)));
+    const tiles = sorted.map((m) => `<div class="ptile" data-folder="${esc(m.folder || 'other')}" data-chosen="${chosen.has(m.r2_key) ? 1 : 0}">
+<label class="psel" title="${esc(m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
+<label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="${esc(m.r2_key)}" ${chosen.get(m.r2_key) ? 'checked' : ''}><span aria-hidden="true">★</span><span class="sr">Main photo</span></label></div>`).join('');
+    return `<div class="wide"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:13px;font-weight:600">${esc(label)}: tick the ones that belong here, and star the main one. <span id="pcount" class="chip check"></span></div>
+<div class="pfilters"><button type="button" data-f="__chosen">Chosen</button><button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+<div class="ptiles">${tiles || '<span class="lead">No photos in the library yet.</span>'}</div></div>
+<script>(function(){var box=document.currentScript.previousElementSibling.previousElementSibling?document.currentScript.parentElement:document;var tiles=[].slice.call(document.querySelectorAll('.ptile'));
+function count(){var n=document.querySelectorAll('.ptile input[type=checkbox]:checked').length;document.getElementById('pcount').textContent=n+' chosen';}
+tiles.forEach(function(t){var cb=t.querySelector('input[type=checkbox]'),st=t.querySelector('input[type=radio]');cb.addEventListener('change',function(){t.dataset.chosen=cb.checked?1:0;if(!cb.checked&&st.checked)st.checked=false;count();});st.addEventListener('change',function(){if(st.checked){cb.checked=true;t.dataset.chosen=1;count();}});});
+document.querySelectorAll('.pfilters button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.pfilters button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');var f=b.dataset.f;tiles.forEach(function(t){t.style.display=(!f||(f==='__chosen'&&t.dataset.chosen==='1')||t.dataset.folder===f)?'':'none';});});});count();})();</script>`;
+  }
   if (type === 'photo') {
     const items = (media || []).map((m) => `<label class="pick"><input type="radio" name="${n}" value="${esc(m.r2_key)}" ${m.r2_key === v ? 'checked' : ''}><span style="background-image:url('/media/${encodeURI(m.r2_key)}')" title="${esc(m.r2_key)}"></span></label>`).join('');
     return `<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">${esc(label)}</div><div class="picks"><label class="pick none"><input type="radio" name="${n}" value="" ${v ? '' : 'checked'}><span>No photo</span></label>${items || '<span class="lead">No photos in the library yet.</span>'}</div></div>`;
@@ -114,16 +178,19 @@ function field(f, r, media) {
   return `<label>${esc(label)}<input type="${type === 'number' ? 'number' : (type === 'date' ? 'date' : 'text')}" ${type === 'number' ? 'step="any"' : ''} name="${n}" value="${esc(v ?? '')}"></label>`;
 }
 
-async function editPage(env, name, id, email) {
+async function editPage(env, name, id, email, saved) {
   const t = TABLES[name];
   const r = id === 'new' ? null : await env.DB.prepare(`SELECT * FROM ${name} WHERE id = ?`).bind(id).first();
   if (id !== 'new' && !r) return html('Not found', 404);
   const title = r ? (r.name_en || r.title_en || r.label || 'Edit') : 'New ' + t.single;
-  const media = t.fields.some((f) => f[2] === 'photo') ? (await env.DB.prepare('SELECT r2_key, folder FROM media ORDER BY folder, id DESC').all()).results : [];
-  const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r, media)).join('');
+  const hasPhotos = t.fields.some((f) => f[2] === 'photo' || f[2] === 'photos');
+  const media = hasPhotos ? (await env.DB.prepare('SELECT r2_key, folder FROM media ORDER BY folder, id DESC').all()).results : [];
+  const links = hasPhotos && r ? (await env.DB.prepare('SELECT r2_key, is_main FROM photo_links WHERE record_type = ? AND record_id = ? ORDER BY is_main DESC, sort').bind(name, r.id).all()).results : [];
+  const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r, media, links)).join('');
   const check = t.fields.find((f) => f[0] === 'check_note');
   return layout(title, name, email, `
 <div><a href="/admin/${name}" style="font-size:14px">‹ ${esc(t.title)}</a><h1 style="margin-top:8px">${esc(title)}</h1></div>
+${saved ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${r && r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</div>` : ''}
 <form class="edit panel" method="post" action="/admin/${name}/${id}">
 ${fields}
@@ -135,20 +202,37 @@ ${r ? `<button class="btn-del" type="submit" formaction="/admin/${name}/${id}/de
 
 async function saveRecord(env, name, id, form) {
   const t = TABLES[name];
-  const cols = t.fields.map((f) => f[0]);
-  const vals = t.fields.map(([n, , type]) => {
+  const plain = t.fields.filter((f) => f[2] !== 'photos');
+  const multi = t.fields.some((f) => f[2] === 'photos');
+  let chosen = [], main = null;
+  if (multi) {
+    chosen = [...new Set(form.getAll('photos').map(String).filter(Boolean))];
+    main = form.get('main_photo') ? String(form.get('main_photo')) : null;
+    if (main && !chosen.includes(main)) chosen.unshift(main);
+    if (!main && chosen.length) main = chosen[0];
+  }
+  const cols = plain.map((f) => f[0]).concat(multi ? ['photo'] : []);
+  const vals = plain.map(([n, , type]) => {
     if (type === 'bool') return form.get(n) ? 1 : 0;
     const v = form.get(n);
     if (v === null || v === '') return null;
     if (type === 'number') return Number(v);
     return String(v);
   });
+  if (multi) vals.push(main);
+  let rid = id;
   if (id === 'new') {
     const r = await env.DB.prepare(`INSERT INTO ${name} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) RETURNING id`).bind(...vals).first();
-    return r.id;
+    rid = r.id;
+  } else {
+    await env.DB.prepare(`UPDATE ${name} SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE id = ?`).bind(...vals, id).run();
   }
-  await env.DB.prepare(`UPDATE ${name} SET ${cols.map((c) => c + ' = ?').join(', ')} WHERE id = ?`).bind(...vals, id).run();
-  return id;
+  if (multi) {
+    const stmts = [env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(name, rid)];
+    chosen.forEach((k, i) => stmts.push(env.DB.prepare('INSERT INTO photo_links (record_type, record_id, r2_key, is_main, sort) VALUES (?, ?, ?, ?, ?)').bind(name, rid, k, k === main ? 1 : 0, i)));
+    await env.DB.batch(stmts);
+  }
+  return rid;
 }
 
 async function home(env, email) {
@@ -268,11 +352,11 @@ export async function handleAdmin(request, env, url, email) {
     if (!id) return listPage(env, section, email, url);
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
-      if (parts[3] === 'delete' && id !== 'new') { await env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id).run(); return redirect('/admin/' + section); }
+      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id)]); return redirect('/admin/' + section); }
       const newId = await saveRecord(env, section, id, await request.formData());
-      return redirect(`/admin/${section}?saved=${newId}`);
+      return redirect(`/admin/${section}/${newId}?saved=1`);
     }
-    return editPage(env, section, id, email);
+    return editPage(env, section, id, email, url.searchParams.get('saved') === '1');
   }
   return html('Not found', 404);
 }
