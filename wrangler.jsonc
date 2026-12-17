@@ -12,6 +12,6 @@
     }
   ],
   "r2_buckets": [
-    { "binding": "MEDIA", "bucket_name": "fll-media" }
+    { "binding": "MEDIA", "bucket_name": "finca-la-lola-media" }
   ]
 }
