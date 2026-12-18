@@ -151,6 +151,13 @@ ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;
 .faqs details{border-bottom:1px solid #e4dcc6;padding:16px 0}.faqs summary{font-size:18px;font-weight:600;cursor:pointer}.faqs p{margin:10px 0 0;font-size:16px;line-height:1.6;color:${GREY}}
 .cform select{font-weight:400!important}
 .cform input:not([type=checkbox]),.cform select,.cform textarea{font:inherit;font-size:16px;padding:14px 16px;border:1.5px solid #e2d8bb;border-radius:12px;background:${CR}}
+.calc .hint{display:block;font-weight:400;color:${GREY};font-size:13px;margin-top:-2px}
+.calc input[type=number]{font:inherit;font-size:16px;font-weight:400;padding:12px 14px;border:1.5px solid #e2d8bb;border-radius:12px;background:${CR}}
+.calcout .crows{display:flex;flex-direction:column;border-top:1px solid rgba(251,248,239,.3)}
+.findus .crow2 b{font-size:17px;font-weight:700;font-family:Figtree,sans-serif}
+.crow2{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(251,248,239,.3);font-size:16px}.crow2 small{display:block;font-size:13px;color:${LY}}
+.ctotal{font-size:20px;margin-top:6px}.ctotal b{font-family:'Cinzel Decorative',serif;font-size:40px;font-weight:400;margin-left:6px}
+.cpp{font-size:15px;color:${LY}}.cdisc{margin:8px 0 0;font-size:13px;color:${LY}}
 .findus{background:${R};color:${CR};border-radius:18px;padding:32px;display:flex;flex-direction:column;gap:10px;font-size:17px;line-height:1.6}.findus b{font-size:30px}.findus a{color:${CR}}
 .mapbtn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:14px;overflow:hidden;box-shadow:0 14px 34px rgba(122,42,49,.14)}
 .mapbtn img,.mapdlg img{display:block;width:100%;height:auto}
@@ -309,7 +316,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     const { results: pl } = await env.DB.prepare("SELECT record_id, r2_key FROM photo_links WHERE record_type = 'activities' ORDER BY is_main DESC, sort").all();
     pl.forEach((x) => { (actPhotos[x.record_id] = actPhotos[x.record_id] || []).push(x.r2_key); });
   }
-  const rooms = kinds.has('rooms') ? (await env.DB.prepare('SELECT * FROM rooms WHERE is_public = 1 ORDER BY sort, id').all()).results : [];
+  const rooms = (kinds.has('rooms') || kinds.has('flexcalc')) ? (await env.DB.prepare('SELECT * FROM rooms WHERE is_public = 1 ORDER BY sort, id').all()).results : [];
   const facts = {};
   if (['text_photo', 'facts_list', 'friends', 'options', 'contact_form', 'faq', 'event_detail'].some((k) => kinds.has(k))) {
     const { results: fr } = await env.DB.prepare('SELECT key, label, value_en, value_es, is_public FROM facts').all();
@@ -457,6 +464,41 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     } else if (b.kind === 'contact_form') {
       const phone = fact('phone');
       body += `<section class="wrap split" style="align-items:start"><form class="fform cform" data-enquiry="1"><b class="serif ftitle" style="padding-right:0">${T('span', 'title')}</b><span class="fsub">${T('span', 'sub')}</span><div class="frow2"><label>${es ? 'Nombre' : 'Name'}<input name="name" required autocomplete="name"></label><label>Email<input name="email" type="email" required autocomplete="email"></label></div><div class="frow2"><label>${es ? 'Teléfono (opcional)' : 'Phone (optional)'}<input name="phone" autocomplete="tel"></label><label>${es ? '¿Sobre qué?' : 'What is it about?'}<select name="topic">${(es ? ['Una estancia o Holistic Holidays', 'Organizar un retiro', 'Un evento o fiesta', 'Alquilar la finca', 'Una actividad o excursión', 'Ayudar en un proyecto', 'Otra cosa'] : ['A stay or Holistic Holiday', 'Hosting a retreat', 'An event or party', 'Renting the Finca', 'An activity or trip', 'Helping on a project', 'Something else']).map((o) => `<option>${esc(o)}</option>`).join('')}</select></label></div><div class="frow2"><label>${es ? 'Fechas (si las tienes)' : 'Dates, if you have them'}<input name="dates"></label><label>${es ? 'Personas' : 'How many people'}<input name="people" inputmode="numeric"></label></div><label>${es ? 'Mensaje' : 'Message'}<textarea name="message" rows="5" required></textarea></label><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><label class="consent"><input type="checkbox" name="friend" value="1"> <span>${es ? 'Hazme también Amigo de La Lola (noticias y un 10% de descuento en 2027).' : 'Also make me a Friend of La Lola (news, and 10% off 2027 bookings).'}</span></label><button class="btn fsend" type="submit">${es ? 'Enviar' : 'Send'}</button><p class="fmsg" role="status"></p><span class="fz" aria-hidden="true"><i></i><i></i></span></form><div style="display:flex;flex-direction:column;gap:20px"><div class="findus">${T('b', 'find', 'class="serif"')}<span>Finca La Lola<br>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a>${phone ? `<a href="tel:${esc(phone.replace(/\s/g, ''))}">${esc(phone)}</a>` : ''}<a href="/getting-here" style="color:#F1DDA9">${es ? 'Cómo llegar' : 'How to get here'}</a></div>${d.map === '1' ? mapHtml(es, 'map' + b.id) : (() => { const p = photo(b, d, 'photo', 'photo_label', '', 'aspect-ratio:4/3;'); return p.open + p.label + '</div>'; })()}</div></section>`;
+    } else if (b.kind === 'flexcalc') {
+      // Prices come from Rooms and tents, so the calculator always matches the price table.
+      const n = (v) => Number(v) || 0;
+      const housePair = Math.min(...rooms.filter((r) => r.kind === 'room' && n(r.sleeps) >= 2 && n(r.price_night)).map((r) => n(r.price_night)), 9999);
+      const single = (rooms.find((r) => r.kind === 'room' && n(r.sleeps) === 1 && n(r.price_night)) || {}).price_night || 0;
+      const tent = (rooms.find((r) => r.kind === 'bell_tent' && n(r.sleeps) === 2 && n(r.price_night)) || {}).price_night || 0;
+      const nSingles = rooms.filter((r) => r.kind === 'room' && n(r.sleeps) === 1).length;
+      const nTents = rooms.filter((r) => r.kind === 'bell_tent' && n(r.sleeps) === 2).length;
+      const space = n(d.space_day) || 250, food = n(d.food_pp) || 50;
+      const lab = (en, sp) => es ? sp : en;
+      body += `<section class="wrap" id="flexible" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div>
+<div class="points four">${[1, 2, 3, 4].map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}</div>`).join('')}</div>
+<div class="split" style="align-items:stretch"><form class="fform calc" data-calc data-pair="${housePair}" data-single="${single}" data-tent="${tent}" data-space="${space}" data-food="${food}" onsubmit="return false"><b class="serif ftitle" style="padding-right:0">${T('span', 'calc')}</b>
+<div class="frow2"><label>${lab('Nights', 'Noches')}<input name="nights" type="number" min="1" max="28" value="5"></label><label>${lab('Days of practice', 'Días de práctica')}<input name="days" type="number" min="0" max="28" value="5"></label></div>
+<label>${lab('People sharing rooms in the house', 'Personas compartiendo habitación en la casa')} <small class="hint">${lab('Two to a room, from', 'Dos por habitación, desde')} €${eur(housePair)} ${lab('a room', 'la habitación')}</small><input name="house" type="number" min="0" max="16" value="6"></label>
+<label>${lab('People in single rooms', 'Personas en habitación individual')} <small class="hint">€${eur(single)} ${lab('a night, up to', 'la noche, hasta')} ${nSingles}</small><input name="singles" type="number" min="0" max="${nSingles}" value="2"></label>
+<label>${lab('People sharing bell tents', 'Personas compartiendo tienda campana')} <small class="hint">${lab('Two to a tent', 'Dos por tienda')}, €${eur(tent)} ${lab('a tent', 'la tienda')}</small><input name="tents" type="number" min="0" max="${nTents * 2}" value="0"></label>
+<label class="consent"><input type="checkbox" name="food" checked> <span>${lab(`Lunch and dinner from our kitchen, about €${food} per person a day`, `Comida y cena de nuestra cocina, unos ${food} € por persona al día`)}</span></label>
+<span class="fz" aria-hidden="true"><i></i><i></i></span></form>
+<div class="findus calcout" aria-live="polite"><b class="serif">${lab('Your estimate', 'Tu presupuesto')}</b><div class="crows"></div><div class="ctotal"></div><span class="cpp"></span><a class="btn" data-ask href="/contact" style="align-self:flex-start;background:#F0A33A;color:#191919;margin-top:6px">${lab('Ask us for a proposal', 'Pídenos una propuesta')}</a>${T('small', 'calcnote', 'style="font-size:14px;line-height:1.5;color:#F1DDA9"')}</div></div></section>`;
+      body += `<script>(function(){var f=document.querySelector('form[data-calc]');if(!f)return;var out=f.parentElement.querySelector('.calcout'),es=${es ? 'true' : 'false'};
+function e(v){return '€'+Math.round(v).toLocaleString('en-GB');}
+function rate(nights){return nights>=14?nights*10/14:(nights>=7?nights*6/7:nights);}
+function calc(){var g=function(k){return Math.max(0,Number(f[k].value)||0);},D=f.dataset,ni=g('nights'),days=g('days'),h=g('house'),s=Math.min(g('singles'),Number(f.singles.max)),t=Math.min(g('tents'),Number(f.tents.max)),ppl=h+s+t,paid=rate(ni);
+var rows=[[es?'Espacio de práctica y equipo':'Practice space and team',days*D.space,days+(es?' días × ':' days × ')+e(D.space)]];
+if(h)rows.push([es?'Habitaciones en la casa':'Rooms in the house',Math.ceil(h/2)*D.pair*paid,Math.ceil(h/2)+(es?' habitaciones':' rooms')]);
+if(s)rows.push([es?'Habitaciones individuales':'Single rooms',s*D.single*paid,s+(es?' habitaciones':' rooms')]);
+if(t)rows.push([es?'Tiendas campana':'Bell tents',Math.ceil(t/2)*D.tent*paid,Math.ceil(t/2)+(es?' tiendas':' tents')]);
+if(f.food.checked&&ppl)rows.push([es?'Comida y cena':'Lunch and dinner',ppl*ni*D.food,ppl+(es?' personas':' people')]);
+var sub=rows.reduce(function(a,r){return a+r[1];},0),tot=sub*1.1;
+out.querySelector('.crows').innerHTML=rows.map(function(r){return '<div class="crow2"><span>'+r[0]+'<small>'+r[2]+'</small></span><b>'+e(r[1])+'</b></div>';}).join('')+'<div class="crow2"><span>IVA 10%</span><b>'+e(sub*0.1)+'</b></div>'+(ni>=7?'<p class="cdisc">'+(es?'Precio de estancia larga en alojamiento: una semana cuesta 6 noches.':'Longer-stay prices on rooms and tents: a week costs 6 nights, two weeks cost 10.')+'</p>':'');
+out.querySelector('.ctotal').innerHTML=(es?'Total aproximado ':'About ')+'<b>'+e(tot)+'</b>';
+out.querySelector('.cpp').textContent=ppl?(es?'Unos '+e(tot/ppl)+' por persona, todo incluido':'About '+e(tot/ppl)+' per person, all in'):'';
+out.querySelector('[data-ask]').href='/contact?about='+encodeURIComponent('Flexible retreat: '+ppl+' people, '+ni+' nights, estimate '+e(tot)+' incl. IVA');}
+f.addEventListener('input',calc);f.addEventListener('change',calc);calc();})();</script>`;
     } else if (b.kind === 'pillars') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="pillars">${[1, 2, 3, 4].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', 'pil', ''); return `<div class="pillar">${p.open}${p.label}${T('span', 'w' + i, 'class="pw serif"')}</div>${T('p', 'x' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'activities') {
