@@ -103,9 +103,15 @@ export default {
     }
 
     // Everything below shows drafts or changes data: signed-in people only.
-    if (p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/') || p.startsWith('/preview/')) {
+    if (p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/') || p.startsWith('/preview/') || p === '/live' || p.startsWith('/live/')) {
       const email = await signedInEmail(ctx);
       if (!email) return html(NEEDS_LOGIN, 403);
+      if (p === '/live' || p.startsWith('/live/')) {
+        // The published version of each page, for signed-in people until the site goes public.
+        const slug = p.slice(6).replace(/\/+$/, '') || 'home';
+        const out = await renderPage(env, slug, { mode: 'live', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', liveView: true });
+        return out ? html(out) : html('Page not found', 404);
+      }
       if (p.startsWith('/preview/')) {
         const slug = p.slice(9).replace(/\/+$/, '') || 'home';
         const out = await renderPage(env, slug, { mode: 'draft', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', edit: url.searchParams.get('edit') === '1' });

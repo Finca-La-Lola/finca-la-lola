@@ -108,7 +108,7 @@ function nav(active, email) {
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'Inbox', 'enquiries')}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> People, Stays, Projects, Marketing, Finance</div>
-<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/" target="_blank" title="Opens what visitors see now">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
+<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
 
@@ -297,6 +297,20 @@ export async function handleAdmin(request, env, url, email) {
   // JSON API used by the website editor
   if (parts[0] === 'api') {
     if (parts[2] === 'media') return mediaApi(request, env, parts, url);
+    if (parts[2] === 'recphoto' && method === 'POST') {
+      // Edit mode: a photo clicked on a room, space, activity or event card becomes that record's main photo.
+      const b = await request.json().catch(() => null);
+      if (!b || !['rooms', 'spaces', 'activities', 'events'].includes(b.table) || !Number.isInteger(b.id) || typeof b.key !== 'string') return json({ error: 'bad request' }, 400);
+      const m = await env.DB.prepare('SELECT 1 FROM media WHERE r2_key = ?').bind(b.key).first();
+      if (!m) return json({ error: 'unknown photo' }, 400);
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE ${b.table} SET photo = ? WHERE id = ?`).bind(b.key, b.id),
+        env.DB.prepare('UPDATE photo_links SET is_main = 0 WHERE record_type = ? AND record_id = ?').bind(b.table, b.id),
+        env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ? AND r2_key = ?').bind(b.table, b.id, b.key),
+        env.DB.prepare('INSERT INTO photo_links (record_type, record_id, r2_key, is_main, sort) VALUES (?, ?, ?, 1, -1)').bind(b.table, b.id, b.key),
+      ]);
+      return json({ ok: true });
+    }
     if (parts[2] === 'pending') {
       const slug = url.searchParams.get('page') || 'home';
       const r = await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE page_slug = ? AND COALESCE(draft_json,'') <> COALESCE(live_json,'')").bind(slug).first();

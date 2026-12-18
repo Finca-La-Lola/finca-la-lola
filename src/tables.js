@@ -74,6 +74,7 @@ export const TABLES = {
       ['who', 'With', 'text'], ['series', 'Series (e.g. Spring Saturdays)', 'text'],
       ['summary_en', 'Short summary (English)', 'textarea'], ['summary_es', 'Short summary (Spanish)', 'textarea'],
       ['ticket_url', 'Ticket or booking link', 'text'], ['price_note', 'Price note', 'text'],
+      ['photos', 'Photos', 'photos'],
       ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
   }
