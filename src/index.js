@@ -7,8 +7,17 @@ import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
 import mapPng from '../public/explore-andalusia.png';
+import icon192 from '../public/app-icon-192.png';
+import icon512 from '../public/app-icon-512.png';
 
-const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon, '/explore-andalusia.png': mapPng };
+const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon, '/explore-andalusia.png': mapPng, '/app-icon-192.png': icon192, '/app-icon-512.png': icon512 };
+
+// Lets Backstage be installed as an app (Chrome: menu, then Install app or Add to home screen).
+const MANIFEST = JSON.stringify({
+  name: 'Backstage · Finca La Lola', short_name: 'Backstage', start_url: '/admin', scope: '/', display: 'standalone',
+  background_color: '#F1EFDC', theme_color: '#A73E46',
+  icons: [{ src: '/app-icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
+});
 
 const HOLDING = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -55,6 +64,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
+
+    if (p === '/manifest.webmanifest') return new Response(MANIFEST, { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } });
 
     if (STATIC[p]) return new Response(STATIC[p], { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
 
