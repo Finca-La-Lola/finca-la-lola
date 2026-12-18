@@ -2,6 +2,7 @@
 import { html, json } from './lib.js';
 import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
+import { saveSnapshot } from './snapshot.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -47,6 +48,10 @@ async function signedInEmail(ctx) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(saveSnapshot(env));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;

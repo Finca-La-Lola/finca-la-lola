@@ -1,6 +1,7 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
+import { saveSnapshot } from './snapshot.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -268,7 +269,7 @@ async function saveRecord(env, name, id, form) {
   return rid;
 }
 
-async function home(env, email) {
+async function home(env, email, url) {
   const counts = {};
   const checks = [];
   for (const name of Object.keys(TABLES)) {
@@ -286,7 +287,8 @@ async function home(env, email) {
 <section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
 <div class="tablebox"><table><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
 ${checks.map((c) => `<tr class="row" onclick="location.href='/admin/${c.table}/${c.id}'"><td>${esc(c.area)}</td><td style="font-weight:600">${esc(c.label)}</td><td>${esc(c.check_note)}</td></tr>`).join('')}
-</tbody></table></div></section>`);
+</tbody></table></div></section>
+<section class="panel" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div><h2>Sunday review</h2><p class="lead">Each Sunday evening a copy of the website copy, rooms, activities, events and house info is saved for the review (no guest data). Save one now to include today's changes.</p>${url && url.searchParams.get('snapshot') ? `<div class="note" style="margin-top:8px">${esc(url.searchParams.get('snapshot'))}</div>` : ''}</div><form method="post" action="/admin/snapshot"><button class="btn2" type="submit">Save a snapshot now</button></form></section>`);
 }
 
 async function websitePage(env, email, url) {
@@ -346,7 +348,11 @@ export async function handleAdmin(request, env, url, email) {
     return json({ error: 'not found' }, 404);
   }
 
-  if (parts.length === 1) return home(env, email);
+  if (parts.length === 1) return home(env, email, url);
+  if (parts[1] === 'snapshot' && method === 'POST') {
+    const r = await saveSnapshot(env);
+    return redirect('/admin?snapshot=' + encodeURIComponent(r.ok ? 'Snapshot saved for the Sunday review.' : r.error));
+  }
   const section = parts[1];
 
   if (section === 'website') {
