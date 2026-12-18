@@ -116,7 +116,7 @@ function layout(title, active, email, content, extraHead = '', full = false) {
   return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
 
-const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
 
 function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
