@@ -5,8 +5,9 @@ import { renderPage } from './site.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
+import mapPng from '../public/explore-andalusia.png';
 
-const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon };
+const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon, '/explore-andalusia.png': mapPng };
 
 const HOLDING = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -108,7 +109,8 @@ export default {
       if (p.startsWith('/preview/')) {
         const slug = p.slice(9).replace(/\/+$/, '') || 'home';
         const out = await renderPage(env, slug, { mode: 'draft', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', edit: url.searchParams.get('edit') === '1' });
-        return out ? html(out) : html('Page not found', 404);
+        if (out) return html(out);
+        return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not built yet</title><style>body{font-family:Figtree,system-ui,sans-serif;background:#FBF8EF;color:#191919;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:90vh;gap:12px;text-align:center}a{color:#A73E46;font-weight:600}</style></head><body><h1 style="font-weight:400;color:#A73E46">This page isn't built yet</h1><p>It's on the list. For now, go back to a page that exists.</p><a href="/preview/home?edit=1">Back to Home</a></body></html>`, 404);
       }
       return handleAdmin(request, env, url, email);
     }

@@ -10,13 +10,24 @@ const CSS = LIB_CSS + `
 body{margin:0;background:${BG};color:#191919;font-family:Figtree,sans-serif}
 a{color:${G}}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
-.side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px;display:flex;flex-direction:column;gap:2px}
-.side .brand{font-family:'Marcellus SC',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;align-items:center}
-.side .sec{font-size:16px;font-weight:600;padding:12px 10px 4px;color:#F1EFDC;text-decoration:none;border-radius:8px}
-.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:7px 10px 7px 22px}
+.side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px 0;display:flex;flex-direction:column;gap:2px}
+@media (min-width:800px){.shell{flex-wrap:nowrap}.side{position:sticky;top:0;height:100vh;overflow-y:auto}}
+.side .brand{font-family:'Marcellus SC',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
+.side .brand small{font-family:Figtree,sans-serif;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${LY}}
+.side .editsite{margin:4px 0 8px;background:#F0A33A;color:#191919;font-weight:700;font-size:15px;text-decoration:none;border-radius:999px;padding:10px 14px;text-align:center}
+.side .editsite:hover{background:#f4b65c}
+.side .sec{font-size:15px;font-weight:600;padding:9px 10px 3px;color:#F1EFDC;text-decoration:none;border-radius:8px}
+.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 22px}
 .side .on{background:#7a2a31;font-weight:600}
 .side .soon{opacity:.55;font-size:15px;padding:7px 10px 7px 22px}
-.side .who{margin-top:auto;padding:24px 10px 0;font-size:13px;color:${LY}}
+.side .who{margin-top:auto;position:sticky;bottom:0;background:${R};padding:16px 4px 18px;border-top:1px solid rgba(241,239,220,.22);display:flex;flex-direction:column;gap:10px}
+.side .me{display:flex;align-items:center;gap:10px}
+.side .me i{flex:none;width:38px;height:38px;border-radius:50%;background:${LY};color:${R};font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}
+.side .me b{display:block;font-size:15px}.side .me span{display:block;font-size:12px;color:${LY};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.side .melinks{display:flex;gap:8px}.side .melinks a{flex:1;text-align:center;font-size:13px;color:#F1EFDC;text-decoration:none;border:1px solid rgba(241,239,220,.4);border-radius:8px;padding:7px 6px}
+.side .melinks a:hover{background:#7a2a31}
+.shell.full main{padding:0;gap:0}
+.shell.full iframe{display:block;width:100%;height:100vh;border:0;background:#FBF8EF}
 main{flex:999 1 560px;min-width:0;padding:32px;display:flex;flex-direction:column;gap:22px}
 h1{font-family:'Marcellus SC',serif;font-weight:400;font-size:40px;margin:0;color:${R}}
 h2{font-family:'Marcellus SC',serif;font-weight:400;font-size:24px;margin:0;color:${R}}
@@ -80,23 +91,29 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .media figcaption{font-size:12px;color:#4a4a42;padding:6px 8px;word-break:break-all}
 `;
 
+function firstName(email) {
+  const f = String(email || '').split('@')[0].split(/[._-]/)[0];
+  return f ? f.charAt(0).toUpperCase() + f.slice(1) : 'You';
+}
+
 function nav(active, email) {
   const L = (href, label, key) => `<a class="sub ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
   return `<nav class="side" aria-label="Main menu">
-<a class="brand" href="/admin"><img src="/logo-160.png" width="52" height="52" alt="" style="vertical-align:middle;margin-right:12px;border-radius:50%;box-shadow:0 0 0 3px #F1EFDC">Finca La Lola</a>
+<a class="brand" href="/admin"><img src="/logo-160.png" width="56" height="56" alt="" style="border-radius:50%;box-shadow:0 0 0 3px #F1EFDC"><span>Finca La Lola</span><small>Backstage</small></a>
+<a class="editsite" href="/admin/website">Edit the website</a>
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
 <div class="sec">Community</div>${L('/admin/friends', 'Friends of La Lola', 'friends')}
-<div class="sec">Website</div>${L('/admin/website', 'Pages', 'website')}${L('/admin/media', 'Photo library', 'media')}
+<div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'Inbox', 'enquiries')}
-<div class="sec" style="opacity:.55">Coming next</div><span class="soon">People</span><span class="soon">Stays</span><span class="soon">Projects</span><span class="soon">Marketing</span><span class="soon">Finance</span>
-<div class="who">Signed in as ${esc(email)}</div>
+<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> People, Stays, Projects, Marketing, Finance</div>
+<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/" target="_blank" title="Opens what visitors see now">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
 
-function layout(title, active, email, content, extraHead = '') {
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Finca La Lola dashboard</title><link rel="icon" href="/favicon.png">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell">${nav(active, email)}<main>${content}</main></div></body></html>`);
+function layout(title, active, email, content, extraHead = '', full = false) {
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
 
 const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
@@ -252,9 +269,8 @@ async function home(env, email) {
   }
   const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
-  const first = (email || '').split('@')[0];
   return layout('Dashboard', 'home', email, `
-<div class="top"><div><h1>Welcome${first ? ', ' + esc(first.charAt(0).toUpperCase() + first.slice(1)) : ''}</h1><p class="lead">First version of the dashboard: check the Finca facts and shape the website.</p></div><a class="btn" href="/admin/website">Open the website editor</a></div>
+<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: check the Finca facts, run events and shape the website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
 <section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms, tents and pitches</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
 <section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
 <div class="tablebox"><table><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
@@ -263,21 +279,12 @@ ${checks.map((c) => `<tr class="row" onclick="location.href='/admin/${c.table}/$
 }
 
 async function websitePage(env, email, url) {
-  const slug = url.searchParams.get('page') || 'home';
+  const slug = /^[a-z0-9-]{1,60}$/.test(url.searchParams.get('page') || '') ? url.searchParams.get('page') : 'home';
   const lang = url.searchParams.get('lang') === 'es' ? 'es' : 'en';
-  const { results: pages } = await env.DB.prepare('SELECT p.slug, p.title_en, p.section, p.status, (SELECT count(*) FROM blocks b WHERE b.page_slug = p.slug) AS nb, (SELECT count(*) FROM blocks b WHERE b.page_slug = p.slug AND COALESCE(b.draft_json,\'\') <> COALESCE(b.live_json,\'\')) AS nd FROM pages p ORDER BY p.sort').all();
-  const cur = pages.find((p) => p.slug === slug) || pages[0];
-  const tabs = pages.map((p) => `<a class="${p.slug === cur.slug ? 'on' : ''}" href="/admin/website?page=${p.slug}&lang=${lang}" title="${p.nb ? (p.nd ? p.nd + ' sections in draft' : 'Live') : 'Not built yet'}">${esc(p.title_en)}${p.nd ? ' <span style="color:#F0A33A">●</span>' : ''}${p.nb ? '' : ' <span style="color:#a39c7c">○</span>'}</a>`).join('');
-  return layout('Website', 'website', email, `
-<div class="top"><div><h1>Website</h1><p class="lead">Click any words on the page to change them. Click a photo to swap it. Changes save as a draft until you publish.</p></div>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-<div class="tabs"><a class="${lang === 'en' ? 'on' : ''}" href="/admin/website?page=${cur.slug}&lang=en">English</a><a class="${lang === 'es' ? 'on' : ''}" href="/admin/website?page=${cur.slug}&lang=es">Español</a></div>
-<a class="btn2" href="/preview/${cur.slug}?lang=${lang}" target="_blank">Open draft full screen</a>
-<form method="post" action="/admin/website/publish?page=${cur.slug}" onsubmit="return confirm('Publish the draft of this page? It will replace what visitors see once the site is live.')"><button class="btn" type="submit">Publish this page${cur.nd ? ' (' + cur.nd + ')' : ''}</button></form>
-</div></div>
-<div class="tabs" aria-label="Pages">${tabs}</div>
-${lang === 'es' ? '<div class="note">Spanish view. Anything shaded yellow is still in English: click it and type the Spanish.</div>' : ''}
-<iframe title="Page preview" src="/preview/${cur.slug}?edit=1&lang=${lang}" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #ddd8bd;border-radius:12px;background:#fff"></iframe>`);
+  // The page itself carries the floating bar (pages, EN/ES, Publish, back to Backstage).
+  // Moving around inside it updates this address, so a refresh stays on the same page.
+  return layout('Edit mode', 'website', email, `<iframe id="site" title="The website in Edit mode" src="/preview/${slug}?edit=1&lang=${lang}"></iframe>
+<script>addEventListener('message',function(e){if(e.origin!==location.origin||!e.data||e.data.fll!=='page')return;var u='/admin/website?page='+encodeURIComponent(e.data.slug)+'&lang='+e.data.lang;if(location.pathname+location.search!==u)history.replaceState(null,'',u);});</script>`, '', true);
 }
 
 export async function handleAdmin(request, env, url, email) {
@@ -288,6 +295,19 @@ export async function handleAdmin(request, env, url, email) {
   // JSON API used by the website editor
   if (parts[0] === 'api') {
     if (parts[2] === 'media') return mediaApi(request, env, parts, url);
+    if (parts[2] === 'pending') {
+      const slug = url.searchParams.get('page') || 'home';
+      const r = await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE page_slug = ? AND COALESCE(draft_json,'') <> COALESCE(live_json,'')").bind(slug).first();
+      return json({ n: r ? r.n : 0 });
+    }
+    if (parts[2] === 'publish' && method === 'POST') {
+      const slug = url.searchParams.get('page') || 'home';
+      await env.DB.batch([
+        env.DB.prepare('UPDATE blocks SET live_json = draft_json WHERE page_slug = ?').bind(slug),
+        env.DB.prepare("UPDATE pages SET status = 'live' WHERE slug = ?").bind(slug),
+      ]);
+      return json({ ok: true });
+    }
     if (parts[2] === 'blocks' && parts[3] && method === 'POST') {
       const body = await request.json().catch(() => null);
       if (!body || typeof body.field !== 'string' || !/^[a-z0-9_]{1,40}$/.test(body.field)) return json({ error: 'bad field' }, 400);
