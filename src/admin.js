@@ -2,6 +2,7 @@
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { saveSnapshot } from './snapshot.js';
+import { peopleRoutes, reviewCount } from './people.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -50,8 +51,8 @@ tr.row:hover td{background:#f4efd8;cursor:pointer}
 .chip.check{background:${LY};color:#191919}
 .chip.pub{border:1px solid ${G};color:${G}}
 .chip.hid{border:1px solid #a39c7c;color:#4a4a42}
-form.edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 22px}
-form.edit label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+form.edit,div.edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 22px}
+form.edit label,div.edit label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
 form.edit .wide{grid-column:1/-1}
 input,select,textarea{font:inherit;font-size:15px;font-weight:400;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px;background:#fff}
 textarea{min-height:90px;resize:vertical}
@@ -79,7 +80,10 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .pstar input:checked+span{background:#F0A33A;color:#191919}
 .pstar input:focus-visible+span{outline:3px solid ${R}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.pfilters{display:flex;flex-wrap:wrap;gap:6px}.pfilters button{font:inherit;font-size:13px;border:1px solid #cfc8a6;background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer}.pfilters button.on{background:${G};color:#fff;border-color:${G}}
+.pfilters{display:flex;flex-wrap:wrap;gap:6px}
+.pfilters a{font-size:13px;border:1px solid #cfc8a6;background:#fff;color:#191919;border-radius:999px;padding:5px 12px}
+.pfilters a.on{background:${G};color:#fff;border-color:${G}}
+.pfilters{margin:0 0 14px}.pfilters button{font:inherit;font-size:13px;border:1px solid #cfc8a6;background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer}.pfilters button.on{background:${G};color:#fff;border-color:${G}}
 .scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
 .scard{position:relative;min-height:240px;border-radius:14px;background-size:cover;background-position:center;text-decoration:none;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;overflow:hidden;border:1px solid #ddd8bd}
 .scard:hover{box-shadow:0 8px 22px rgba(25,25,25,.18)}
@@ -105,14 +109,18 @@ function nav(active, email) {
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
-<div class="sec">Community</div>${L('/admin/friends', 'Friends of La Lola', 'friends')}
+<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
-<div class="sec">Enquiries</div>${L('/admin/enquiries', 'Inbox', 'enquiries')}
-<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> People, Stays, Projects, Marketing, Finance</div>
+<div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
+<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Stays, Projects, Marketing, Finance</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
 
+async function layoutAsync(env, title, active, email, content) {
+  nav.review = await reviewCount(env);
+  return layout(title, active, email, content);
+}
 function layout(title, active, email, content, extraHead = '', full = false) {
   return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div></body></html>`);
 }
@@ -304,6 +312,7 @@ export async function handleAdmin(request, env, url, email) {
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const parts = path.split('/').filter(Boolean); // ['admin', ...]
   const method = request.method;
+  nav.review = await reviewCount(env);
 
   // JSON API used by the website editor
   if (parts[0] === 'api') {
@@ -377,19 +386,9 @@ export async function handleAdmin(request, env, url, email) {
     }
     return websitePage(env, email, url);
   }
-  if (section === 'enquiries') {
-    if (method === 'POST' && parts[2]) {
-      const form = await request.formData();
-      const st = String(form.get('status') || 'new');
-      if (['new', 'replied', 'booked', 'closed'].includes(st)) await env.DB.prepare('UPDATE enquiries SET status = ? WHERE id = ?').bind(st, parts[2]).run();
-      return redirect('/admin/enquiries');
-    }
-    const { results } = await env.DB.prepare('SELECT * FROM enquiries ORDER BY id DESC').all();
-    const pill = { new: 'chip check', replied: 'chip pub', booked: 'chip pub', closed: 'chip hid' };
-    return layout('Enquiries', 'enquiries', email, `
-<div class="top"><div><h1>Enquiries</h1><p class="lead">Messages from the website's contact form. Reply from your email; mark each one here so nothing gets missed. (First version: the full Enquiries area with stages comes later.)</p></div></div>
-<section class="keys"><div><b>${results.filter((r) => (r.status || 'new') === 'new').length}</b><span>New</span></div><div><b>${results.length}</b><span>All enquiries</span></div></section>
-<div class="panel tablebox"><table><thead><tr><th>When</th><th>Who</th><th>About</th><th>Dates · people</th><th>Message</th><th>Status</th></tr></thead><tbody>${results.map((r) => `<tr><td>${esc(r.created_at)}</td><td><b>${esc(r.name)}</b><br><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Finca La Lola: ' + (r.topic || 'your message'))}">${esc(r.email)}</a>${r.phone ? '<br>' + esc(r.phone) : ''}</td><td>${esc(r.topic)}</td><td>${esc([r.dates, r.people].filter(Boolean).join(' · '))}</td><td style="max-width:360px;white-space:pre-line">${esc(r.message)}</td><td><form method="post" action="/admin/enquiries/${r.id}"><select name="status" onchange="this.form.submit()">${['new', 'replied', 'booked', 'closed'].map((x) => `<option ${x === (r.status || 'new') ? 'selected' : ''}>${x}</option>`).join('')}</select></form><span class="${pill[r.status || 'new']}" style="margin-top:6px">${esc(r.status || 'new')}</span></td></tr>`).join('') || '<tr><td colspan="6">No enquiries yet. They arrive here once the site is live.</td></tr>'}</tbody></table></div>`);
+  if (['people', 'enquiries', 'review', 'import', 'tasks', 'ideas'].includes(section)) {
+    const out = await peopleRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+    if (out) return out;
   }
   if (section === 'friends') {
     const { results } = await env.DB.prepare('SELECT * FROM friends ORDER BY id DESC').all();

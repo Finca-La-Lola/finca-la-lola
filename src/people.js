@@ -1,0 +1,374 @@
+// People, Enquiries, the "To review" queue, Import, Tasks and Ideas.
+// Rule: nothing from an email reaches People or Enquiries until Jordan approves it in To review.
+import { esc, html, json, redirect } from './lib.js';
+
+export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['friend', 'Friend of La Lola']];
+export const STREAMS = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreats'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event tickets'], ['other', 'Other']];
+const STATUS = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked'], ['lost', 'Lost'], ['closed', 'Closed']];
+const CATS = [['open_loop', 'Needs a reply or action'], ['enquiry', 'Enquiry'], ['person', 'Person to keep'], ['idea', 'Marketing idea'], ['platform', 'Platform or listing'], ['money_admin', 'Money or admin'], ['ignore', 'Ignore']];
+const IDEA_KINDS = [['marketing', 'Marketing'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
+const label = (list, k) => (list.find((x) => x[0] === k) || [k, k || ''])[1];
+const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+const list = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const mergeList = (a, b) => [...new Set([...list(a), ...list(b)])].join(', ');
+const day = (s) => String(s || '').slice(0, 10);
+const link = (ref) => (/^https?:\/\//.test(ref || '') ? `<a href="${esc(ref)}" target="_blank" rel="noopener">Open the email</a>` : esc(ref || ''));
+const cleanEmail = (e) => { const m = String(e || '').toLowerCase().match(/[^\s<>"',;]+@[^\s<>"',;]+\.[a-z]{2,}/); return m ? m[0] : ''; };
+
+// Find a person by email (or create them), filling gaps without overwriting what is already there.
+export async function upsertPerson(env, p) {
+  const em = cleanEmail(p.email);
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const found = em ? await env.DB.prepare('SELECT * FROM people WHERE lower(email) = ?').bind(em).first() : null;
+  if (found) {
+    await env.DB.prepare(`UPDATE people SET name = COALESCE(NULLIF(name,''), ?), phone = COALESCE(NULLIF(phone,''), ?), organisation = COALESCE(NULLIF(organisation,''), ?),
+      country = COALESCE(NULLIF(country,''), ?), lang = COALESCE(NULLIF(lang,''), ?), roles = ?, interests = ?,
+      consent_marketing = MAX(consent_marketing, ?), consent_text = COALESCE(consent_text, ?), consent_at = COALESCE(consent_at, ?),
+      last_contact_at = MAX(COALESCE(last_contact_at, ''), ?), updated_at = datetime('now') WHERE id = ?`)
+      .bind(p.name || null, p.phone || null, p.organisation || null, p.country || null, p.lang || null, mergeList(found.roles, p.roles), mergeList(found.interests, p.interests),
+        p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now, found.id).run();
+    return found.id;
+  }
+  const r = await env.DB.prepare(`INSERT INTO people (name, email, phone, organisation, country, lang, roles, interests, source, consent_marketing, consent_text, consent_at, last_contact_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.name || null, em || null, p.phone || null, p.organisation || null, p.country || null, p.lang || null, mergeList('', p.roles), mergeList('', p.interests), p.source || 'added by hand',
+      p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now).run();
+  return r.meta.last_row_id;
+}
+
+export async function addTimeline(env, t) {
+  await env.DB.prepare('INSERT INTO timeline (person_id, enquiry_id, kind, happened_at, summary, source_ref) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(t.person_id || null, t.enquiry_id || null, t.kind || 'note', t.happened_at || new Date().toISOString().slice(0, 10), t.summary || '', t.source_ref || null).run();
+}
+
+// Small CSV reader (quotes, commas and new lines inside quotes).
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  const s = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
+  return rows.filter((r) => r.some((x) => x.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+const IMPORT_COLS = ['received_at', 'from_name', 'from_email', 'subject', 'category', 'summary', 'name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'task', 'due_on', 'link', 'extract'];
+
+export async function addReviewItem(env, it) {
+  const sug = {};
+  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
+  const cat = CATS.some(([k]) => k === it.category) ? it.category : 'person';
+  await env.DB.prepare('INSERT INTO review_items (source, received_at, from_name, from_email, subject, body, source_ref, category, suggestion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(it.source || 'added by hand', it.received_at || null, it.from_name || null, cleanEmail(it.from_email) || null, String(it.subject || '').slice(0, 300) || null,
+      String(it.extract || it.body || '').slice(0, 4000) || null, it.link || it.source_ref || null, cat, JSON.stringify(sug)).run();
+}
+
+async function applyReview(env, item, f) {
+  const cat = f.get('category') || item.category;
+  const g = (k) => String(f.get(k) || '').trim();
+  if (cat === 'ignore') return ['binned', 'Ignored'];
+  const when = day(item.received_at) || undefined;
+  const ref = item.source_ref || null;
+  if (cat === 'idea' || cat === 'platform' || cat === 'money_admin') {
+    const kind = cat === 'idea' ? (g('idea_kind') || 'marketing') : cat === 'platform' ? 'platform' : 'finance';
+    await env.DB.prepare('INSERT INTO ideas (kind, text, source_ref) VALUES (?, ?, ?)').bind(kind, g('summary') || item.subject || '(no text)', ref).run();
+    return ['approved', 'Saved to Ideas (' + label(IDEA_KINDS, kind) + ')'];
+  }
+  let pid = null;
+  if (g('email') || g('name')) {
+    pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), organisation: g('organisation'), roles: f.getAll('roles').join(', '), interests: g('interests'), source: item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', when });
+  }
+  const out = [];
+  if (cat === 'enquiry') {
+    const r = await env.DB.prepare(`INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, status, person_id, stream, next_step, next_step_on, source_ref, received_on)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'en', ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(g('name') || item.from_name, cleanEmail(g('email') || item.from_email), g('phone') || null, item.subject || g('stream'), g('dates') || null, g('people') || null, g('summary') || item.body || '',
+        item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', g('status') || 'new', pid, g('stream') || 'other', g('task') || null, g('due_on') || null, ref, when || null).run();
+    out.push('enquiry #' + r.meta.last_row_id);
+    if (pid) await addTimeline(env, { person_id: pid, enquiry_id: r.meta.last_row_id, kind: 'email', happened_at: when, summary: 'Enquiry: ' + (g('summary') || item.subject || ''), source_ref: ref });
+  } else if (pid) {
+    await addTimeline(env, { person_id: pid, kind: 'email', happened_at: when, summary: g('summary') || item.subject || '', source_ref: ref });
+  }
+  if (g('task') && cat !== 'enquiry') {
+    await env.DB.prepare('INSERT INTO tasks (title, due_on, person_id, source_ref) VALUES (?, ?, ?, ?)').bind(g('task'), g('due_on') || null, pid, ref).run();
+    out.push('a task');
+  }
+  if (pid) out.unshift('person #' + pid);
+  return ['approved', out.length ? 'Added ' + out.join(', ') : 'Approved'];
+}
+
+const keys = (pairs) => `<section class="keys">${pairs.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</section>`;
+
+export async function peopleRoutes({ env, request, url, parts, method, email, layout }) {
+  const section = parts[1];
+  const id = parts[2];
+
+  // ---------- People ----------
+  if (section === 'people') {
+    if (method === 'POST' && id && parts[3] === 'note') {
+      const f = await request.formData();
+      if (String(f.get('summary') || '').trim()) await addTimeline(env, { person_id: Number(id), kind: f.get('kind') || 'note', happened_at: f.get('happened_at') || undefined, summary: String(f.get('summary')).trim() });
+      await env.DB.prepare("UPDATE people SET last_contact_at = MAX(COALESCE(last_contact_at,''), ?) WHERE id = ?").bind(String(f.get('happened_at') || new Date().toISOString().slice(0, 10)), id).run();
+      return redirect(`/admin/people/${id}#timeline`);
+    }
+    if (method === 'POST' && id && parts[3] === 'task') {
+      const f = await request.formData();
+      if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on, person_id) VALUES (?, ?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null, id).run();
+      return redirect(`/admin/people/${id}#tasks`);
+    }
+    if (method === 'POST' && id) {
+      const f = await request.formData();
+      const g = (k) => String(f.get(k) || '').trim() || null;
+      const roles = f.getAll('roles').join(', ');
+      const consent = f.get('consent_marketing') ? 1 : 0;
+      let pid = id;
+      if (id === 'new') {
+        const em = cleanEmail(g('email'));
+        if (em) { const ex = await env.DB.prepare('SELECT id FROM people WHERE lower(email) = ?').bind(em).first(); if (ex) return redirect(`/admin/people/${ex.id}?exists=1`); }
+        const r = await env.DB.prepare('INSERT INTO people (name, email, source) VALUES (?, ?, ?)').bind(g('name'), em || null, 'added by hand').run();
+        pid = r.meta.last_row_id;
+      }
+      const cur = await env.DB.prepare('SELECT consent_marketing FROM people WHERE id = ?').bind(pid).first();
+      await env.DB.prepare(`UPDATE people SET name = ?, email = ?, phone = ?, organisation = ?, country = ?, lang = ?, roles = ?, interests = ?, notes = ?, check_note = ?,
+        consent_marketing = ?, consent_text = CASE WHEN ? = 1 AND COALESCE(consent_text,'') = '' THEN ? ELSE consent_text END, consent_at = CASE WHEN ? = 1 AND ? = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE consent_at END,
+        updated_at = datetime('now') WHERE id = ?`)
+        .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
+          consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
+        .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
+      return redirect(f.get('__back') ? '/admin/people?saved=1' : `/admin/people/${pid}?saved=1`);
+    }
+    if (id) {
+      const p = id === 'new' ? {} : await env.DB.prepare('SELECT * FROM people WHERE id = ?').bind(id).first();
+      if (!p) return html('Not found', 404);
+      const enq = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM enquiries WHERE person_id = ? ORDER BY COALESCE(received_on, created_at) DESC').bind(id).all()).results;
+      const tl = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM timeline WHERE person_id = ? ORDER BY happened_at DESC, id DESC').bind(id).all()).results;
+      const tk = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM tasks WHERE person_id = ? ORDER BY done, COALESCE(due_on, "9999")').bind(id).all()).results;
+      const myRoles = list(p.roles);
+      return layout(p.name || 'New person', 'people', email, `
+<div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${esc([p.organisation, label(ROLES, myRoles[0])].filter(Boolean).join(' · '))}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
+<form class="edit panel" method="post" action="/admin/people/${id}">
+<label>Name<input name="name" value="${esc(p.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
+<label>Phone<input name="phone" value="${esc(p.phone || '')}"></label><label>Organisation<input name="organisation" value="${esc(p.organisation || '')}"></label>
+<label>Country<input name="country" value="${esc(p.country || '')}"></label><label>Language<select name="lang"><option value=""></option>${opts([['en', 'English'], ['es', 'Spanish'], ['other', 'Other']], p.lang)}</select></label>
+<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${ROLES.map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${myRoles.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
+<label class="wide">Interests (comma list, e.g. holistic holidays, venue hire, festivals)<input name="interests" value="${esc(p.interests || '')}"></label>
+<div class="wide" style="background:#F1EFDC;border-radius:10px;padding:12px 14px"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="consent_marketing"${p.consent_marketing ? ' checked' : ''}> Happy to get our newsletter and news</label><span style="font-size:13px;color:#4a4a42">${p.consent_marketing ? 'Since ' + esc(day(p.consent_at)) + (p.consent_text ? ': ' + esc(p.consent_text) : '') : 'Only tick this if they said yes (a sign-up, or they asked to be kept in the loop).'}</span><input type="hidden" name="consent_text" value=""></div>
+<label class="wide">Notes<textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
+<label class="wide">To check<input name="check_note" value="${esc(p.check_note || '')}"></label>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div>
+</form>
+${id === 'new' ? '' : `
+<section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
+${enq.length ? `<div class="tablebox"><table><thead><tr><th>When</th><th>What</th><th>Dates · people</th><th>Status</th><th>Next step</th></tr></thead><tbody>${enq.map((r) => `<tr><td>${esc(day(r.received_on || r.created_at))}</td><td><a href="/admin/enquiries/${r.id}"><b>${esc(label(STREAMS, r.stream))}</b></a><br>${esc(String(r.topic || '').slice(0, 80))}</td><td>${esc([r.dates, r.people].filter(Boolean).join(' · '))}</td><td><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></td><td>${esc(r.next_step || '')}${r.next_step_on ? ' · ' + esc(r.next_step_on) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lead">No enquiries yet.</p>'}</section>
+<section class="panel" id="tasks"><h2 style="margin:0 0 8px">Tasks</h2>${tk.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:4px 0"><input type="hidden" name="back" value="/admin/people/${id}#tasks"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.due_on ? ' · by ' + esc(t.due_on) : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}
+<form method="post" action="/admin/people/${id}/task" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input name="title" placeholder="New task, e.g. send proposal" style="flex:1 1 260px"><input name="due_on" type="date"><button class="btn2" type="submit">Add task</button></form></section>
+<section class="panel" id="timeline"><h2 style="margin:0 0 8px">Timeline</h2>
+<form method="post" action="/admin/people/${id}/note" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><select name="kind">${opts([['note', 'Note'], ['call', 'Call'], ['email', 'Email'], ['booking', 'Booking']], 'note')}</select><input name="happened_at" type="date" value="${new Date().toISOString().slice(0, 10)}"><input name="summary" placeholder="What happened" style="flex:1 1 300px"><button class="btn2" type="submit">Add</button></form>
+${tl.map((t) => `<div style="display:grid;grid-template-columns:110px 70px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid #e6e0c8;font-size:14px"><span>${esc(day(t.happened_at))}</span><span class="chip hid" style="justify-self:start">${esc(t.kind || '')}</span><span>${esc(t.summary || '')}${t.source_ref ? ' · ' + link(t.source_ref) : ''}</span></div>`).join('') || '<p class="lead">Nothing yet.</p>'}</section>`}`);
+    }
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+    const role = url.searchParams.get('role') || '';
+    let { results } = await env.DB.prepare(`SELECT p.*, (SELECT count(*) FROM enquiries e WHERE e.person_id = p.id AND e.status NOT IN ('booked','lost','closed')) AS open_enq FROM people p ORDER BY COALESCE(p.last_contact_at, p.created_at) DESC`).all();
+    const all = results;
+    if (role) results = results.filter((p) => list(p.roles).includes(role));
+    if (q) results = results.filter((p) => [p.name, p.email, p.organisation, p.notes, p.interests].join(' ').toLowerCase().includes(q));
+    if (url.searchParams.get('csv') === '1') {
+      const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const csv = ['name,email,phone,organisation,country,roles,interests,newsletter_ok,consent_since,source,last_contact'].concat(results.map((p) => [p.name, p.email, p.phone, p.organisation, p.country, p.roles, p.interests, p.consent_marketing ? 'yes' : 'no', day(p.consent_at), p.source, day(p.last_contact_at)].map(cell).join(','))).join('\n');
+      return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="finca-la-lola-people.csv"' } });
+    }
+    const n = (r) => all.filter((p) => list(p.roles).includes(r)).length;
+    return layout('People', 'people', email, `
+<div class="top"><div><h1>People</h1><p class="lead">Everyone we know: guests, retreat leaders, teachers, suppliers, partners. One record each, with their enquiries and a timeline.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${role ? '&role=' + role : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 'Happy to get news'], [n('retreat_leader'), 'Retreat leaders'], [n('guest'), 'Guests'], [all.filter((p) => p.open_enq).length, 'With an open enquiry']])}
+<form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Everyone</option>${opts(ROLES, role)}</select><button class="btn2" type="submit">Show</button></form>
+<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Open enquiries</th><th>News</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${esc(p.email || '')}</td><td>${list(p.roles).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td>${p.open_enq || ''}</td><td>${p.consent_marketing ? '✓' : ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="6">No one here yet.</td></tr>'}</tbody></table></div>`);
+  }
+
+  // ---------- Enquiries ----------
+  if (section === 'enquiries') {
+    if (method === 'POST' && id && !parts[3]) {
+      const f = await request.formData();
+      const g = (k) => String(f.get(k) || '').trim() || null;
+      if (f.get('quick')) {
+        const st = String(f.get('status') || 'new');
+        if (STATUS.some(([k]) => k === st)) await env.DB.prepare('UPDATE enquiries SET status = ? WHERE id = ?').bind(st, id).run();
+        return redirect('/admin/enquiries' + (f.get('qs') ? '?' + f.get('qs') : ''));
+      }
+      let eid = id;
+      if (id === 'new') {
+        let pid = Number(f.get('person_id')) || null;
+        if (!pid && (g('email') || g('name'))) pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), source: 'added by hand' });
+        const r = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, person_id, source, status, received_on) VALUES (?, ?, ?, ?, 'added by hand', 'new', date('now'))").bind(g('name'), cleanEmail(g('email')) || null, g('phone'), pid).run();
+        eid = r.meta.last_row_id;
+        if (pid) await addTimeline(env, { person_id: pid, enquiry_id: eid, kind: 'note', summary: 'Enquiry added by hand: ' + (g('topic') || '') });
+      }
+      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on) WHERE id = ?')
+        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), eid).run();
+      return redirect(f.get('__back') ? '/admin/enquiries?saved=1' : `/admin/enquiries/${eid}?saved=1`);
+    }
+    if (id) {
+      const r = id === 'new' ? { status: 'new', person_id: Number(url.searchParams.get('person')) || null } : await env.DB.prepare('SELECT * FROM enquiries WHERE id = ?').bind(id).first();
+      if (!r) return html('Not found', 404);
+      const p = r.person_id ? await env.DB.prepare('SELECT id, name, email FROM people WHERE id = ?').bind(r.person_id).first() : null;
+      return layout('Enquiry', 'enquiries', email, `
+<div class="top"><div><h1>${id === 'new' ? 'New enquiry' : esc(label(STREAMS, r.stream)) + (p ? ' · ' + esc(p.name || p.email) : '')}</h1><p class="lead">${p ? `<a href="/admin/people/${p.id}">${esc(p.name || p.email)}</a>` : esc(r.name || '')}${r.email ? ' · <a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : ''}${r.source ? ' · ' + esc(r.source) : ''}${r.source_ref ? ' · ' + link(r.source_ref) : ''}</p></div><a class="btn2" href="/admin/enquiries">All enquiries</a></div>
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+<form class="edit panel" method="post" action="/admin/enquiries/${id}">
+${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input name="email" type="email"></label><label>Phone<input name="phone"></label>' : `<input type="hidden" name="person_id" value="${r.person_id || ''}">`}
+<label>What for<select name="stream">${opts(STREAMS, r.stream)}</select></label><label>Status<select name="status">${opts(STATUS, r.status)}</select></label>
+<label class="wide">Subject<input name="topic" value="${esc(r.topic || '')}"></label>
+<label>Dates<input name="dates" value="${esc(r.dates || '')}"></label><label>How many people<input name="people" value="${esc(r.people || '')}"></label>
+<label>Likely value (€, before IVA)<input name="value_eur" type="number" step="1" value="${esc(r.value_eur ?? '')}"></label><label>Came in on<input name="received_on" type="date" value="${esc(day(r.received_on || r.created_at))}"></label>
+<label>Next step<input name="next_step" value="${esc(r.next_step || '')}" placeholder="e.g. send proposal"></label><label>By<input name="next_step_on" type="date" value="${esc(r.next_step_on || '')}"></label>
+${r.message ? `<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Their message</div><div style="white-space:pre-wrap;background:#F1EFDC;border-radius:10px;padding:12px 14px;font-size:14px">${esc(r.message)}</div></div>` : ''}
+<label class="wide">Notes<textarea name="notes" rows="4">${esc(r.notes || '')}</textarea></label>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div></form>`);
+    }
+    const st = url.searchParams.get('status') || 'open';
+    const { results: all } = await env.DB.prepare('SELECT e.*, p.name AS pname FROM enquiries e LEFT JOIN people p ON p.id = e.person_id ORDER BY COALESCE(e.received_on, e.created_at) DESC, e.id DESC').all();
+    const isOpen = (r) => !['booked', 'lost', 'closed'].includes(r.status || 'new');
+    const shown = st === 'open' ? all.filter(isOpen) : st === 'all' ? all : all.filter((r) => (r.status || 'new') === st);
+    const qs = 'status=' + st;
+    return layout('Enquiries', 'enquiries', email, `
+<div class="top"><div><h1>Enquiries</h1><p class="lead">Every enquiry, from the website, the inbox sweep or forwarded emails. Each links to the person, with a status and a next step so nothing goes cold.</p></div><a class="btn" href="/admin/enquiries/new">Add an enquiry</a></div>
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+${keys([[all.filter((r) => (r.status || 'new') === 'new').length, 'New'], [all.filter((r) => ['replied', 'proposal'].includes(r.status)).length, 'In progress'], [all.filter((r) => r.status === 'booked').length, 'Booked'], ['€' + Math.round(all.filter(isOpen).reduce((a, r) => a + (Number(r.value_eur) || 0), 0)).toLocaleString('en-GB'), 'Open value']])}
+<div class="pfilters">${[['open', 'Open'], ...STATUS, ['all', 'All']].map(([k, l]) => `<a class="${k === st ? 'on' : ''}" href="/admin/enquiries?status=${k}" style="text-decoration:none">${esc(l)}</a>`).join('')}</div>
+<div class="panel tablebox"><table><thead><tr><th>Came in</th><th>Who</th><th>What for</th><th>Dates · people</th><th>Next step</th><th>Status</th></tr></thead><tbody>${shown.map((r) => `<tr><td>${esc(day(r.received_on || r.created_at))}</td><td>${r.person_id ? `<a href="/admin/people/${r.person_id}"><b>${esc(r.pname || r.name || '')}</b></a>` : `<b>${esc(r.name || '')}</b>`}<br><span style="font-size:13px">${esc(r.email || '')}</span></td><td><a href="/admin/enquiries/${r.id}">${esc(label(STREAMS, r.stream))}</a><br><span style="font-size:13px">${esc(String(r.topic || r.message || '').slice(0, 90))}</span></td><td>${esc([r.dates, r.people].filter(Boolean).join(' · '))}</td><td>${esc(r.next_step || '')}${r.next_step_on ? '<br><span style="font-size:13px">by ' + esc(r.next_step_on) + '</span>' : ''}</td><td><form method="post" action="/admin/enquiries/${r.id}"><input type="hidden" name="quick" value="1"><input type="hidden" name="qs" value="${qs}"><select name="status" onchange="this.form.submit()">${opts(STATUS, r.status || 'new')}</select></form></td></tr>`).join('') || '<tr><td colspan="6">Nothing here.</td></tr>'}</tbody></table></div>`);
+  }
+
+  // ---------- To review ----------
+  if (section === 'review') {
+    if (method === 'POST' && id === 'bin-ignored') {
+      await env.DB.prepare("UPDATE review_items SET status = 'binned', result = 'Ignored (in bulk)', decided_at = datetime('now') WHERE status = 'pending' AND category = 'ignore'").run();
+      return redirect('/admin/review');
+    }
+    if (method === 'POST' && id) {
+      const f = await request.formData();
+      const item = await env.DB.prepare('SELECT * FROM review_items WHERE id = ?').bind(id).first();
+      if (!item || item.status !== 'pending') return redirect('/admin/review');
+      let st, res;
+      if (f.get('action') === 'bin') [st, res] = ['binned', 'Binned'];
+      else [st, res] = await applyReview(env, item, f);
+      await env.DB.prepare("UPDATE review_items SET status = ?, result = ?, category = ?, decided_at = datetime('now') WHERE id = ?").bind(st, res, f.get('category') || item.category, id).run();
+      return redirect('/admin/review' + (f.get('cat') ? '?cat=' + f.get('cat') : '') + '#next');
+    }
+    const cat = url.searchParams.get('cat') || '';
+    const { results: pend } = await env.DB.prepare(`SELECT * FROM review_items WHERE status = 'pending' ORDER BY CASE category WHEN 'open_loop' THEN 0 WHEN 'enquiry' THEN 1 WHEN 'person' THEN 2 WHEN 'idea' THEN 3 WHEN 'platform' THEN 4 WHEN 'money_admin' THEN 5 ELSE 6 END, received_at DESC, id`).all();
+    const { results: done } = await env.DB.prepare("SELECT * FROM review_items WHERE status <> 'pending' ORDER BY decided_at DESC LIMIT 15").all();
+    const shown = cat ? pend.filter((x) => x.category === cat) : pend;
+    const card = (x, i) => {
+      const s = (() => { try { return JSON.parse(x.suggestion || '{}'); } catch (e) { return {}; } })();
+      const v = (k, d) => esc(s[k] ?? d ?? '');
+      return `<form class="panel" method="post" action="/admin/review/${x.id}"${i === 0 ? ' id="next"' : ''} style="display:flex;flex-direction:column;gap:12px">
+<input type="hidden" name="cat" value="${esc(cat)}">
+<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">${esc(x.subject || '(no subject)')}</b><div style="font-size:13px;color:#4a4a42">${esc(x.from_name || '')} ${x.from_email ? '&lt;' + esc(x.from_email) + '&gt;' : ''} · ${esc(day(x.received_at))} · ${esc(x.source || '')}${x.source_ref ? ' · ' + link(x.source_ref) : ''}</div></div>
+<label style="font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:4px">This is<select name="category">${opts(CATS, x.category)}</select></label></div>
+${x.body ? `<details><summary style="cursor:pointer;font-size:14px">The email</summary><div style="white-space:pre-wrap;background:#F1EFDC;border-radius:10px;padding:12px 14px;font-size:14px;margin-top:8px">${esc(x.body)}</div></details>` : ''}
+<div class="edit"><label class="wide">Summary (becomes the note, the enquiry message or the idea)<textarea name="summary" rows="2">${v('summary')}</textarea></label>
+<label>Name<input name="name" value="${v('name', x.from_name)}"></label><label>Email<input name="email" value="${v('email', x.from_email)}"></label>
+<label>Phone<input name="phone" value="${v('phone')}"></label><label>Organisation<input name="organisation" value="${v('organisation')}"></label>
+<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ROLES.filter(([k]) => k !== 'friend').map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${list(s.roles).includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
+<label class="wide">Interests<input name="interests" value="${v('interests')}"></label>
+<label>If an enquiry: what for<select name="stream"><option value=""></option>${opts(STREAMS, s.stream)}</select></label><label>Enquiry status<select name="status">${opts(STATUS, s.status || 'new')}</select></label>
+<label>Dates<input name="dates" value="${v('dates')}"></label><label>How many people<input name="people" value="${v('people')}"></label>
+<label>Task or next step<input name="task" value="${v('task')}" placeholder="e.g. reply with dates"></label><label>By<input name="due_on" type="date" value="${v('due_on')}"></label>
+<label>If an idea: kind<select name="idea_kind">${opts(IDEA_KINDS, s.idea_kind || 'marketing')}</select></label></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="action" value="approve">Approve</button><button class="btn2" type="submit" name="action" value="bin">Bin</button></div></form>`;
+    };
+    const nIgnore = pend.filter((x) => x.category === 'ignore').length;
+    return layout('To review', 'review', email, `
+<div class="top"><div><h1>To review</h1><p class="lead">Everything from the inbox sweep and forwarded emails waits here. Check the suggestion, change anything, then Approve (it goes into People, Enquiries, Tasks or Ideas) or Bin. Nothing is added without your yes.</p></div><a class="btn2" href="/admin/import">Import a list</a></div>
+${keys(CATS.map(([k, l]) => [pend.filter((x) => x.category === k).length, l]))}
+<div class="pfilters"><a href="/admin/review" class="${cat ? '' : 'on'}" style="text-decoration:none">All (${pend.length})</a>${CATS.map(([k, l]) => `<a href="/admin/review?cat=${k}" class="${k === cat ? 'on' : ''}" style="text-decoration:none">${esc(l)}</a>`).join('')}</div>
+${nIgnore ? `<form method="post" action="/admin/review/bin-ignored" class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>${nIgnore} marked "Ignore". Have a skim in the Ignore filter, then bin them all at once.</span><button class="btn2" type="submit" onclick="return confirm('Bin all ${nIgnore} items marked Ignore?')">Bin all marked Ignore</button></form>` : ''}
+${shown.slice(0, 25).map(card).join('') || '<div class="panel"><p class="lead" style="margin:0">All clear. Nothing waiting.</p></div>'}
+${shown.length > 25 ? `<p class="lead">Showing 25 of ${shown.length}. They come up as you go.</p>` : ''}
+${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently decided</h2>${done.map((x) => `<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #e6e0c8;font-size:14px"><span class="chip ${x.status === 'approved' ? 'pub' : 'hid'}">${x.status === 'approved' ? 'Approved' : 'Binned'}</span><span>${esc(x.subject || '')} · ${esc(x.result || '')}</span></div>`).join('')}</section>` : ''}`);
+  }
+
+  // ---------- Import ----------
+  if (section === 'import') {
+    if (url.searchParams.get('template') === '1') {
+      const ex = ['2026-11-03', 'Sam Example', 'sam@example.com', 'Retreat in May 2027?', 'enquiry', 'Yoga teacher asking about a week in May for 14 people', 'Sam Example', 'sam@example.com', '', 'Sam Yoga', 'retreat_leader', 'venue hire', 'venue_hire', 'May 2027', '14', 'Reply with May dates and prices', '2027-01-08', 'https://mail.google.com/...', 'First lines of the email'];
+      const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
+      return new Response([IMPORT_COLS.join(','), ex.map(cell).join(',')].join('\n'), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="to-review-template.csv"' } });
+    }
+    let msg = '';
+    if (method === 'POST') {
+      const f = await request.formData();
+      const file = f.get('file');
+      const text = (file && typeof file === 'object' && file.size) ? await file.text() : String(f.get('paste') || '');
+      const rows = parseCsv(text);
+      for (const r of rows.slice(0, 2000)) await addReviewItem(env, { ...r, source: f.get('source') || 'sweep' });
+      msg = rows.length ? `${Math.min(rows.length, 2000)} items added to To review.` : 'Nothing found. Check the first row has the column names.';
+    }
+    return layout('Import', 'import', email, `
+<div class="top"><div><h1>Import a list</h1><p class="lead">For the inbox sweep and other lists (Ticket Tailor, old mailing lists, business cards). Everything goes into To review first.</p></div><a class="btn2" href="/admin/import?template=1">Download the template (CSV)</a></div>
+${msg ? `<div class="note">${esc(msg)} <a href="/admin/review">Go to To review</a></div>` : ''}
+<form class="edit panel" method="post" action="/admin/import" enctype="multipart/form-data">
+<label class="wide">A CSV file<input type="file" name="file" accept=".csv,text/csv"></label>
+<label class="wide">Or paste the CSV here<textarea name="paste" rows="6" placeholder="${IMPORT_COLS.join(',')}"></textarea></label>
+<label>Where it came from<select name="source">${opts([['sweep', 'Inbox sweep'], ['ticket tailor', 'Ticket Tailor'], ['mailing list', 'Old mailing list'], ['business cards', 'Business cards'], ['added by hand', 'Other']], 'sweep')}</select></label>
+<div class="wide" style="font-size:13px;color:#4a4a42">Columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
+<div class="wide"><button class="btn" type="submit">Add to To review</button></div></form>`);
+  }
+
+  // ---------- Tasks ----------
+  if (section === 'tasks') {
+    if (method === 'POST' && id) {
+      const f = await request.formData();
+      await env.DB.prepare('UPDATE tasks SET done = ? WHERE id = ?').bind(f.get('done') === '1' ? 1 : 0, id).run();
+      const back = String(f.get('back') || '/admin/tasks');
+      return redirect(back.startsWith('/admin/') ? back : '/admin/tasks');
+    }
+    if (method === 'POST') {
+      const f = await request.formData();
+      if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on) VALUES (?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null).run();
+      return redirect('/admin/tasks');
+    }
+    const { results } = await env.DB.prepare('SELECT t.*, p.name AS pname FROM tasks t LEFT JOIN people p ON p.id = t.person_id ORDER BY t.done, COALESCE(t.due_on, "9999"), t.id DESC LIMIT 300').all();
+    const today = new Date().toISOString().slice(0, 10);
+    const { results: steps } = await env.DB.prepare("SELECT e.id, e.next_step, e.next_step_on, e.stream, e.person_id, COALESCE(p.name, e.name) AS pname FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE COALESCE(e.next_step,'') <> '' AND e.status NOT IN ('booked','lost','closed') ORDER BY COALESCE(e.next_step_on, '9999')").all();
+    return layout('Tasks', 'tasks', email, `
+<div class="top"><div><h1>Tasks</h1><p class="lead">Replies and next steps from enquiries, the inbox sweep and forwarded emails.</p></div></div>
+${keys([[results.filter((t) => !t.done).length + steps.length, 'To do'], [results.filter((t) => !t.done && t.due_on && t.due_on < today).length, 'Overdue']])}
+<form class="panel" method="post" action="/admin/tasks" style="display:flex;gap:10px;flex-wrap:wrap"><input name="title" placeholder="New task" style="flex:1 1 300px"><input name="due_on" type="date"><button class="btn2" type="submit">Add</button></form>
+${steps.length ? `<section class="panel"><h2 style="margin:0 0 8px">Next steps on open enquiries</h2>${steps.map((e) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/enquiries/${e.id}">${esc(e.next_step)}</a> · ${esc(e.pname || '')} · ${esc(label(STREAMS, e.stream))}${e.next_step_on ? ` · <b style="color:${e.next_step_on < today ? '#A73E46' : 'inherit'}">by ${esc(e.next_step_on)}</b>` : ''}</div>`).join('')}</section>` : ''}
+<div class="panel"><h2 style="margin:0 0 8px">Other tasks</h2>${results.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.pname ? ' · <a href="/admin/people/' + t.person_id + '">' + esc(t.pname) + '</a>' : ''}${t.due_on ? ` · <b style="color:${!t.done && t.due_on < today ? '#A73E46' : 'inherit'}">by ${esc(t.due_on)}</b>` : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}</div>`);
+  }
+
+  // ---------- Ideas ----------
+  if (section === 'ideas') {
+    if (method === 'POST' && id) {
+      const f = await request.formData();
+      const st = String(f.get('status') || 'open');
+      if (['open', 'using', 'parked'].includes(st)) await env.DB.prepare('UPDATE ideas SET status = ? WHERE id = ?').bind(st, id).run();
+      return redirect('/admin/ideas');
+    }
+    if (method === 'POST') {
+      const f = await request.formData();
+      if (String(f.get('text') || '').trim()) await env.DB.prepare('INSERT INTO ideas (kind, text) VALUES (?, ?)').bind(f.get('kind') || 'marketing', String(f.get('text')).trim()).run();
+      return redirect('/admin/ideas');
+    }
+    const { results } = await env.DB.prepare("SELECT * FROM ideas ORDER BY CASE status WHEN 'using' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, id DESC").all();
+    return layout('Ideas', 'ideas', email, `
+<div class="top"><div><h1>Ideas</h1><p class="lead">Marketing ideas, platforms and listings, partners and money or admin notes kept from the inbox. They feed the marketing plan and the Finances chat.</p></div></div>
+<form class="panel" method="post" action="/admin/ideas" style="display:flex;gap:10px;flex-wrap:wrap"><select name="kind">${opts(IDEA_KINDS, 'marketing')}</select><input name="text" placeholder="New idea" style="flex:1 1 300px"><button class="btn2" type="submit">Add</button></form>
+${IDEA_KINDS.map(([k, l]) => { const xs = results.filter((x) => (x.kind || 'other') === k); return xs.length ? `<section class="panel"><h2 style="margin:0 0 8px">${esc(l)}</h2>${xs.map((x) => `<form method="post" action="/admin/ideas/${x.id}" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8"><select name="status" onchange="this.form.submit()">${opts([['open', 'Open'], ['using', 'Using'], ['parked', 'Parked']], x.status)}</select><span>${esc(x.text)}${x.source_ref ? ' · ' + link(x.source_ref) : ''}</span></form>`).join('')}</section>` : ''; }).join('') || '<div class="panel"><p class="lead" style="margin:0">No ideas yet.</p></div>'}`);
+  }
+  return null;
+}
+
+export async function reviewCount(env) {
+  const r = await env.DB.prepare("SELECT count(*) AS n FROM review_items WHERE status = 'pending'").first().catch(() => null);
+  return r ? r.n : 0;
+}

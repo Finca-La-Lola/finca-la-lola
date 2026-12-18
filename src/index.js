@@ -3,6 +3,8 @@ import { html, json } from './lib.js';
 import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
 import { saveSnapshot } from './snapshot.js';
+import { upsertPerson, addTimeline } from './people.js';
+import { receiveEmail } from './intake.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -57,6 +59,10 @@ async function signedInEmail(ctx) {
 }
 
 export default {
+  // Forwarded emails (once fincalalola.com's email routing points here). They only ever land in To review.
+  async email(message, env, ctx) {
+    await receiveEmail(message, env);
+  },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(saveSnapshot(env));
   },
@@ -84,6 +90,8 @@ export default {
       const consent = 'Yes, send me news and dates from Finca La Lola. I can unsubscribe at any time.';
       await env.DB.prepare('INSERT INTO friends (email, name, lang, consent_text, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
         .bind(email, String(b.name || '').trim().slice(0, 120) || null, es ? 'es' : 'en', consent, 'website').run();
+      const fp = await upsertPerson(env, { name: String(b.name || '').trim().slice(0, 120), email, lang: es ? 'es' : 'en', roles: 'friend', source: 'friends sign-up', consent: true, consent_text: consent });
+      await addTimeline(env, { person_id: fp, kind: 'form', summary: 'Joined the Friends of La Lola on the website' });
       const code = await env.DB.prepare("SELECT value_en FROM facts WHERE key = 'friends_code'").first();
       const c = code && code.value_en ? code.value_en : '';
       const message = es
@@ -102,8 +110,13 @@ export default {
       if (!name || !message) return json({ ok: false, error: es ? 'Escribe tu nombre y un mensaje.' : 'Please add your name and a message.' }, 400);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: es ? 'Revisa tu email.' : 'Please check your email address.' }, 400);
       const f = (k, n) => String(b[k] || '').trim().slice(0, n) || null;
-      await env.DB.prepare('INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(name, email, f('phone', 60), f('topic', 80), f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website').run();
+      const topic = f('topic', 80) || '';
+      const stream = /^Event:|^An event/i.test(topic) ? 'event' : /^Hosting/i.test(topic) ? 'venue_hire' : /^Renting/i.test(topic) ? 'rental' : /^A stay/i.test(topic) ? 'stay' : 'other';
+      const pid = await upsertPerson(env, { name, email, phone: f('phone', 60), lang: es ? 'es' : 'en', source: 'website form', interests: stream === 'other' ? '' : stream.replace('_', ' '),
+        consent: !!b.friend, consent_text: 'Ticked "Also make me a Friend of La Lola" on the contact form.', roles: b.friend ? 'friend' : '' });
+      const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
+        .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream).run();
+      await addTimeline(env, { person_id: pid, enquiry_id: er.meta.last_row_id, kind: 'form', summary: 'Enquiry from the website: ' + topic });
       if (b.friend) {
         await env.DB.prepare('INSERT INTO friends (email, name, lang, consent_text, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
           .bind(email, name, es ? 'es' : 'en', 'Ticked "Also make me a Friend of La Lola" on the contact form.', 'contact form').run();
