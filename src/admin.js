@@ -89,7 +89,8 @@ function nav(active, email) {
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
 <div class="sec">Community</div>${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Pages', 'website')}${L('/admin/media', 'Photo library', 'media')}
-<div class="sec" style="opacity:.55">Coming next</div><span class="soon">Enquiries</span><span class="soon">People</span><span class="soon">Stays</span><span class="soon">Projects</span><span class="soon">Marketing</span><span class="soon">Finance</span>
+<div class="sec">Enquiries</div>${L('/admin/enquiries', 'Inbox', 'enquiries')}
+<div class="sec" style="opacity:.55">Coming next</div><span class="soon">People</span><span class="soon">Stays</span><span class="soon">Projects</span><span class="soon">Marketing</span><span class="soon">Finance</span>
 <div class="who">Signed in as ${esc(email)}</div>
 </nav>`;
 }
@@ -311,6 +312,20 @@ export async function handleAdmin(request, env, url, email) {
       return redirect('/admin/website?page=' + encodeURIComponent(slug));
     }
     return websitePage(env, email, url);
+  }
+  if (section === 'enquiries') {
+    if (method === 'POST' && parts[2]) {
+      const form = await request.formData();
+      const st = String(form.get('status') || 'new');
+      if (['new', 'replied', 'booked', 'closed'].includes(st)) await env.DB.prepare('UPDATE enquiries SET status = ? WHERE id = ?').bind(st, parts[2]).run();
+      return redirect('/admin/enquiries');
+    }
+    const { results } = await env.DB.prepare('SELECT * FROM enquiries ORDER BY id DESC').all();
+    const pill = { new: 'chip check', replied: 'chip pub', booked: 'chip pub', closed: 'chip hid' };
+    return layout('Enquiries', 'enquiries', email, `
+<div class="top"><div><h1>Enquiries</h1><p class="lead">Messages from the website's contact form. Reply from your email; mark each one here so nothing gets missed. (First version: the full Enquiries area with stages comes later.)</p></div></div>
+<section class="keys"><div><b>${results.filter((r) => (r.status || 'new') === 'new').length}</b><span>New</span></div><div><b>${results.length}</b><span>All enquiries</span></div></section>
+<div class="panel tablebox"><table><thead><tr><th>When</th><th>Who</th><th>About</th><th>Dates · people</th><th>Message</th><th>Status</th></tr></thead><tbody>${results.map((r) => `<tr><td>${esc(r.created_at)}</td><td><b>${esc(r.name)}</b><br><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Finca La Lola: ' + (r.topic || 'your message'))}">${esc(r.email)}</a>${r.phone ? '<br>' + esc(r.phone) : ''}</td><td>${esc(r.topic)}</td><td>${esc([r.dates, r.people].filter(Boolean).join(' · '))}</td><td style="max-width:360px;white-space:pre-line">${esc(r.message)}</td><td><form method="post" action="/admin/enquiries/${r.id}"><select name="status" onchange="this.form.submit()">${['new', 'replied', 'booked', 'closed'].map((x) => `<option ${x === (r.status || 'new') ? 'selected' : ''}>${x}</option>`).join('')}</select></form><span class="${pill[r.status || 'new']}" style="margin-top:6px">${esc(r.status || 'new')}</span></td></tr>`).join('') || '<tr><td colspan="6">No enquiries yet. They arrive here once the site is live.</td></tr>'}</tbody></table></div>`);
   }
   if (section === 'friends') {
     const { results } = await env.DB.prepare('SELECT * FROM friends ORDER BY id DESC').all();

@@ -75,6 +75,25 @@ export default {
       return json({ ok: true, message });
     }
 
+    if (p === '/api/enquiry' && request.method === 'POST') {
+      const b = await request.json().catch(() => null);
+      const es = b && b.lang === 'es';
+      if (!b || b.website) return json({ ok: false, error: 'Something went wrong.' }, 400);
+      const email = String(b.email || '').trim().toLowerCase().slice(0, 200);
+      const name = String(b.name || '').trim().slice(0, 120);
+      const message = String(b.message || '').trim().slice(0, 5000);
+      if (!name || !message) return json({ ok: false, error: es ? 'Escribe tu nombre y un mensaje.' : 'Please add your name and a message.' }, 400);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: es ? 'Revisa tu email.' : 'Please check your email address.' }, 400);
+      const f = (k, n) => String(b[k] || '').trim().slice(0, n) || null;
+      await env.DB.prepare('INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(name, email, f('phone', 60), f('topic', 80), f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website').run();
+      if (b.friend) {
+        await env.DB.prepare('INSERT INTO friends (email, name, lang, consent_text, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
+          .bind(email, name, es ? 'es' : 'en', 'Ticked "Also make me a Friend of La Lola" on the contact form.', 'contact form').run();
+      }
+      return json({ ok: true, title: es ? '¡Gracias!' : 'Thank you!', message: es ? 'Hemos recibido tu mensaje y te responderemos en uno o dos días.' : 'We have your message and will get back to you within a day or two.' });
+    }
+
     if (p.startsWith('/media/')) {
       const key = decodeURIComponent(p.slice(7));
       const obj = await env.MEDIA.get(key);
