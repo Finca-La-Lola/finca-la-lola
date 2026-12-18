@@ -1,7 +1,7 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
-import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap } from './photos.js';
+import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
 
@@ -184,11 +184,20 @@ function field(f, r, media, links) {
 <label class="psel" title="${esc(m.caption_en || m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
 <label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="${esc(m.r2_key)}" ${chosen.get(m.r2_key) ? 'checked' : ''}><span aria-hidden="true">★</span><span class="sr">Main photo</span></label></div>`).join('');
     return `<div class="wide"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:13px;font-weight:600">${esc(label)}: tick the ones that belong here, and star the main one. <span id="pcount" class="chip check"></span></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn" style="cursor:pointer">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden data-tags="${esc(nameTag)}" data-folder="${esc(['rooms', 'spaces'].includes(n) ? n : 'other')}"></label><span id="pupmsg" class="lead" style="margin:0"></span></div>
 <div class="pfilters"><button type="button" data-f="__chosen">Chosen</button>${nameTag ? `<button type="button" data-f="__tagged">Tagged "${esc(cap(nameTag))}"</button>` : ''}<button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
-<div class="ptiles">${tiles || '<span class="lead">No photos in the library yet.</span>'}</div></div>
+<div class="ptiles">${tiles || ''}</div></div>${QUICK_UPLOAD_JS}
 <script>(function(){var box=document.currentScript.previousElementSibling.previousElementSibling?document.currentScript.parentElement:document;var tiles=[].slice.call(document.querySelectorAll('.ptile'));
 function count(){var n=document.querySelectorAll('.ptile input[type=checkbox]:checked').length;document.getElementById('pcount').textContent=n+' chosen';}
 tiles.forEach(function(t){var cb=t.querySelector('input[type=checkbox]'),st=t.querySelector('input[type=radio]');cb.addEventListener('change',function(){t.dataset.chosen=cb.checked?1:0;if(!cb.checked&&st.checked)st.checked=false;count();});st.addEventListener('change',function(){if(st.checked){cb.checked=true;t.dataset.chosen=1;count();}});});
+var pf=document.getElementById('pfile'),pm=document.getElementById('pupmsg'),box=document.querySelector('.ptiles');
+function wire(t){var cb=t.querySelector('input[type=checkbox]'),st=t.querySelector('input[type=radio]');cb.addEventListener('change',function(){t.dataset.chosen=cb.checked?1:0;if(!cb.checked&&st.checked)st.checked=false;count();});st.addEventListener('change',function(){if(st.checked){cb.checked=true;t.dataset.chosen=1;count();}});}
+pf.addEventListener('change',function(){var files=[].slice.call(pf.files);pf.value='';var chain=Promise.resolve();
+files.forEach(function(f,i){chain=chain.then(function(){pm.textContent='Uploading '+(i+1)+' of '+files.length+'…';return window.fllUpload(f,pf.dataset.tags,pf.dataset.folder).then(function(a){
+var k=a.r2_key.replace(/"/g,'&quot;'),t=document.createElement('div');t.className='ptile';t.dataset.chosen='1';t.dataset.tagged='1';t.dataset.folder=pf.dataset.folder;
+t.innerHTML='<label class="psel"><input type="checkbox" name="photos" value="'+k+'" checked><span class="pimg" style="background-image:url(/media/'+encodeURI(a.r2_key)+')"></span><span class="ptick" aria-hidden="true">✓</span></label><label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="'+k+'"><span aria-hidden="true">★</span><span class="sr">Main photo</span></label>';
+box.insertBefore(t,box.firstChild);tiles.push(t);wire(t);if(!document.querySelector('.ptile input[type=radio]:checked'))t.querySelector('input[type=radio]').checked=true;count();});});});
+chain.then(function(){pm.textContent=files.length===1?'Uploaded and chosen. Save to keep it.':'Uploaded and chosen. Star the main one, then save.';}).catch(function(e){pm.textContent=e.message||'Upload failed, try again.';});});
 document.querySelectorAll('.pfilters button').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.pfilters button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');var f=b.dataset.f;tiles.forEach(function(t){t.style.display=(!f||(f==='__chosen'&&t.dataset.chosen==='1')||(f==='__tagged'&&t.dataset.tagged==='1')||t.dataset.folder===f)?'':'none';});});});count();})();</script>`;
   }
   if (type === 'photo') {

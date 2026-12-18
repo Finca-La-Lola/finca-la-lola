@@ -1,7 +1,7 @@
 // The public website renderer. Pages are built from blocks stored in D1.
 // mode 'draft' shows draft_json (dashboard preview); 'live' shows live_json (the real site).
 import { esc, FONTS } from './lib.js';
-import { pickBest, allMedia } from './photos.js';
+import { pickBest, allMedia, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', Y = '#F0A33A', LY = '#F1DDA9', CR = '#FBF8EF', INK = '#191919', GREY = '#4a4a42';
 
@@ -189,6 +189,7 @@ const EDIT_CSS = `
 #picker button.img{border:2px solid transparent;border-radius:8px;padding:0;cursor:pointer;aspect-ratio:4/3;background-size:cover;background-position:center}
 #picker button.img:hover{border-color:#3B4E3E}
 #picker button.img.match{box-shadow:0 0 0 3px #3B4E3E inset}
+.pup{background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;border-radius:8px;padding:11px 16px;cursor:pointer;white-space:nowrap}
 .autotag{position:absolute;left:12px;bottom:12px;background:rgba(240,163,58,.95);color:#191919;font:600 12px Figtree,sans-serif;padding:5px 10px;border-radius:999px;z-index:2;max-width:80%}
 `;
 
@@ -232,13 +233,21 @@ function editScript() {
         var srch=document.getElementById('psearch');srch.value='';
         srch.oninput=function(){var w=srch.value.toLowerCase();[].forEach.call(grid.children,function(b){b.style.display=(!w||b.dataset.s.indexOf(w)>=0)?'':'none';});};
         items.forEach(function(m){var b=document.createElement('button');b.className='img';b.title=m.caption_en||m.r2_key;b.dataset.s=((m.caption_en||'')+' '+(m.tags||'')+' '+m.r2_key).toLowerCase();if(score(m)>=10)b.classList.add('match');b.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';
-          b.onclick=function(){picker.style.display='none';target.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';target.classList.add('has-img');
-            if(target.dataset.rec){var p=target.dataset.rec.split(':');fetch('/api/admin/recphoto',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({table:p[0],id:Number(p[1]),key:m.r2_key})}).then(function(r){if(!r.ok)throw new Error();say('Photo saved. It shows on the website straight away');}).catch(function(){say('Could not save, try again');});}
-            else save(target.dataset.block,{field:target.dataset.photo,value:m.r2_key,raw:true});};
+          b.onclick=function(){choose(m.r2_key);};
           grid.appendChild(b);});
       });
     });
   });
+  function choose(key){var m={r2_key:key};picker.style.display='none';target.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';target.classList.add('has-img');
+            if(target.dataset.rec){var p=target.dataset.rec.split(':');fetch('/api/admin/recphoto',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({table:p[0],id:Number(p[1]),key:m.r2_key})}).then(function(r){if(!r.ok)throw new Error();say('Photo saved. It shows on the website straight away');}).catch(function(){say('Could not save, try again');});}
+            else save(target.dataset.block,{field:target.dataset.photo,value:m.r2_key,raw:true});}
+  var pfile=document.getElementById('pfile'),pmsg=document.getElementById('pupmsg');
+  pfile.addEventListener('change',function(){var files=[].slice.call(pfile.files);pfile.value='';if(!files.length||!target)return;
+    var folder={rooms:'rooms',spaces:'spaces'}[(target.dataset.rec||'').split(':')[0]]||'other',got=[],chain=Promise.resolve();
+    files.forEach(function(f,i){chain=chain.then(function(){pmsg.textContent='Uploading '+(i+1)+' of '+files.length+'…';return window.fllUpload(f,target.dataset.tags||'',folder).then(function(a){got.push(a);});});});
+    chain.then(function(){pmsg.textContent='';if(got.length===1){choose(got[0].r2_key);return;}
+      got.forEach(function(a){var b=document.createElement('button');b.className='img match';b.dataset.s='';b.style.backgroundImage='url(/media/'+encodeURI(a.r2_key)+')';b.onclick=function(){choose(a.r2_key);};grid.insertBefore(b,grid.firstChild);});
+      pmsg.textContent='Uploaded. Click the one you want here.';}).catch(function(e){pmsg.textContent=e.message||'Upload failed, try again.';});});
 })();
 </script>`;
 }
@@ -261,6 +270,16 @@ function makeT(block, d, lang, edit) {
   // returns an editable text element; language fields end in _en / _es, others are shared
   return (tag, field, attrs, multi) => {
     const es = lang === 'es';
+    if (field === 'eyebrow') {
+      // The small red label shows in both languages, whichever is selected; the selected one comes first.
+      const en = d.eyebrow_en || '', sp = d.eyebrow_es || '';
+      const span = (k, v, extra) => `<span${k === 'eyebrow_es' ? ' lang="es"' : ''}${edit ? ` data-block="${block.id}" data-field="${k}"` : ''}${extra || ''}>${esc(v)}</span>`;
+      const parts = [span('eyebrow_en', en)];
+      if (edit && en) parts.push(span('eyebrow_es', sp || 'Español', sp ? '' : ' data-missing="1"'));
+      else if (sp && sp !== en) parts.push(span('eyebrow_es', sp));
+      if (es) parts.reverse();
+      return `<${tag}${attrs ? ' ' + attrs : ''}>${parts.join('<span aria-hidden="true"> · </span>')}</${tag}>`;
+    }
     const isLang = d[field + '_en'] !== undefined || d[field + '_es'] !== undefined;
     let shown, isMissing = false, key = field;
     if (isLang) {
@@ -548,6 +567,6 @@ ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${kinds.has('activities') || kinds.has('calendar') ? ACTS_JS : ''}
 ${!edit && kinds.has('contact_form') ? ENQ_JS : ''}
 ${liveView ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">Backstage</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}
-${edit ? '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;width:100%;margin-top:10px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Add and tag photos in the Photo library.</p></div></div>' + editScript() : ''}
+${edit ? QUICK_UPLOAD_JS + '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><div style="display:flex;gap:10px;margin-top:10px;align-items:center;flex-wrap:wrap"><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;flex:1 1 260px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><label class="pup">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden></label></div><p id="pupmsg" style="margin:8px 0 0;font-size:14px;color:#3B4E3E"></p><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Upload new ones here: they are made web-sized, tagged for this spot and described automatically.</p></div></div>' + editScript() : ''}
 </body></html>`;
 }

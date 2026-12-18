@@ -308,3 +308,15 @@ var prepared=[];var chain=Promise.resolve();
 files.forEach(function(f){chain=chain.then(function(){um.textContent='Preparing '+(prepared.length+1)+' of '+files.length+'…';var url=URL.createObjectURL(f);return shrink(url,2400).then(function(cv){return new Promise(function(res){cv.toBlob(function(b){res({blob:b||f,name:f.name.replace(/\\.[^.]+$/,'')+'.jpg'});},'image/jpeg',0.86);});}).catch(function(){return {blob:f,name:f.name};}).then(function(p){prepared.push(p);URL.revokeObjectURL(url);if(prepared.length%5===0||prepared.length===files.length){var b=prepared.splice(0,prepared.length);done+=b.length;um.textContent='Uploading… '+done+' of '+files.length;return sendBatch(b);}});});});
 chain.then(function(){var i=0;(function next(){if(i>=added.length){um.textContent=added.length+' photos added and described. Reloading…';setTimeout(function(){location.reload();},900);return;}var a=added[i++];um.textContent='Describing '+i+' of '+added.length+'…';describeOne(a.id,a.r2_key).catch(function(){}).then(next);})();}).catch(function(){um.textContent='Something went wrong while uploading. Try fewer photos at once.';});});
 })();`;
+
+// Quick upload, used in Edit mode's photo picker and on dashboard edit pages: one or two photos at a time.
+export const QUICK_UPLOAD_JS = `<script>window.fllUpload=function(file,tags,folder){
+function shrink(src,max){return new Promise(function(res,rej){var img=new Image();img.onload=function(){var s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));var cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*s);cv.height=Math.round(img.naturalHeight*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);res(cv);};img.onerror=rej;img.src=src;});}
+var url=URL.createObjectURL(file);
+return shrink(url,2400).catch(function(){URL.revokeObjectURL(url);throw new Error(/hei[cf]/i.test(file.type+file.name)?'This browser cannot open iPhone HEIC photos. Use Safari, or save the photo as a JPEG first.':'Could not open that file as a photo.');})
+.then(function(cv){URL.revokeObjectURL(url);return new Promise(function(r){cv.toBlob(function(b){r(b);},'image/jpeg',0.86);});})
+.then(function(blob){var fd=new FormData();fd.append('folder',folder||'other');fd.append('files',blob,file.name.replace(/[.][^.]+$/,'')+'.jpg');return fetch('/admin/media?ajax=1',{method:'POST',body:fd});})
+.then(function(r){if(!r.ok)throw new Error('Upload failed, try again.');return r.json();})
+.then(function(j){var a=(j.added||[])[0];if(!a)throw new Error('Upload failed, try again.');
+var t=tags?fetch('/api/admin/media/bulk',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ids:[a.id],add:tags})}):Promise.resolve();
+return t.then(function(){shrink('/media/'+encodeURI(a.r2_key),768).then(function(cv){return fetch('/api/admin/media/'+a.id+'/describe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image:cv.toDataURL('image/jpeg',0.8)})});}).catch(function(){});return a;});});};</script>`;
