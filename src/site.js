@@ -188,7 +188,8 @@ const EDIT_CSS = `
 #ebar .eblang{display:flex;background:rgba(241,239,220,.14);border-radius:999px;padding:3px}
 #ebar .eblang a{padding:4px 10px;border-radius:999px}#ebar .eblang a.on{background:#F1EFDC;color:#3B4E3E}
 #ebar #epub{background:#F0A33A;color:#191919;border-radius:999px;padding:9px 16px;font-weight:700}
-#ebar #epub[disabled]{opacity:.5;cursor:default}
+#ebar #epub[disabled],#ebar #epuball[disabled]{opacity:.5;cursor:default}
+#ebar #epuball{border:1.5px solid rgba(241,239,220,.6);border-radius:999px;padding:7px 12px;font-size:13px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 16px;border-radius:999px;opacity:0;transition:opacity .2s;z-index:50}
 #picker{position:fixed;inset:0;background:rgba(25,25,25,.45);display:none;align-items:center;justify-content:center;z-index:60}
 #picker .box{background:#fff;border-radius:14px;padding:20px;width:min(760px,92vw);max-height:80vh;overflow:auto;font-family:Figtree,sans-serif}
@@ -220,7 +221,11 @@ function editScript() {
   try{parent.postMessage({fll:'page',slug:slug,lang:lang},'*');}catch(e){}
   var pub=document.getElementById('epub');
   function show(n){pub.textContent=n?'Publish · '+n:'All live';pub.title=n?(n+(n===1?' section changed':' sections changed')+' since this page was last published'):'Nothing waiting to publish on this page';pub.disabled=!n;}
-  function count(){fetch('/api/admin/pending?page='+slug).then(function(r){return r.json();}).then(function(j){show(j.n);});}
+  var pall=document.getElementById('epuball');
+  function showAll(p){pall.textContent=p?'All pages · '+p:'All live';pall.disabled=!p;}
+  function count(){fetch('/api/admin/pending?page='+slug).then(function(r){return r.json();}).then(function(j){show(j.n);});fetch('/api/admin/pending-all').then(function(r){return r.json();}).then(function(j){showAll(j.pages);});}
+  showAll(Number(pall.dataset.p)||0);
+  pall.addEventListener('click',function(){if(!confirm('Publish the drafts on every page? What you see in Edit mode replaces what visitors see on all of them.'))return;pall.disabled=true;fetch('/api/admin/publish-all',{method:'POST'}).then(function(r){if(!r.ok)throw new Error();return r.json();}).then(function(j){say('Published '+j.pages+(j.pages===1?' page':' pages'));count();}).catch(function(){say('Could not publish, try again');pall.disabled=false;});});
   show(Number(pub.dataset.n)||0);
   pub.addEventListener('click',function(){if(!confirm('Publish this page? What you see here replaces what visitors see once the site is live.'))return;pub.disabled=true;fetch('/api/admin/publish?page='+slug,{method:'POST'}).then(function(r){if(!r.ok)throw new Error();say('Published');count();}).catch(function(){say('Could not publish, try again');pub.disabled=false;});});
   document.getElementById('epage').addEventListener('change',function(e){go(e.target.value);});
@@ -598,11 +603,11 @@ ${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}
   if (edit) {
     const { results: pl } = await env.DB.prepare("SELECT p.slug, p.title_en, (SELECT count(*) FROM blocks b WHERE b.page_slug = p.slug AND COALESCE(b.draft_json,'') <> COALESCE(b.live_json,'')) AS nd FROM pages p ORDER BY p.sort").all();
     const n = (pl.find((x) => x.slug === slug) || {}).nd || 0;
-    editBar = `<div id="ebar" role="toolbar" aria-label="Edit mode"><select id="epage" aria-label="Go to page">${pl.map((x) => `<option value="${esc(x.slug)}"${x.slug === slug ? ' selected' : ''}>${esc(x.title_en)}${x.nd ? ' •' : ''}</option>`).join('')}</select><span class="eblang"><a href="/preview/${esc(slug)}?edit=1&lang=en" class="${es ? '' : 'on'}">EN</a><a href="/preview/${esc(slug)}?edit=1&lang=es" class="${es ? 'on' : ''}">ES</a></span><button type="button" id="epub" data-n="${n}">Publish</button></div>`;
+    editBar = `<div id="ebar" role="toolbar" aria-label="Edit mode"><select id="epage" aria-label="Go to page">${pl.map((x) => `<option value="${esc(x.slug)}"${x.slug === slug ? ' selected' : ''}>${esc(x.title_en)}${x.nd ? ' •' : ''}</option>`).join('')}</select><span class="eblang"><a href="/preview/${esc(slug)}?edit=1&lang=en" class="${es ? '' : 'on'}">EN</a><a href="/preview/${esc(slug)}?edit=1&lang=es" class="${es ? 'on' : ''}">ES</a></span><button type="button" id="epub" data-n="${n}">Publish</button><button type="button" id="epuball" data-p="${pl.filter((x) => x.nd).length}" title="Publish the drafts on every page">All pages</button></div>`;
   }
   const menu = MENU.map(([t, h]) => `<a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>`).join('');
   return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
-${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${menu}</nav>${edit ? '<div style="width:330px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
+${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${menu}</nav>${edit ? '<div style="width:450px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
 ${body}
 <footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}

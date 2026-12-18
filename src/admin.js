@@ -322,6 +322,19 @@ export async function handleAdmin(request, env, url, email) {
       ]);
       return json({ ok: true });
     }
+    if (parts[2] === 'publish-all' && method === 'POST') {
+      // Every page's drafts go live in one go.
+      const { results } = await env.DB.prepare("SELECT DISTINCT page_slug FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").all();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE blocks SET live_json = draft_json WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')"),
+        ...results.map((r) => env.DB.prepare("UPDATE pages SET status = 'live' WHERE slug = ?").bind(r.page_slug)),
+      ]);
+      return json({ ok: true, pages: results.length });
+    }
+    if (parts[2] === 'pending-all') {
+      const r = await env.DB.prepare("SELECT count(*) AS n, count(DISTINCT page_slug) AS p FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first();
+      return json({ n: r ? r.n : 0, pages: r ? r.p : 0 });
+    }
     if (parts[2] === 'pending') {
       const slug = url.searchParams.get('page') || 'home';
       const r = await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE page_slug = ? AND COALESCE(draft_json,'') <> COALESCE(live_json,'')").bind(slug).first();
