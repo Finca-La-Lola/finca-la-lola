@@ -74,7 +74,7 @@ export const TABLES = {
       ['starts_on', 'Starts', 'date'], ['ends_on', 'Ends', 'date'], ['date_note', 'Dates in words', 'text'],
       ['who', 'With', 'text'], ['series', 'Series (e.g. Spring Saturdays)', 'text'],
       ['summary_en', 'Short summary (English)', 'textarea'], ['summary_es', 'Short summary (Spanish)', 'textarea'],
-      ['ticket_url', 'Ticket or booking link', 'text'], ['price_note', 'Price note', 'text'],
+      ['ticket_url', 'Ticket or booking link', 'text'], ['page_slug', 'Its own website page (e.g. clay-day)', 'text'], ['price_note', 'Price note', 'text'],
       ['photos', 'Photos', 'photos'],
       ['is_public', 'Show on the website', 'bool'], ['check_note', 'To check', 'textarea']
     ]
