@@ -10,7 +10,7 @@ export const SITE_CSS = `
 body{margin:0;background:${CR};color:${INK};font-family:Figtree,sans-serif}
 a{color:${R}}
 .wrap{max-width:1200px;margin:0 auto;padding:88px 40px}
-.serif{font-family:'Marcellus SC',serif;font-weight:400}
+.serif{font-family:'Cinzel Decorative',serif;font-weight:400}
 .eye{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:${R};font-weight:600;margin:0}
 .btn{display:inline-block;background:${R};color:${CR};text-decoration:none;font-weight:600;padding:14px 24px;border-radius:999px}
 .btn2{display:inline-block;border:1.5px solid ${CR};color:${CR};text-decoration:none;font-weight:600;padding:13px 24px;border-radius:999px}
@@ -19,7 +19,7 @@ header.site{background:${CR};padding:18px 40px;display:flex;flex-wrap:wrap;align
 header.site nav{display:flex;flex-wrap:wrap;gap:28px;font-size:16px}
 header.site nav a{color:${INK};text-decoration:none}
 .logo{display:flex;align-items:center;gap:12px;text-decoration:none}
-.logo span{font-family:'Marcellus SC',serif;font-size:24px;color:${R};letter-spacing:1px}
+.logo span{font-family:'Cinzel Decorative',serif;font-size:28px;color:${R};letter-spacing:.5px;line-height:1.1;padding:10px 0}
 .logo img{width:64px;height:64px;display:block}
 .photo{position:relative;background:#e6dcc0;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;color:${GREY};font-size:14px;text-align:center;border-radius:6px;overflow:hidden}
 .photo.has-img .ph-label{display:none}
@@ -39,9 +39,9 @@ header.site nav a{color:${INK};text-decoration:none}
 .figs{background:${R};color:${CR};padding:72px 40px}
 .figs .g{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));text-align:center}
 .figs .g>div{padding:0 16px}.figs .g>div+div{border-left:2px solid ${Y}}
-.figs .n{font-family:'Marcellus SC',serif;font-size:44px}
+.figs .n{font-family:'Cinzel Decorative',serif;font-size:44px}
 .quote{max-width:900px;margin:0 auto;padding:96px 40px;text-align:center}
-.quote p{font-family:'Marcellus SC',serif;font-size:30px;line-height:1.35;margin:0}
+.quote p{font-family:'Cinzel Decorative',serif;font-size:30px;line-height:1.35;margin:0}
 .cta{background:${Y}}
 .cta .split{max-width:1200px;margin:0 auto;gap:0;align-items:stretch}
 .cta .txt{padding:80px 40px;display:flex;flex-direction:column;gap:16px;justify-content:center}
@@ -77,7 +77,7 @@ h2.big{font-size:42px;margin:0}
 .fform{position:relative;display:flex;flex-direction:column;gap:16px;background:#FFFCF5;color:${INK};border-radius:18px;padding:36px 36px 52px;box-shadow:0 18px 40px rgba(122,42,49,.16);overflow:hidden}
 .fform .ftitle{font-size:30px;line-height:1.1;color:${R};padding-right:90px}.fform .fsub{font-size:15px;color:${GREY};margin-top:-8px}
 .fbadge{position:absolute;top:22px;right:22px;width:84px;height:84px;border-radius:50%;background:${R};color:${CR};display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;line-height:1.1;transform:rotate(-8deg)}
-.fbadge b{font-family:'Marcellus SC',serif;font-size:28px;font-weight:400}
+.fbadge b{font-family:'Cinzel Decorative',serif;font-size:28px;font-weight:400}
 .frow2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
 .fform label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .fform input[name=name],.fform input[type=email]{font:inherit;font-size:16px;font-weight:400;padding:14px 16px;border:1.5px solid #e2d8bb;border-radius:12px;background:${CR}}
@@ -91,7 +91,7 @@ h2.big{font-size:42px;margin:0}
 .space{background:#FFFCF5;border:1px solid #ece5cf;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .space .st{padding:18px 20px 22px;display:flex;flex-direction:column;gap:6px}.space b{font-size:26px;color:${R}}.space i{font-style:normal;font-weight:600;font-size:16px}.space small{color:${GREY};font-size:14px}.space span{font-size:15px;line-height:1.55}
 .pastlist{border-top:1px solid #e4dcc6}.prow{display:grid;grid-template-columns:200px minmax(0,1fr) 220px;gap:16px;padding:16px 0;border-bottom:1px solid #e4dcc6;align-items:baseline}.prow small{color:${R};font-weight:600;font-size:14px}.prow b{font-size:19px}.prow span{color:${GREY}}
-.pq{margin:12px 0 0;padding:0 0 0 0;font-family:'Marcellus SC',serif;font-size:24px;line-height:1.4}.pq cite{display:block;font-family:Figtree,sans-serif;font-style:normal;font-size:14px;color:${GREY};margin-top:8px}
+.pq{margin:12px 0 0;padding:0 0 0 0;font-family:'Cinzel Decorative',serif;font-size:24px;line-height:1.4}.pq cite{display:block;font-family:Figtree,sans-serif;font-style:normal;font-size:14px;color:${GREY};margin-top:8px}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 .opt{background:#FFFCF5;border:1px solid #ece5cf;border-radius:10px;padding:26px;display:flex;flex-direction:column;gap:10px;border-top:6px solid ${Y}}
 .opt2{border-top-color:${R}}.opt3{background:${LY};border-top-color:#7a2a31}
@@ -490,9 +490,9 @@ ${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}
   }
   const menu = MENU.map(([t, h]) => `<a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>`).join('');
   return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
-${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><img src="/logo-160.png" srcset="/logo-160.png 1x, /logo-320.png 2x" width="64" height="64" alt=""><span>Finca La Lola</span></a><nav>${menu}</nav>${edit ? '<div style="width:330px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
+${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${menu}</nav>${edit ? '<div style="width:330px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
 ${body}
-<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><img src="/logo-320.png" width="120" height="120" alt="Finca La Lola" style="margin-bottom:6px;border-radius:50%;box-shadow:0 0 0 4px #FBF8EF"><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
+<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${kinds.has('activities') || kinds.has('calendar') ? ACTS_JS : ''}
 ${!edit && kinds.has('contact_form') ? ENQ_JS : ''}

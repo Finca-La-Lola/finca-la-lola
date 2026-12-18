@@ -12,7 +12,7 @@ a{color:${G}}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
 .side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px 0;display:flex;flex-direction:column;gap:2px}
 @media (min-width:800px){.shell{flex-wrap:nowrap}.side{position:sticky;top:0;height:100vh;overflow-y:auto}}
-.side .brand{font-family:'Marcellus SC',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
+.side .brand{font-family:'Cinzel Decorative',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
 .side .brand small{font-family:Figtree,sans-serif;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${LY}}
 .side .editsite{margin:4px 0 8px;background:#F0A33A;color:#191919;font-weight:700;font-size:15px;text-decoration:none;border-radius:999px;padding:10px 14px;text-align:center}
 .side .editsite:hover{background:#f4b65c}
@@ -29,8 +29,8 @@ a{color:${G}}
 .shell.full main{padding:0;gap:0}
 .shell.full iframe{display:block;width:100%;height:100vh;border:0;background:#FBF8EF}
 main{flex:999 1 560px;min-width:0;padding:32px;display:flex;flex-direction:column;gap:22px}
-h1{font-family:'Marcellus SC',serif;font-weight:400;font-size:40px;margin:0;color:${R}}
-h2{font-family:'Marcellus SC',serif;font-weight:400;font-size:24px;margin:0;color:${R}}
+h1{font-family:'Cinzel Decorative',serif;font-weight:400;font-size:40px;margin:0;color:${R}}
+h2{font-family:'Cinzel Decorative',serif;font-weight:400;font-size:24px;margin:0;color:${R}}
 .lead{margin:6px 0 0;color:#4a4a42;font-size:15px}
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px}
 .btn{font:inherit;font-size:14px;font-weight:600;background:${G};color:#F1EFDC;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-block}
@@ -83,7 +83,7 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 .scard{position:relative;min-height:240px;border-radius:14px;background-size:cover;background-position:center;text-decoration:none;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;overflow:hidden;border:1px solid #ddd8bd}
 .scard:hover{box-shadow:0 8px 22px rgba(25,25,25,.18)}
 .scard .badges{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:6px;flex-wrap:wrap}
-.scard .txt{display:flex;flex-direction:column;gap:4px}.scard b{font-family:'Marcellus SC',serif;font-weight:400;font-size:26px}.scard i{font-style:normal;font-size:15px}.scard small{font-size:13px;opacity:.9}
+.scard .txt{display:flex;flex-direction:column;gap:4px}.scard b{font-family:'Cinzel Decorative',serif;font-weight:400;font-size:26px}.scard i{font-style:normal;font-size:15px}.scard small{font-size:13px;opacity:.9}
 .scard .nophoto{position:absolute;top:34%;left:0;right:0;text-align:center;color:#4a4a42;font-size:13px}
 .media{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .media figure{margin:0;background:#fff;border:1px solid #ddd8bd;border-radius:10px;overflow:hidden}
@@ -99,7 +99,7 @@ function firstName(email) {
 function nav(active, email) {
   const L = (href, label, key) => `<a class="sub ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
   return `<nav class="side" aria-label="Main menu">
-<a class="brand" href="/admin"><img src="/logo-160.png" width="56" height="56" alt="" style="border-radius:50%;box-shadow:0 0 0 3px #F1EFDC"><span>Finca La Lola</span><small>Backstage</small></a>
+<a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
 <a class="editsite" href="/admin/website">Edit the website</a>
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
