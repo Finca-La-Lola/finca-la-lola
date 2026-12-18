@@ -122,7 +122,7 @@ function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
   if (name === 'check_note') return v ? `<span class="chip check" title="${esc(v)}">To check</span>` : '';
   if (name === 'photo') return v ? `<span style="display:inline-block;width:64px;height:44px;border-radius:6px;background:url('/media/${encodeURI(v)}') center/cover"></span>` : '<span class="chip hid">No photo</span>';
-  if (name === 'price_night') return v === null || v === undefined || v === '' ? '' : '€' + esc(v);
+  if (name === 'price_night' || name === 'price_week' || name === 'price_2weeks') return v === null || v === undefined || v === '' ? '' : '€' + esc(v);
   if (name === 'kind') return esc(KIND[v] || v || '');
   if (typeof v === 'string' && v.length > 70) return esc(v.slice(0, 70)) + '…';
   return esc(v ?? '');
@@ -133,7 +133,7 @@ async function photoCounts(env, name) {
   return Object.fromEntries(results.map((r) => [r.record_id, r.n]));
 }
 
-async function cardsPage(env, name, email, results, onlyCheck, nCheck) {
+async function cardsPage(env, name, email, results, onlyCheck, nCheck, saved) {
   const t = TABLES[name];
   const counts = await photoCounts(env, name);
   const groups = t.groups;
@@ -152,6 +152,7 @@ ${r.photo ? '' : '<span class="nophoto">No main photo yet</span>'}
   }).join('');
   return layout(t.title, name, email, `
 <div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${esc(t.single)}</a></div></div>
+${saved ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${body || '<p>Nothing here yet.</p>'}`);
 }
 
@@ -161,11 +162,12 @@ async function listPage(env, name, email, url) {
   const { results } = await env.DB.prepare(`SELECT * FROM ${name} ${onlyCheck ? "WHERE COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
   const labels = Object.fromEntries(t.fields.map((f) => [f[0], f[1]]));
   const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE COALESCE(check_note,'') <> ''`).first()).n;
-  if (t.cards) return cardsPage(env, name, email, results, onlyCheck, nCheck);
-  const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', ''))}</th>`).join('');
+  if (t.cards) return cardsPage(env, name, email, results, onlyCheck, nCheck, url.searchParams.get('saved'));
+  const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', '').replace('Price per night (€)', 'Night').replace('Price for a week (€)', 'Week').replace('Price for two weeks (€)', '2 weeks'))}</th>`).join('');
   const rows = results.map((r) => `<tr class="row" onclick="location.href='/admin/${name}/${r.id}'">${t.list.map((c, i) => `<td>${i === 0 ? `<a href="/admin/${name}/${r.id}" style="font-weight:600;color:#191919;text-decoration:none">${cell(c, r[c])}</a>` : cell(c, r[c])}</td>`).join('')}</tr>`).join('');
   return layout(t.title, name, email, `
 <div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${esc(t.single)}</a></div></div>
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <div class="panel tablebox"><table><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${t.list.length}">Nothing here yet.</td></tr>`}</tbody></table></div>`);
 }
 
@@ -217,7 +219,7 @@ ${r && r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</
 <form class="edit panel" method="post" action="/admin/${name}/${id}">
 ${fields}
 <label class="wide" style="background:${LY};padding:12px;border-radius:10px">${esc(check[1])}: anything still to confirm. Clear it once it's right.<textarea name="check_note">${esc(r ? r.check_note ?? '' : '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between"><div style="display:flex;gap:10px"><button class="btn" type="submit">Save</button><a class="btn2" href="/admin/${name}">Cancel</a></div>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between"><div style="display:flex;gap:10px"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button><a class="btn2" href="/admin/${name}">Cancel</a></div>
 ${r ? `<button class="btn-del" type="submit" formaction="/admin/${name}/${id}/delete" onclick="return confirm('Delete this ${esc(t.single)}? This cannot be undone.')">Delete</button>` : ''}</div>
 </form>`);
 }
@@ -375,7 +377,9 @@ export async function handleAdmin(request, env, url, email) {
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
       if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id)]); return redirect('/admin/' + section); }
-      const newId = await saveRecord(env, section, id, await request.formData());
+      const fd = await request.formData();
+      const newId = await saveRecord(env, section, id, fd);
+      if (fd.get('__back')) return redirect(`/admin/${section}?saved=${newId}`);
       return redirect(`/admin/${section}/${newId}?saved=1`);
     }
     return editPage(env, section, id, email, url.searchParams.get('saved') === '1');

@@ -105,9 +105,10 @@ ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;
 .fspace b{font-size:34px;color:${R};line-height:1.1}.fspace i{font-style:normal;font-weight:600;font-size:18px}.fspace span{font-size:17px;line-height:1.6}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.chips .chip{background:${LY};border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}
 .rtable{border:1px solid #ece5cf;border-radius:12px;overflow:hidden;background:${CR}}
-.rhead,.rrow{display:grid;grid-template-columns:minmax(0,1fr) 80px 100px;gap:12px;padding:14px 20px;align-items:center}
+.rhead,.rrow{display:grid;grid-template-columns:minmax(0,1fr) 64px 72px 80px;gap:12px;padding:14px 20px;align-items:center}
 .rhead{background:${R};color:${CR};font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
 .rrow{border-top:1px solid #ece5cf;font-size:16px}.rrow small{display:block;color:${GREY};font-size:13px}.rrow span:nth-child(3){color:${R};font-weight:700}
+.room .wk{font-size:14px;color:${GREY};margin-top:-2px}
 .bigfigs{display:flex;gap:36px;margin-top:6px}.bigfigs b{display:block;font-size:52px;color:${R};line-height:1}.bigfigs span{font-size:14px;color:${GREY}}
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
 .points.four{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
@@ -285,6 +286,8 @@ function mapHtml(es, id) {
   return `<button type="button" class="mapbtn" onclick="document.getElementById('${id}').showModal()" aria-label="${es ? 'Ver el mapa más grande' : 'See the map bigger'}"><img src="/explore-andalusia.png" width="1200" height="800" alt="${esc(alt)}" loading="lazy"></button><dialog id="${id}" class="mapdlg" onclick="if(event.target===this||event.target.closest('.dclose'))this.close()"><button type="button" class="dclose" aria-label="${es ? 'Cerrar' : 'Close'}">×</button><img src="/explore-andalusia.png" width="1200" height="800" alt="${esc(alt)}"></dialog>`;
 }
 
+const eur = (n) => Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 });
+
 function fmtDates(e) { return e.date_note || e.starts_on || ''; }
 
 export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit = false } = {}) {
@@ -389,7 +392,8 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const BATH_ES = { 'en-suite': 'baño privado', shared: 'baño compartido', 'own toilet': 'aseo propio', 'shower block': 'duchas compartidas' };
       const groups = new Map();
       raw.forEach((r) => {
-        const k = (r.kind === 'room' || r.kind === 'bell_tent') ? [r.kind, r.beds, r.bathroom, r.price_night].join('|') : 'one|' + r.id;
+        // Bell tents always group ("10 × Bell tent"); house rooms group only in the price table, as each has its own description.
+        const k = (r.kind === 'bell_tent' || (r.kind === 'room' && d.style === 'table')) ? [r.kind, r.beds, r.bathroom, r.price_night].join('|') : 'one|' + r.id;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(r);
       });
@@ -402,22 +406,25 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
           if (m) { used.add(m.r2_key); r = { ...r, photo: m.r2_key }; }
         }
         const first = g[0];
-        const isRoom = first.kind === 'room';
+        const isRoom = first.kind === 'room' && g.length > 1;
         const bath = first.bathroom === 'shared' ? (es ? BATH_ES.shared : 'shared bathroom') : (es ? (BATH_ES[first.bathroom] || first.bathroom) : first.bathroom);
         const isTent = first.kind === 'bell_tent' && g.length > 1;
         const name = isRoom ? (es ? `Habitación ${String(first.beds || '').toLowerCase()}, ${bath}` : `${first.beds} room, ${bath}`) : isTent ? (es ? `Tienda campana, ${String(first.beds || '').toLowerCase()}` : `Bell tent, ${String(first.beds || '').toLowerCase()}`) : (es && first.name_es ? first.name_es : first.name_en);
         const desc = (g.find((x) => x.description_en) || {});
-        return { ...first, photo: r.photo, name_en: name, name_es: name, bathroom: isRoom ? '' : first.bathroom, beds: (isRoom || isTent) ? '' : first.beds, description_en: desc.description_en || '', description_es: desc.description_es || '', count: g.length };
+        const named = isRoom || isTent;
+        return { ...first, photo: r.photo, name_en: named ? name : first.name_en, name_es: named ? name : (first.name_es || first.name_en), bathroom: isRoom ? '' : first.bathroom, beds: (isRoom || isTent) ? '' : first.beds, description_en: desc.description_en || '', description_es: desc.description_es || '', count: g.length };
       });
       const KIND_ES = { room: 'Habitación', apartment: 'Apartamento', bell_tent: 'Tienda campana', pitch: 'Parcela' };
       if (d.style === 'table') {
-        const beds = raw.filter((r) => r.kind === 'room' || r.kind === 'bell_tent').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
-        const houseBeds = raw.filter((r) => r.kind === 'room').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
+        // The shared-tent bed is a way of selling a tent, not extra beds, so it is left out of the totals.
+        const counted = raw.filter((r) => ['room', 'apartment', 'bell_tent'].includes(r.kind) && !(r.kind === 'bell_tent' && Number(r.sleeps) === 1));
+        const beds = counted.reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
+        const houseBeds = counted.filter((r) => r.kind !== 'bell_tent').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
         const label = (r) => r.count > 1 ? `${r.count} × ${r.name_en}` : r.name_en;
-        body += `<section style="background:#F5EEDB"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div><div><b class="serif">${beds}</b><span>${es ? 'en total, con tiendas' : 'in total, with tents'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Por noche' : 'Per night'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom ? `<small>${esc([r.beds, r.bathroom].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(r.price_night) : ''}</span></div>`).join('')}</div></div></section>`;
+        body += `<section style="background:#F5EEDB"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div><div><b class="serif">${beds}</b><span>${es ? 'en total, con tiendas' : 'in total, with tents'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Noche' : 'Night'}</span><span>${es ? 'Semana' : 'Week'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom ? `<small>${esc([r.beds, r.bathroom].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(eur(r.price_night)) : ''}</span><span>${r.price_week ? '€' + esc(eur(r.price_week)) : ''}</span></div>`).join('')}</div></div></section>`;
         continue;
       }
-      body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="rooms">${list.map((r) => { const img = r.photo ? `background-image:url('/media/${encodeURI(r.photo)}')` : ''; const meta = [r.beds, r.bathroom, r.sleeps ? (es ? 'Hasta ' + r.sleeps + (r.sleeps > 1 ? ' personas' : ' persona') : 'Sleeps ' + r.sleeps) : '', r.count > 1 ? (es ? r.count + ' como esta' : r.count + ' like this') : ''].filter(Boolean).join(' · '); return `<div class="room"><div class="photo ${r.photo ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${img}"><span class="ph-label">${esc(r.name_en)}</span></div><div class="rt"><b>${esc(es && r.name_es ? r.name_es : r.name_en)}</b><small>${esc(meta)}</small>${r.description_en ? `<span>${esc(es && r.description_es ? r.description_es : r.description_en)}</span>` : ''}${r.price_night ? `<strong>€${esc(r.price_night)}<i> ${es ? 'por noche' : 'a night'}</i></strong>` : ''}</div></div>`; }).join('')}</div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Rooms and tents in the dashboard: names, prices, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
+      body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="rooms">${list.map((r) => { const img = r.photo ? `background-image:url('/media/${encodeURI(r.photo)}')` : ''; const meta = [r.beds, r.bathroom, r.sleeps ? (es ? 'Hasta ' + r.sleeps + (r.sleeps > 1 ? ' personas' : ' persona') : 'Sleeps ' + r.sleeps) : '', r.count > 1 ? (es ? r.count + ' como esta' : r.count + ' like this') : ''].filter(Boolean).join(' · '); return `<div class="room"><div class="photo ${r.photo ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${img}"><span class="ph-label">${esc(r.name_en)}</span></div><div class="rt"><b>${esc(es && r.name_es ? r.name_es : r.name_en)}</b><small>${esc(meta)}</small>${r.description_en ? `<span>${esc(es && r.description_es ? r.description_es : r.description_en)}</span>` : ''}${r.price_night ? `<strong>€${esc(eur(r.price_night))}<i> ${es ? 'por noche' : 'a night'}</i></strong>` : ''}${r.price_week ? `<span class="wk">€${esc(eur(r.price_week))} ${es ? 'por semana' : 'a week'}${r.price_2weeks ? ` · €${esc(eur(r.price_2weeks))} ${es ? 'por dos semanas' : 'for two weeks'}` : ''}</span>` : ''}</div></div>`; }).join('')}</div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Rooms and tents in the dashboard: names, prices, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
     } else if (b.kind === 'pills') {
       const items = String((es && d.items_es) ? d.items_es : (d.items_en || '')).split('\n').filter(Boolean);
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:20px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="pills">${items.map((x) => `<span>${esc(x)}</span>`).join('')}</div>${edit ? `<p style="margin:0;font-size:13px;color:#4a4a42">Edit the list here, one per line:</p>${T('div', 'items', 'class="rows" style="background:#fff;border:1px dashed #cfc8a6;padding:12px;border-radius:8px;line-height:1.7"', true)}` : ''}${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</section>`;

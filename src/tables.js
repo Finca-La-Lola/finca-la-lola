@@ -3,13 +3,13 @@ export const YESNO = 'bool';
 export const TABLES = {
   rooms: {
     title: 'Rooms and tents', single: 'room', section: 'finca', order: 'sort, id',
-    intro: 'Every room, bell tent and pitch. Prices per night. These feed the website, Beds24 and proposals.',
-    list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'photo', 'is_public', 'check_note'],
+    intro: 'Every room, bell tent and pitch. Prices before IVA. These feed the website, Beds24 and proposals.',
+    list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'price_week', 'price_2weeks', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
       ['kind', 'Type', 'select', ['room', 'apartment', 'bell_tent', 'pitch']],
       ['beds', 'Beds', 'text'], ['bathroom', 'Bathroom', 'select', ['en-suite', 'shared', 'own toilet', 'shower block']],
-      ['sleeps', 'Sleeps', 'number'], ['price_night', 'Price per night (€)', 'number'], ['price_note', 'Price note', 'text'],
+      ['sleeps', 'Sleeps', 'number'], ['price_night', 'Price per night (€)', 'number'], ['price_week', 'Price for a week (€)', 'number'], ['price_2weeks', 'Price for two weeks (€)', 'number'], ['price_note', 'Price note', 'text'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
       ['photos', 'Photos', 'photos'],
       ['beds24_id', 'Beds24 room ID', 'text'], ['sort', 'Order', 'number'],
