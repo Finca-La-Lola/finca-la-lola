@@ -3,7 +3,7 @@
 import { esc, html, json, redirect } from './lib.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
-export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['friend', 'Friend of La Lola']];
+export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['co_creator', 'Co-creator'], ['friend', 'Friend of La Lola']];
 export const STREAMS = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreats'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event tickets'], ['other', 'Other']];
 const STATUS = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked'], ['lost', 'Lost'], ['closed', 'Closed']];
 const CATS = [['open_loop', 'Needs a reply or action'], ['enquiry', 'Enquiry'], ['person', 'Person to keep'], ['idea', 'Marketing idea'], ['platform', 'Platform or listing'], ['money_admin', 'Money or admin'], ['ignore', 'Ignore']];

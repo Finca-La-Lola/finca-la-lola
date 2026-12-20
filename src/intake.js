@@ -55,7 +55,7 @@ async function suggest(env, subject, text) {
   if (!env.AI) return null;
   const prompt = `You help run Finca La Lola, a retreat venue near Archidona, Spain (retreat venue hire, Flexible Retreats, exclusive hire, Holistic Holidays, stays, whole-Finca rental, events and day events).
 Read this email and reply with JSON only:
-{"category":"open_loop|enquiry|person|idea|platform|money_admin|ignore","summary":"one plain sentence","name":"","email":"","phone":"","organisation":"","roles":"comma list from guest, retreat_leader, teacher, supplier, partner, agency, press, local","interests":"","stream":"venue_hire|flexible_retreat|exclusive_hire|holistic_holiday|stay|rental|event|day_event|other or empty","dates":"","people":"","task":"next step for Finca La Lola, or empty"}
+{"category":"open_loop|enquiry|person|idea|platform|money_admin|ignore","summary":"one plain sentence","name":"","email":"","phone":"","organisation":"","roles":"comma list from guest, retreat_leader, teacher, supplier, partner, agency, press, local, co_creator (artists, musicians, makers, hosts and organisers who might create things with us)","interests":"","stream":"venue_hire|flexible_retreat|exclusive_hire|holistic_holiday|stay|rental|event|day_event|other or empty","dates":"","people":"","task":"next step for Finca La Lola, or empty"}
 Use "enquiry" for someone asking to book or hire; "open_loop" when they are waiting for a reply; "ignore" for newsletters, receipts and spam. Do not invent details.
 Subject: ${subject}
 ${text.slice(0, 6000)}`;
