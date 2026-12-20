@@ -1,7 +1,7 @@
 // Forwarded emails -> the "To review" queue. Nothing is added to People or Enquiries, and nothing is sent, until Jordan approves it in Backstage.
 // To use: in Cloudflare, Email Routing for fincalalola.com, send an address such as backstage@fincalalola.com to this Worker.
 // Only emails forwarded by addresses in the FORWARDERS setting are accepted (comma list); everything else is dropped.
-import { addReviewItem } from './people.js';
+import { addReviewThread } from './people.js';
 
 const MODELS = ['@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/google/gemma-3-12b-it'];
 
@@ -11,6 +11,25 @@ function decodeWord(s) { // =?utf-8?B?...?= and =?utf-8?Q?...?= in headers
   return String(s || '').replace(/=\?[^?]+\?([BQ])\?([^?]*)\?=/gi, (_, enc, t) => (enc.toUpperCase() === 'B' ? decodeB64(t) : decodeQP(t.replace(/_/g, ' '))));
 }
 // Pull a readable plain-text body out of a raw email (first text/plain part, else stripped text/html).
+// Attachments in a raw email: parts with a filename, base64 encoded.
+export function attachments(raw) {
+  const out = [];
+  for (const part of raw.split(/\r?\n--[^\r\n]+\r?\n/)) {
+    const i = part.search(/\r?\n\r?\n/);
+    if (i < 0) continue;
+    const head = part.slice(0, i).replace(/\r?\n[ \t]+/g, ' ');
+    const fn = head.match(/filename\*?=(?:UTF-8'')?"?([^";\r\n]+)"?/i) || head.match(/name="?([^";\r\n]+)"?/i);
+    if (!fn || !/base64/i.test(head) || /content-type:\s*multipart/i.test(head)) continue;
+    const ct = (head.match(/content-type:\s*([^;\s]+)/i) || [])[1];
+    try {
+      const bin = atob(part.slice(i).replace(/\r?\n--[^\r\n]*\s*$/, '').replace(/\s+/g, ''));
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      out.push({ filename: decodeWord(decodeURIComponent(fn[1].trim())), mime: ct, bytes: bytes.buffer });
+    } catch (e) { /* skip a broken part */ }
+  }
+  return out;
+}
+
 export function plainText(raw) {
   const parts = raw.split(/\r?\n--[^\r\n]+\r?\n/);
   let plain = '', htmlPart = '';
@@ -60,10 +79,12 @@ export async function receiveEmail(message, env) {
   const text = plainText(raw);
   const orig = originalSender(text) || { name: '', email: '' };
   const s = (await suggest(env, subject, text)) || {};
-  await addReviewItem(env, {
-    source: 'forwarded', received_at: new Date().toISOString().slice(0, 10), subject,
-    from_name: orig.name, from_email: orig.email, extract: text.slice(0, 4000),
+  const today = new Date().toISOString().slice(0, 10);
+  await addReviewThread(env, {
+    source: 'forwarded', received_at: today, subject, thread_key: 'fwd-' + subject.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 120),
+    from_name: orig.name, from_email: orig.email,
+    messages: [{ sent_at: today, direction: 'in', from_name: orig.name, from_email: orig.email, subject, body: text.slice(0, 60000), attachments: attachments(raw) }],
     category: s.category || 'person', summary: s.summary, name: s.name || orig.name, email: s.email || orig.email, phone: s.phone,
     organisation: s.organisation, roles: s.roles, interests: s.interests, stream: s.stream, dates: s.dates, people: s.people, task: s.task,
-  });
+  }, null);
 }

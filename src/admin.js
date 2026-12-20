@@ -386,7 +386,7 @@ export async function handleAdmin(request, env, url, email) {
     }
     return websitePage(env, email, url);
   }
-  if (['people', 'enquiries', 'review', 'import', 'tasks', 'ideas'].includes(section)) {
+  if (['people', 'enquiries', 'review', 'import', 'tasks', 'ideas', 'file', 'files'].includes(section)) {
     const out = await peopleRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }

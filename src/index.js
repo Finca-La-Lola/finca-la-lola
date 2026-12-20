@@ -117,6 +117,8 @@ export default {
       const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
         .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream).run();
       await addTimeline(env, { person_id: pid, enquiry_id: er.meta.last_row_id, kind: 'form', summary: 'Enquiry from the website: ' + topic });
+      await env.DB.prepare("INSERT INTO messages (person_id, enquiry_id, thread_key, direction, sent_at, from_name, from_email, subject, body, source) VALUES (?, ?, ?, 'in', datetime('now'), ?, ?, ?, ?, 'website form')")
+        .bind(pid, er.meta.last_row_id, 'enquiry-' + er.meta.last_row_id, name, email, topic || 'Website enquiry', message).run();
       if (b.friend) {
         await env.DB.prepare('INSERT INTO friends (email, name, lang, consent_text, source) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING')
           .bind(email, name, es ? 'es' : 'en', 'Ticked "Also make me a Friend of La Lola" on the contact form.', 'contact form').run();
@@ -126,6 +128,7 @@ export default {
 
     if (p.startsWith('/media/')) {
       const key = decodeURIComponent(p.slice(7));
+      if (key.startsWith('private/')) return new Response('Not found', { status: 404 }); // emails' attachments: only through Backstage
       const obj = await env.MEDIA.get(key);
       if (!obj) return new Response('Not found', { status: 404 });
       return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
