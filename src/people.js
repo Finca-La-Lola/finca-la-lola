@@ -164,6 +164,16 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       await env.DB.prepare("UPDATE people SET last_contact_at = MAX(COALESCE(last_contact_at,''), ?) WHERE id = ?").bind(String(f.get('happened_at') || new Date().toISOString().slice(0, 10)), id).run();
       return redirect(`/admin/people/${id}#timeline`);
     }
+    if (method === 'POST' && id && parts[3] === 'delete') {
+      const n = await env.DB.prepare('SELECT count(*) AS n FROM enquiries WHERE person_id = ?').bind(id).first();
+      if (n && n.n) return redirect(`/admin/people/${id}?cant=1`);
+      await deleteFilesWhere(env, 'person_id', id);
+      await env.DB.prepare('DELETE FROM messages WHERE person_id = ?').bind(id).run();
+      await env.DB.prepare('DELETE FROM timeline WHERE person_id = ?').bind(id).run();
+      await env.DB.prepare('UPDATE tasks SET person_id = NULL WHERE person_id = ?').bind(id).run();
+      await env.DB.prepare('DELETE FROM people WHERE id = ?').bind(id).run();
+      return redirect('/admin/people?deleted=1');
+    }
     if (method === 'POST' && id && parts[3] === 'task') {
       const f = await request.formData();
       if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on, person_id) VALUES (?, ?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null, id).run();
@@ -213,11 +223,11 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
 <div class="wide" style="background:#F1EFDC;border-radius:10px;padding:12px 14px"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="consent_marketing"${p.consent_marketing ? ' checked' : ''}> Happy to get our newsletter and news</label><span style="font-size:13px;color:#4a4a42">${p.consent_marketing ? 'Since ' + esc(day(p.consent_at)) + (p.consent_text ? ': ' + esc(p.consent_text) : '') : 'Only tick this if they said yes (a sign-up, or they asked to be kept in the loop).'}</span><input type="hidden" name="consent_text" value=""></div>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
 <label class="wide">To check<input name="check_note" value="${esc(p.check_note || '')}"></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? `<button class="btn2" type="submit" formaction="/admin/people/${id}/delete" onclick="return confirm('Delete this person and their timeline? This cannot be undone.')" style="margin-left:auto">Delete person</button>` : ''}</div>
 </form>`;
       return layout(p.name || 'New person', 'people', email, `${THREAD_CSS}
 <div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${esc([p.organisation, label(ROLES, myRoles[0])].filter(Boolean).join(' · '))}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
-${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('cant') ? '<div class="note">They have enquiries, so they can\'t be deleted. Close or move the enquiries first.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
 ${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country ? `<span>${esc(p.country)}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
@@ -245,7 +255,7 @@ ${tl.map((t) => `<div style="display:grid;grid-template-columns:110px 70px minma
     const n = (r) => all.filter((p) => list(p.roles).includes(r)).length;
     return layout('People', 'people', email, `
 <div class="top"><div><h1>People</h1><p class="lead">Everyone we know: guests, retreat leaders, teachers, suppliers, partners. One record each, with their enquiries and a timeline.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${role ? '&role=' + role : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
-${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('deleted') ? '<div class="note" style="background:#dfe7d8">Deleted.</div>' : ''}
 ${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 'Happy to get news'], [n('retreat_leader'), 'Retreat leaders'], [n('guest'), 'Guests'], [all.filter((p) => p.open_enq).length, 'With an open enquiry']])}
 <form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Everyone</option>${opts(ROLES, role)}</select><button class="btn2" type="submit">Show</button></form>
 <div class="panel tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Open enquiries</th><th>News</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${esc(p.email || '')}</td><td>${list(p.roles).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td>${p.open_enq || ''}</td><td>${p.consent_marketing ? '✓' : ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="6">No one here yet.</td></tr>'}</tbody></table></div>`);
@@ -443,9 +453,36 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
       const f = await request.formData();
       const file = f.get('file');
       const src = f.get('source') || 'sweep';
+      const mode = f.get('mode') || 'review';
       const fname = file && typeof file === 'object' && file.size ? String(file.name || '').toLowerCase() : '';
       try {
-        if (fname.endsWith('.zip') || fname.endsWith('.json')) {
+        if (mode === 'people' || mode === 'ideas') {
+          const rows = parseCsv(fname ? await file.text() : String(f.get('paste') || ''));
+          let added = 0, updated = 0;
+          for (const r of rows.slice(0, 5000)) {
+            if (mode === 'ideas') {
+              if (!r.text) continue;
+              const ex = await env.DB.prepare('SELECT id FROM ideas WHERE text = ?').bind(r.text).first();
+              if (ex) { updated++; continue; }
+              await env.DB.prepare('INSERT INTO ideas (kind, text, source_ref) VALUES (?, ?, ?)').bind(IDEA_KINDS.some(([k]) => k === r.kind) ? r.kind : 'marketing', r.text, r.link || null).run();
+              added++; continue;
+            }
+            if (!r.name && !r.email) continue;
+            const em = cleanEmail(r.email);
+            let before = em ? await env.DB.prepare('SELECT id FROM people WHERE lower(email) = ?').bind(em).first()
+              : await env.DB.prepare("SELECT id FROM people WHERE lower(name) = lower(?) AND COALESCE(email,'') = ''").bind(r.name).first();
+            const consent = /^(y|yes|1|true)$/i.test(r.consent || '');
+            const pid = before && !em ? before.id : await upsertPerson(env, { name: r.name, email: em, phone: r.phone, organisation: r.organisation, country: r.country, roles: r.roles, interests: r.interests, source: r.source || src, consent, consent_text: r.consent_text || 'On a list Jordan imported: ' + (r.source || src), when: r.history_date || undefined });
+            if (r.notes) await env.DB.prepare("UPDATE people SET notes = CASE WHEN COALESCE(notes,'') = '' THEN ? WHEN instr(notes, ?) > 0 THEN notes ELSE notes || char(10) || ? END WHERE id = ?").bind(r.notes, r.notes, r.notes, pid).run();
+            if (r.check_note) await env.DB.prepare("UPDATE people SET check_note = COALESCE(NULLIF(check_note,''), ?) WHERE id = ?").bind(r.check_note, pid).run();
+            if (r.history) {
+              const dup = await env.DB.prepare('SELECT id FROM timeline WHERE person_id = ? AND summary = ?').bind(pid, r.history).first();
+              if (!dup) await addTimeline(env, { person_id: pid, kind: r.history_kind || 'booking', happened_at: r.history_date || undefined, summary: r.history });
+            }
+            if (before) updated++; else added++;
+          }
+          msg = mode === 'ideas' ? `${added} ideas added${updated ? `, ${updated} already there` : ''}.` : `${added} people added and ${updated} updated in People.`;
+        } else if (fname.endsWith('.zip') || fname.endsWith('.json')) {
           // The inbox sweep bundle: items.json with whole threads, plus their attachments in the zip.
           let zip = null, items;
           if (fname.endsWith('.zip')) {
@@ -479,8 +516,9 @@ ${msg ? `<div class="note">${esc(msg)} <a href="/admin/review">Go to To review</
 <form class="edit panel" method="post" action="/admin/import" enctype="multipart/form-data">
 <label class="wide">A file: a spreadsheet saved as CSV, or the inbox sweep bundle (.zip) Claude prepares<input type="file" name="file" accept=".csv,text/csv,.zip,.json"></label>
 <label class="wide">Or paste the CSV here<textarea name="paste" rows="6" placeholder="${IMPORT_COLS.join(',')}"></textarea></label>
+<label>Where it goes<select name="mode"><option value="review">To review (emails and anything to check)</option><option value="people">Straight into People (your own lists)</option><option value="ideas">Straight into Ideas</option></select></label>
 <label>Where it came from<select name="source">${opts([['sweep', 'Inbox sweep'], ['ticket tailor', 'Ticket Tailor'], ['mailing list', 'Old mailing list'], ['business cards', 'Business cards'], ['added by hand', 'Other']], 'sweep')}</select></label>
-<div class="wide" style="font-size:13px;color:#4a4a42">Columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
+<div class="wide" style="font-size:13px;color:#4a4a42">Straight into People, columns: name, email, phone, organisation, country, roles, interests, notes, consent (yes only if they said yes), consent_text, source, history, history_date, check_note. People already in are matched by email and filled in, not overwritten.<br>Straight into Ideas, columns: kind, text, link.<br>To review, columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
 <div class="wide"><button class="btn" type="submit">Add to To review</button></div></form>`);
   }
 
