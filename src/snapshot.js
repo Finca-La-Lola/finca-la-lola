@@ -35,6 +35,7 @@ export async function saveSnapshot(env) {
       (SELECT count(*) FROM enquiries WHERE status NOT IN ('booked','lost','closed') AND COALESCE(next_step,'') = '') AS open_without_next_step,
       (SELECT count(*) FROM enquiries WHERE status NOT IN ('booked','lost','closed') AND next_step_on < date('now')) AS next_step_overdue,
       (SELECT count(*) FROM tasks WHERE done = 0 AND due_on < date('now')) AS tasks_overdue,
+      (SELECT count(*) FROM enquiries e WHERE e.status = 'proposal' AND NOT EXISTS (SELECT 1 FROM files f WHERE f.enquiry_id = e.id AND f.kind = 'proposal')) AS proposal_sent_without_doc,
       (SELECT count(*) FROM people) AS people,
       (SELECT count(*) FROM people WHERE consent_marketing = 1) AS newsletter_ok`).catch(() => [{}]))[0],
   };
