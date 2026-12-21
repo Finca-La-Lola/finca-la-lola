@@ -10,6 +10,7 @@ export const TABLES = {
       ['kind', 'Type', 'select', ['room', 'apartment', 'bell_tent', 'pitch']],
       ['beds', 'Beds', 'text'], ['bathroom', 'Bathroom', 'select', ['en-suite', 'shared', 'own toilet', 'shower block']],
       ['sleeps', 'Sleeps', 'number'], ['price_night', 'Price per night (€)', 'number'], ['price_week', 'Price for a week (€)', 'number'], ['price_2weeks', 'Price for two weeks (€)', 'number'], ['price_note', 'Price note', 'text'],
+      ['group_sleeps', 'For groups (Host with Us): sleeps', 'number'], ['group_beds', 'For groups: beds', 'text'], ['group_note', 'For groups: price note', 'text'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],
       ['photos', 'Photos', 'photos'],
       ['beds24_id', 'Beds24 room ID', 'text'], ['sort', 'Order', 'number'],

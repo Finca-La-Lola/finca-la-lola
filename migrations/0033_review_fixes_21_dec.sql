@@ -1,9 +1,9 @@
 -- 21 Dec, from the first Sunday review. Each change only applies if the text is still as seeded,
 -- so anything Jordan has already edited in Edit mode is left alone.
 
--- Holistic Holidays: no themed weeks; mornings left loose (quiet, reflection, your own practice, or a session with the team).
-UPDATE blocks SET draft_json = json_set(draft_json, '$.text_en', 'Stay in the house or a bell tent for a few days, a week or more. Mornings are kept quiet: time for reflection, your own rituals and practice, or a session with one of the team here if you would like company. After that the day is yours: the pool, the oak woods, a trip to Granada or Córdoba, or an afternoon workshop.
-We are just starting out, so there is no fixed programme. Some weeks may find a loose theme along the way, and we will always tell you honestly what is on when you book.')
+-- Holistic Holidays: no themed weeks; mornings left loose (a swim, quiet, reflection, your own practice, or a session with the team).
+UPDATE blocks SET draft_json = json_set(draft_json, '$.text_en', 'Stay in the house or a bell tent for a few days, a week or more. Mornings are yours to take slowly: a swim in the spring-fed pool, a quiet coffee, time for reflection and your own rituals, or a session with one of the team here if you would like company. After that the day is yours: the oak woods, a trip to Granada or Córdoba, or an afternoon workshop.
+There is no fixed programme. When you book, we tell you what is happening while you are here, and we can shape your stay around the things you would like to do, from a ceramics workshop to a day at the Alhambra.')
   WHERE page_slug = 'holistic-holidays' AND kind = 'text_photo' AND json_extract(draft_json, '$.text_en') LIKE '%Weeks have themes%';
 
 UPDATE blocks SET draft_json = json_set(draft_json, '$.rows_en', replace(json_extract(draft_json, '$.rows_en'),
@@ -21,13 +21,17 @@ UPDATE blocks SET draft_json = json_set(draft_json, '$.x1_en', 'Slow mornings, p
 
 UPDATE events SET summary_en = 'The autumn season: come for a few days or a week.' WHERE title_en = 'Holistic Holidays: Autumn' AND summary_en = 'The autumn season, with themed weeks.';
 
--- Capacity: the site says up to 20 guests (the licensed figure, to confirm). Bed totals are no longer shown on Host with Us.
-UPDATE facts SET value_en = 'Up to 20 guests in the house', value_es = 'Hasta 20 huéspedes en la casa', check_note = 'Confirm the tourism licence is for 20 guests, and whether it covers the bell tents (Jordan, 21 Dec).'
+-- Capacity: the site says up to 20 guests in the house. On Host with Us the bed totals stay, counting rooms as groups use them:
+-- Room 4 as a double (the bunk bed is for families) and the Top Floor Suite for 4. That makes 20 in the house, 40 with the tents.
+ALTER TABLE rooms ADD COLUMN group_sleeps INTEGER;
+ALTER TABLE rooms ADD COLUMN group_beds TEXT;
+ALTER TABLE rooms ADD COLUMN group_note TEXT;
+UPDATE rooms SET group_sleeps = 2, group_beds = 'Double' WHERE name_en = 'Room 4';
+UPDATE rooms SET group_sleeps = 4, group_beds = 'A double, or up to 4 singles', group_note = 'For two. €25 a night for each extra guest, up to four.' WHERE name_en = 'Top Floor Suite';
+UPDATE blocks SET draft_json = json_set(draft_json, '$.note_en', 'Bedding, towels, breakfast, tea and coffee included. The Top Floor Suite works for two, or as a shared room for up to four. All prices plus 10% IVA.')
+  WHERE page_slug = 'host' AND kind = 'rooms' AND json_extract(draft_json, '$.note_en') LIKE '%top floor suite works for two, or as shared rooms for up to six%';
+UPDATE facts SET value_en = 'Up to 20 guests in the house, plus bell tents', value_es = 'Hasta 20 huéspedes en la casa, y tiendas campana', check_note = 'Confirm the tourism licence is for 20 guests, and whether it covers the bell tents (Jordan, 21 Dec).'
   WHERE key = 'sleeps' AND value_en = 'Up to 20 in the house, plus bell tents';
-UPDATE blocks SET draft_json = json_set(draft_json, '$.l3_en', 'guests in the house')
-  WHERE page_slug = 'home' AND kind = 'figures' AND json_extract(draft_json, '$.l3_en') = 'guests in the house, more in bell tents';
-UPDATE blocks SET draft_json = json_set(draft_json, '$.x6_en', 'From a small group sharing the Finca to the whole place for your group, there is an option that fits.')
-  WHERE page_slug = 'host' AND kind = 'points' AND json_extract(draft_json, '$.x6_en') LIKE '%the whole place for 30 or more%';
 
 -- Privacy and Booking terms: holding pages so the footer links lead somewhere. Full versions come after Beds24.
 INSERT INTO pages (slug, section, sort, title_en, title_es, status) SELECT 'privacy', 'legal', 20, 'Privacy', 'Privacidad', 'draft' WHERE NOT EXISTS (SELECT 1 FROM pages WHERE slug = 'privacy');
