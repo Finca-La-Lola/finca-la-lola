@@ -62,7 +62,7 @@ const IMPORT_COLS = ['received_at', 'from_name', 'from_email', 'subject', 'categ
 
 export async function addReviewItem(env, it) {
   const sug = {};
-  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
+  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on', 'status', 'idea_kind', 'lang', 'country'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
   const cat = CATS.some(([k]) => k === it.category) ? it.category : 'person';
   const r = await env.DB.prepare('INSERT INTO review_items (source, received_at, from_name, from_email, subject, body, source_ref, category, suggestion, thread_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(it.source || 'added by hand', it.received_at || null, it.from_name || null, cleanEmail(it.from_email) || null, String(it.subject || '').slice(0, 300) || null,
@@ -118,7 +118,7 @@ async function applyReview(env, item, f) {
     }
   }
   if (g('email') || g('name')) {
-    pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), organisation: g('organisation'), roles: f.getAll('roles').join(', '), interests: g('interests'), source: item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', when });
+    pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), organisation: g('organisation'), roles: f.getAll('roles').join(', '), interests: g('interests'), lang: g('lang'), country: g('country'), source: item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', when });
   }
   const out = [];
   if (cat === 'enquiry') {
@@ -427,6 +427,7 @@ ${ex.cands.length ? `<label style="font-size:13px;font-weight:600;display:flex;f
 <label>If an enquiry: what for<select name="stream"><option value=""></option>${opts(STREAMS, s.stream)}</select></label><label>Enquiry status<select name="status">${opts(STATUS, s.status || 'new')}</select></label>
 <label>Dates<input name="dates" value="${v('dates')}"></label><label>How many people<input name="people" value="${v('people')}"></label>
 <label>Task or next step<input name="task" value="${v('task')}" placeholder="e.g. reply with dates"></label><label>By<input name="due_on" type="date" value="${v('due_on')}"></label>
+<input type="hidden" name="lang" value="${v('lang')}"><input type="hidden" name="country" value="${v('country')}">
 <label>If an idea: kind<select name="idea_kind">${opts(IDEA_KINDS, s.idea_kind || 'marketing')}</select></label></div>
 <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="action" value="approve">Approve</button><button class="btn2" type="submit" name="action" value="bin">Bin</button></div></form>`;
     };
