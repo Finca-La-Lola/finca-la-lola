@@ -491,6 +491,14 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
               if (other) { await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(other.id, np.id).run(); await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(np.id, other.id).run(); }
               ok++; continue;
             }
+            if (String(d.action || '').toLowerCase() === 'add_enquiry') {
+              // A new enquiry decided in the chat (for example the same client's next year).
+              const pid = await upsertPerson(env, { name: d.name, email: d.email, phone: d.phone, organisation: d.organisation, roles: d.roles, interests: d.interests, source: 'added by hand' });
+              const r = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, status, person_id, stream, next_step, next_step_on, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, 'en', 'added by hand', ?, ?, ?, ?, ?, date('now'))")
+                .bind(d.name || null, d.email || null, d.phone || null, d.topic || null, d.dates || null, d.people || null, d.summary || '', d.status || 'new', pid, d.stream || 'other', d.task || null, d.due_on || null).run();
+              await addTimeline(env, { person_id: pid, enquiry_id: r.meta.last_row_id, kind: 'note', summary: 'Enquiry added: ' + (d.topic || d.summary || '') });
+              ok++; continue;
+            }
             if (!item) { missing++; continue; }
             let sug = {}; try { sug = JSON.parse(item.suggestion || '{}'); } catch (e) { /* */ }
             const merged = { ...sug, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== '' && v != null)) };
