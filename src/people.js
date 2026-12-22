@@ -455,13 +455,14 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
       const cell = (v) => '"' + String(v).replace(/"/g, '""') + '"';
       return new Response([IMPORT_COLS.join(','), ex.map(cell).join(',')].join('\n'), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="to-review-template.csv"' } });
     }
-    let msg = '';
+    let msg = '', fileName = '', mode = 'review';
     if (method === 'POST') {
       const f = await request.formData();
       const file = f.get('file');
       const src = f.get('source') || 'sweep';
-      const mode = f.get('mode') || 'review';
+      mode = f.get('mode') || 'review';
       const fname = file && typeof file === 'object' && file.size ? String(file.name || '').toLowerCase() : '';
+      fileName = file && typeof file === 'object' && file.size ? String(file.name || '') : '';
       try {
         if (mode === 'bookings') {
           const rows = parseCsv(fname ? await file.text() : String(f.get('paste') || ''));
@@ -525,7 +526,12 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
     }
     return layout('Import', 'import', email, `
 <div class="top"><div><h1>Import a list</h1><p class="lead">For the inbox sweep and other lists (Ticket Tailor, old mailing lists, business cards). Everything goes into To review first.</p></div><a class="btn2" href="/admin/import?template=1">Download the template (CSV)</a></div>
-${msg ? `<div class="note">${esc(msg)} <a href="/admin/review">Go to To review</a></div>` : ''}
+${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mode === 'bookings' ? ['/admin/bookings', 'Go to Bookings'] : mode === 'people' ? ['/admin/people', 'Go to People'] : mode === 'ideas' ? ['/admin/ideas', 'Go to Ideas'] : ['/admin/review', 'Go to To review'];
+  return `<div class="note" style="background:${ok ? '#dfe7d8' : '#f3d6d8'}">${ok ? '✓ ' : ''}${esc(msg)} <a href="${go[0]}">${go[1]}</a></div>
+<div id="impdone" style="position:fixed;inset:0;background:rgba(25,25,25,.45);display:flex;align-items:center;justify-content:center;z-index:50" onclick="if(event.target===this)this.remove()">
+<div style="background:#fff;border-radius:14px;padding:24px 26px;max-width:440px;width:calc(100% - 40px);box-shadow:0 10px 40px rgba(0,0,0,.25)">
+<div style="font-size:30px;line-height:1">${ok ? '✓' : '!'}</div><h2 style="margin:8px 0 6px">${ok ? (fileName ? 'Imported ' + esc(fileName) : 'Imported') : 'Not imported'}</h2><p style="margin:0 0 16px">${esc(msg)}</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="button" onclick="document.getElementById('impdone').remove()">${ok ? 'Import the next file' : 'Try again'}</button><a class="btn2" href="${go[0]}">${go[1]}</a></div></div></div>`; })() : ''}
 <form class="edit panel" method="post" action="/admin/import" enctype="multipart/form-data">
 <label class="wide">A file: a spreadsheet saved as CSV, or the inbox sweep bundle (.zip) Claude prepares<input type="file" name="file"></label>
 <label class="wide">Or paste the CSV here<textarea name="paste" rows="6" placeholder="${IMPORT_COLS.join(',')}"></textarea></label>
