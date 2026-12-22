@@ -507,6 +507,13 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
               if (other) { await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(other.id, np.id).run(); await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(np.id, other.id).run(); }
               ok++; continue;
             }
+            if (String(d.action || '').toLowerCase() === 'set_org') {
+              // Organisation details, e.g. marking agencies so they can be emailed as a group.
+              await ensureOrganisation(env, d.name);
+              await env.DB.prepare("UPDATE organisations SET kind = COALESCE(?, kind), website = COALESCE(?, website), email = COALESCE(?, email), notes = CASE WHEN ? IS NULL THEN notes WHEN COALESCE(notes,'') = '' THEN ? ELSE notes || char(10) || ? END WHERE lower(name) = lower(?)")
+                .bind(d.kind || null, d.website || null, d.email || null, d.notes || null, d.notes || null, d.notes || null, String(d.name || '')).run();
+              ok++; continue;
+            }
             if (String(d.action || '').toLowerCase() === 'add_enquiry') {
               // A new enquiry decided in the chat (for example the same client's next year).
               const pid = await upsertPerson(env, { name: d.name, email: d.email, phone: d.phone, organisation: d.organisation, roles: d.roles, interests: d.interests, source: 'added by hand' });

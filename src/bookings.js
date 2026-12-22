@@ -102,10 +102,14 @@ ${bks.length ? `<section class="panel"><h2 style="margin:0 0 8px">Bookings</h2>$
       (SELECT count(*) FROM enquiries e JOIN people p ON p.id = e.person_id WHERE lower(trim(p.organisation)) = lower(o.name)) AS n_enq FROM organisations o ORDER BY lower(o.name)`).all();
     if (kind) results = results.filter((o) => o.kind === kind);
     if (q) results = results.filter((o) => [o.name, o.notes, o.website].join(' ').toLowerCase().includes(q));
+    const contacts = {};
+    for (const c of (await env.DB.prepare("SELECT name, email, organisation FROM people WHERE COALESCE(email,'') <> '' AND COALESCE(organisation,'') <> ''").all()).results) (contacts[c.organisation.trim().toLowerCase()] ||= []).push(c);
+    const mails = [...new Set(results.flatMap((o) => [o.email, ...(contacts[o.name.toLowerCase()] || []).map((c) => c.email)]).filter(Boolean))];
     return layout('Organisations', 'organisations', email, `
 <div class="top"><div><h1>Organisations</h1><p class="lead">The businesses, schools, platforms and suppliers that people belong to. A person's Organisation field links them here.</p></div><form method="post" action="/admin/organisations/new" style="display:flex;gap:8px"><input name="name" placeholder="New organisation" required><button class="btn" type="submit">Add</button></form></div>
 <form class="panel" method="get" action="/admin/organisations" style="display:flex;gap:10px;flex-wrap:wrap"><input name="q" value="${esc(q)}" placeholder="Search" style="flex:1 1 240px"><select name="kind"><option value="">All kinds</option>${opts(ORG_KINDS, kind)}</select><button class="btn2" type="submit">Show</button></form>
-<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Kind</th><th>People</th><th>Enquiries</th><th>Website</th></tr></thead><tbody>${results.map((o) => `<tr><td><a href="/admin/organisations/${o.id}"><b>${esc(o.name)}</b></a></td><td>${esc(label(ORG_KINDS, o.kind) || '')}</td><td>${o.n_people || ''}</td><td>${o.n_enq || ''}</td><td>${esc(o.website || '')}</td></tr>`).join('') || '<tr><td colspan="5">None yet.</td></tr>'}</tbody></table></div>`);
+<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Kind</th><th>People</th><th>Enquiries</th><th>Contacts</th><th>Website</th></tr></thead><tbody>${results.map((o) => `<tr><td><a href="/admin/organisations/${o.id}"><b>${esc(o.name)}</b></a></td><td>${esc(label(ORG_KINDS, o.kind) || '')}</td><td>${o.n_people || ''}</td><td>${o.n_enq || ''}</td><td style="font-size:13px">${[o.email, ...(contacts[o.name.toLowerCase()] || []).map((c) => c.name + ' ' + c.email)].filter(Boolean).map(esc).join('<br>')}</td><td>${esc(o.website || '')}</td></tr>`).join('') || '<tr><td colspan="6">None yet.</td></tr>'}</tbody></table></div>
+${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for this list (${mails.length})</b></summary><p class="lead" style="font-size:14px">Copy these into Bcc for a group email. Check they're happy to hear from you before any newsletter-style send.</p><textarea readonly rows="4" style="width:100%">${esc(mails.join(', '))}</textarea></details>` : ''}`);
   }
 
   // ---------- Bookings ----------
