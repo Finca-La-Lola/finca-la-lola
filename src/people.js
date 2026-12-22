@@ -64,7 +64,7 @@ const IMPORT_COLS = ['received_at', 'from_name', 'from_email', 'subject', 'categ
 
 export async function addReviewItem(env, it) {
   const sug = {};
-  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on', 'status', 'idea_kind', 'lang', 'country'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
+  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on', 'status', 'idea_kind', 'lang', 'country', 'channel', 'tags', 'budget', 'catering', 'lost_reason'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
   const cat = CATS.some(([k]) => k === it.category) ? it.category : 'person';
   const r = await env.DB.prepare('INSERT INTO review_items (source, received_at, from_name, from_email, subject, body, source_ref, category, suggestion, thread_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(it.source || 'added by hand', it.received_at || null, it.from_name || null, cleanEmail(it.from_email) || null, String(it.subject || '').slice(0, 300) || null,
@@ -115,6 +115,7 @@ async function applyReview(env, item, f) {
       await linkThread(env, item.id, pid, ex.id);
       if (pid) await addTimeline(env, { person_id: pid, enquiry_id: ex.id, kind: 'email', happened_at: when, summary: g('summary') || item.subject || 'More emails', source_ref: ref });
       if (g('task')) await env.DB.prepare('UPDATE enquiries SET next_step = ?, next_step_on = ? WHERE id = ?').bind(g('task'), g('due_on') || null, ex.id).run();
+      if (g('tags')) await env.DB.prepare("UPDATE enquiries SET tags = CASE WHEN COALESCE(tags,'') = '' THEN ? ELSE tags || ', ' || ? END WHERE id = ?").bind(g('tags'), g('tags'), ex.id).run();
       if (g('lost_reason')) await env.DB.prepare("UPDATE enquiries SET lost_reason = ?, status = CASE WHEN status IN ('booked') THEN status ELSE 'lost' END WHERE id = ?").bind(g('lost_reason'), ex.id).run();
       if (pid) await env.DB.prepare("UPDATE people SET last_contact_at = MAX(COALESCE(last_contact_at,''), ?) WHERE id = ?").bind(when || '', pid).run();
       return ['approved', 'Added to enquiry #' + ex.id];
@@ -131,6 +132,7 @@ async function applyReview(env, item, f) {
         item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', g('status') || 'new', pid, g('stream') || 'other', g('task') || null, g('due_on') || null, ref, when || null).run();
     out.push('enquiry #' + r.meta.last_row_id);
     if (g('lost_reason')) await env.DB.prepare('UPDATE enquiries SET lost_reason = ? WHERE id = ?').bind(g('lost_reason'), r.meta.last_row_id).run();
+    await env.DB.prepare('UPDATE enquiries SET channel = ?, tags = ?, budget = ?, catering = ?, topic = COALESCE(?, topic) WHERE id = ?').bind(g('channel') || null, g('tags') || null, g('budget') || null, g('catering') || null, g('topic') || null, r.meta.last_row_id).run();
     await linkThread(env, item.id, pid, r.meta.last_row_id);
     if (pid) await addTimeline(env, { person_id: pid, enquiry_id: r.meta.last_row_id, kind: 'email', happened_at: when, summary: 'Enquiry: ' + (g('summary') || item.subject || ''), source_ref: ref });
   } else if (pid) {
@@ -338,8 +340,8 @@ ${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 
         eid = r.meta.last_row_id;
         if (pid) await addTimeline(env, { person_id: pid, enquiry_id: eid, kind: 'note', summary: 'Enquiry added by hand: ' + (g('topic') || '') });
       }
-      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on), lost_reason = ? WHERE id = ?')
-        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), g('lost_reason'), eid).run();
+      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on), lost_reason = ?, channel = ?, tags = ?, budget = ?, catering = ? WHERE id = ?')
+        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), g('lost_reason'), g('channel'), g('tags'), g('budget'), g('catering'), eid).run();
       return redirect(f.get('__back') ? '/admin/enquiries?saved=1' : `/admin/enquiries/${eid}?saved=1`);
     }
     if (id) {
@@ -357,6 +359,9 @@ ${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input
 <label>Dates<input name="dates" value="${esc(r.dates || '')}"></label><label>How many people<input name="people" value="${esc(r.people || '')}"></label>
 <label>Likely value (€, before IVA)<input name="value_eur" type="number" step="1" value="${esc(r.value_eur ?? '')}"></label><label>Came in on<input name="received_on" type="date" value="${esc(day(r.received_on || r.created_at))}"></label>
 <label>Next step<input name="next_step" value="${esc(r.next_step || '')}" placeholder="e.g. send proposal"></label><label>By<input name="next_step_on" type="date" value="${esc(r.next_step_on || '')}"></label>
+<label>Came in through<input name="channel" value="${esc(r.channel || '')}" placeholder="Venue Retreat, RetreatHub, Website, Instagram…" list="channels"><datalist id="channels">${['Venue Retreat', 'RetreatHub', 'The Retreat Company', 'BookRetreats', 'Website', 'Instagram', 'Email', 'Referral', 'Agency', 'Booking.com'].map((c) => `<option value="${c}">`).join('')}</datalist></label>
+<label>Tags (comma list)<input name="tags" value="${esc(r.tags || '')}" placeholder="yoga, wellness, 12 to 20 people, spring"></label>
+<label>Budget<input name="budget" value="${esc(r.budget || '')}"></label><label>Catering<input name="catering" value="${esc(r.catering || '')}" placeholder="full board, vegetarian, self-catering"></label>
 <label class="wide">If lost or cancelled: why<input name="lost_reason" value="${esc(r.lost_reason || '')}" placeholder="e.g. chose another venue, dates didn't work, budget"></label>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(r.notes || '')}</textarea></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div></form>`;
@@ -368,6 +373,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 <section class="keys"><div><b>${esc(label(STATUS, r.status))}</b><span>Status</span></div><div><b>${esc(r.dates || '–')}</b><span>Dates</span></div><div><b>${esc(r.people || '–')}</b><span>People</span></div><div><b>${r.value_eur ? '€' + Math.round(r.value_eur).toLocaleString('en-GB') : '–'}</b><span>Likely value</span></div><div><b>${msgs.length}</b><span>Emails · last ${esc(day(lastMsg ? lastMsg.sent_at : (r.received_on || r.created_at)))}</span></div></section>
 <section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(day(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a><a class="btn2" href="/admin/bookings/new?enquiry=${id}">Make it a booking</a></div></div>
+${r.channel || r.tags || r.budget || r.catering ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13px">${r.channel ? `<span class="chip pub">via ${esc(r.channel)}</span>` : ''}${String(r.tags || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => `<a class="chip hid" href="/admin/enquiries?status=all&tag=${encodeURIComponent(x)}" style="text-decoration:none">${esc(x)}</a>`).join('')}${r.budget ? `<span class="chip hid">Budget: ${esc(r.budget)}</span>` : ''}${r.catering ? `<span class="chip hid">Catering: ${esc(r.catering)}</span>` : ''}</div>` : ''}
 ${r.lost_reason ? `<div style="font-size:14px;margin-top:10px"><b>Why ${r.status === 'booked' ? 'it changed' : 'lost'}:</b> ${esc(r.lost_reason)}</div>` : ''}
 ${r.notes ? `<div style="white-space:pre-wrap;font-size:14px;margin-top:10px">${esc(r.notes)}</div>` : ''}
 ${others.length ? `<div style="font-size:13px;margin-top:10px">Their other enquiries: ${others.map((o) => `<a href="/admin/enquiries/${o.id}">${esc(label(STREAMS, o.stream))} (${esc(day(o.came))}, ${esc(label(STATUS, o.status))})</a>`).join(' · ')}</div>` : ''}
@@ -381,13 +387,19 @@ ${docsHtml(fls, '/admin/enquiries/' + id)}`);
     const st = url.searchParams.get('status') || 'open';
     const { results: all } = await env.DB.prepare('SELECT e.*, p.name AS pname FROM enquiries e LEFT JOIN people p ON p.id = e.person_id ORDER BY COALESCE(e.received_on, e.created_at) DESC, e.id DESC').all();
     const isOpen = (r) => !['booked', 'lost', 'closed'].includes(r.status || 'new');
-    const shown = st === 'open' ? all.filter(isOpen) : st === 'all' ? all : all.filter((r) => (r.status || 'new') === st);
+    let shown = st === 'open' ? all.filter(isOpen) : st === 'all' ? all : all.filter((r) => (r.status || 'new') === st);
+    const tag = String(url.searchParams.get('tag') || '').toLowerCase(), chan = url.searchParams.get('channel') || '', qq = String(url.searchParams.get('q') || '').toLowerCase();
+    if (tag) shown = shown.filter((r) => String(r.tags || '').toLowerCase().split(',').map((x) => x.trim()).includes(tag));
+    if (chan) shown = shown.filter((r) => (r.channel || '') === chan);
+    if (qq) shown = shown.filter((r) => [r.name, r.pname, r.email, r.topic, r.message, r.tags, r.notes, r.dates].join(' ').toLowerCase().includes(qq));
+    const chans = [...new Set(all.map((r) => r.channel).filter(Boolean))].sort();
     const qs = 'status=' + st;
     return layout('Enquiries', 'enquiries', email, `
 <div class="top"><div><h1>Enquiries</h1><p class="lead">Every enquiry, from the website, the inbox sweep or forwarded emails. Each links to the person, with a status and a next step so nothing goes cold.</p></div><a class="btn" href="/admin/enquiries/new">Add an enquiry</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${keys([[all.filter((r) => (r.status || 'new') === 'new').length, 'New'], [all.filter((r) => ['replied', 'proposal'].includes(r.status)).length, 'In progress'], [all.filter((r) => r.status === 'booked').length, 'Booked'], ['€' + Math.round(all.filter(isOpen).reduce((a, r) => a + (Number(r.value_eur) || 0), 0)).toLocaleString('en-GB'), 'Open value']])}
 <div class="pfilters">${[['open', 'Open'], ...STATUS, ['all', 'All']].map(([k, l]) => `<a class="${k === st ? 'on' : ''}" href="/admin/enquiries?status=${k}" style="text-decoration:none">${esc(l)}</a>`).join('')}</div>
+<form class="panel" method="get" action="/admin/enquiries" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="hidden" name="status" value="${esc(st)}"><input name="q" value="${esc(qq)}" placeholder="Search names, messages, dates" style="flex:1 1 220px"><input name="tag" value="${esc(tag)}" placeholder="Tag, e.g. yoga"><select name="channel"><option value="">Any channel</option>${chans.map((c) => `<option${c === chan ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn2" type="submit">Show</button>${tag || chan || qq ? `<a href="/admin/enquiries?status=${esc(st)}" style="font-size:13px">Clear</a>` : ''}</form>
 <div class="panel tablebox"><table><thead><tr><th>Came in</th><th>Who</th><th>What for</th><th>Dates · people</th><th>Next step</th><th>Status</th></tr></thead><tbody>${shown.map((r) => `<tr><td>${esc(day(r.received_on || r.created_at))}</td><td>${r.person_id ? `<a href="/admin/people/${r.person_id}"><b>${esc(r.pname || r.name || '')}</b></a>` : `<b>${esc(r.name || '')}</b>`}<br><span style="font-size:13px">${esc(r.email || '')}</span></td><td><a href="/admin/enquiries/${r.id}">${esc(label(STREAMS, r.stream))}</a><br><span style="font-size:13px">${esc(String(r.topic || r.message || '').slice(0, 90))}</span></td><td>${esc([r.dates, r.people].filter(Boolean).join(' · '))}</td><td>${esc(r.next_step || '')}${r.next_step_on ? '<br><span style="font-size:13px">by ' + esc(r.next_step_on) + '</span>' : ''}</td><td><form method="post" action="/admin/enquiries/${r.id}"><input type="hidden" name="quick" value="1"><input type="hidden" name="qs" value="${qs}"><select name="status" onchange="this.form.submit()">${opts(STATUS, r.status || 'new')}</select></form></td></tr>`).join('') || '<tr><td colspan="6">Nothing here.</td></tr>'}</tbody></table></div>`);
   }
 
