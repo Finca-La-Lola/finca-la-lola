@@ -1,6 +1,7 @@
 // People, Enquiries, the "To review" queue, Import, Tasks and Ideas.
 // Rule: nothing from an email reaches People or Enquiries until Jordan approves it in To review.
 import { esc, html, json, redirect } from './lib.js';
+import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
 export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['co_creator', 'Co-creator'], ['friend', 'Friend of La Lola']];
@@ -18,6 +19,7 @@ const cleanEmail = (e) => { const m = String(e || '').toLowerCase().match(/[^\s<
 
 // Find a person by email (or create them), filling gaps without overwriting what is already there.
 export async function upsertPerson(env, p) {
+  if (p.organisation) await ensureOrganisation(env, p.organisation);
   const em = cleanEmail(p.email);
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
   const found = em ? await env.DB.prepare('SELECT * FROM people WHERE lower(email) = ?').bind(em).first() : null;
@@ -198,6 +200,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
           consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
         .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
+      if (g('organisation')) await ensureOrganisation(env, g('organisation'));
       return redirect(f.get('__back') ? '/admin/people?saved=1' : `/admin/people/${pid}?saved=1`);
     }
     if (id) {
@@ -211,6 +214,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         FROM enquiries e WHERE e.person_id = ? ORDER BY COALESCE(e.received_on, e.created_at) DESC`).bind(id).all()).results;
       const loose = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM messages WHERE person_id = ? AND enquiry_id IS NULL ORDER BY sent_at, id').bind(id).all()).results;
       const pfiles = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM files WHERE person_id = ? AND enquiry_id IS NULL ORDER BY id DESC').bind(id).all()).results;
+      const pbooks = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM bookings WHERE person_id = ? ORDER BY start_date DESC').bind(id).all()).results;
+      const porg = p.organisation ? await env.DB.prepare('SELECT id FROM organisations WHERE lower(name) = lower(?)').bind(String(p.organisation).trim()).first() : null;
       const tl = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM timeline WHERE person_id = ? ORDER BY happened_at DESC, id DESC').bind(id).all()).results;
       const tk = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM tasks WHERE person_id = ? ORDER BY done, COALESCE(due_on, "9999")').bind(id).all()).results;
       const myRoles = list(p.roles);
@@ -226,13 +231,14 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? `<button class="btn2" type="submit" formaction="/admin/people/${id}/delete" onclick="return confirm('Delete this person and their timeline? This cannot be undone.')" style="margin-left:auto">Delete person</button>` : ''}</div>
 </form>`;
       return layout(p.name || 'New person', 'people', email, `${THREAD_CSS}
-<div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${esc([p.organisation, label(ROLES, myRoles[0])].filter(Boolean).join(' · '))}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
+<div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${porg ? `<a href="/admin/organisations/${porg.id}">${esc(p.organisation)}</a>${myRoles[0] ? ' · ' : ''}` : esc(p.organisation ? p.organisation + (myRoles[0] ? ' · ' : '') : '')}${esc(myRoles[0] ? label(ROLES, myRoles[0]) : '')}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('cant') ? '<div class="note">They have enquiries, so they can\'t be deleted. Close or move the enquiries first.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
 ${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country ? `<span>${esc(p.country)}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
 ${r.last_line ? `<div class="last">${esc(r.last_line)}</div>` : ''}</a>`).join('') || '<p class="lead">No enquiries yet.</p>'}</section>
+${pbooks.length ? `<section class="panel" id="bookings"><h2 style="margin:0 0 8px">Bookings</h2>${pbooks.map((b) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/bookings/${b.id}"><b>${esc(b.title || '')}</b></a> · ${esc(String(b.start_date || ''))}${b.end_date ? ' to ' + esc(b.end_date) : ''} · ${esc(b.source || '')} · ${esc(b.status || '')}</div>`).join('')}</section>` : ''}
 ${loose.length ? `<section class="panel" id="emails"><h2 style="margin:0 0 8px">Other emails</h2><p class="lead" style="margin-top:0">Emails not part of an enquiry.</p>${threadHtml(loose, pfiles)}</section>` : ''}
 ${pfiles.length ? docsHtml(pfiles, '/admin/people/' + id) : ''}
 <section class="panel" id="tasks"><h2 style="margin:0 0 8px">Tasks</h2>${tk.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:4px 0"><input type="hidden" name="back" value="/admin/people/${id}#tasks"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.due_on ? ' · by ' + esc(t.due_on) : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}
@@ -348,7 +354,7 @@ ${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <section class="keys"><div><b>${esc(label(STATUS, r.status))}</b><span>Status</span></div><div><b>${esc(r.dates || '–')}</b><span>Dates</span></div><div><b>${esc(r.people || '–')}</b><span>People</span></div><div><b>${r.value_eur ? '€' + Math.round(r.value_eur).toLocaleString('en-GB') : '–'}</b><span>Likely value</span></div><div><b>${msgs.length}</b><span>Emails · last ${esc(day(lastMsg ? lastMsg.sent_at : (r.received_on || r.created_at)))}</span></div></section>
 <section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(day(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a><a class="btn2" href="/admin/bookings/new?enquiry=${id}">Make it a booking</a></div></div>
 ${r.notes ? `<div style="white-space:pre-wrap;font-size:14px;margin-top:10px">${esc(r.notes)}</div>` : ''}
 ${others.length ? `<div style="font-size:13px;margin-top:10px">Their other enquiries: ${others.map((o) => `<a href="/admin/enquiries/${o.id}">${esc(label(STREAMS, o.stream))} (${esc(day(o.came))}, ${esc(label(STATUS, o.status))})</a>`).join(' · ')}</div>` : ''}
 <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Change the details</summary><div style="margin-top:12px">${edit}</div></details></section>
@@ -457,7 +463,12 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
       const mode = f.get('mode') || 'review';
       const fname = file && typeof file === 'object' && file.size ? String(file.name || '').toLowerCase() : '';
       try {
-        if (mode === 'people' || mode === 'ideas') {
+        if (mode === 'bookings') {
+          const rows = parseCsv(fname ? await file.text() : String(f.get('paste') || ''));
+          let added = 0, updated = 0;
+          for (const r of rows.slice(0, 3000)) { const res = await importBookingRow(env, r); if (res === 'added') added++; else if (res === 'updated') updated++; }
+          msg = `${added} bookings added and ${updated} updated.`;
+        } else if (mode === 'people' || mode === 'ideas') {
           const rows = parseCsv(fname ? await file.text() : String(f.get('paste') || ''));
           let added = 0, updated = 0;
           for (const r of rows.slice(0, 5000)) {
@@ -516,11 +527,11 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
 <div class="top"><div><h1>Import a list</h1><p class="lead">For the inbox sweep and other lists (Ticket Tailor, old mailing lists, business cards). Everything goes into To review first.</p></div><a class="btn2" href="/admin/import?template=1">Download the template (CSV)</a></div>
 ${msg ? `<div class="note">${esc(msg)} <a href="/admin/review">Go to To review</a></div>` : ''}
 <form class="edit panel" method="post" action="/admin/import" enctype="multipart/form-data">
-<label class="wide">A file: a spreadsheet saved as CSV, or the inbox sweep bundle (.zip) Claude prepares<input type="file" name="file" accept=".csv,text/csv,.zip,.json"></label>
+<label class="wide">A file: a spreadsheet saved as CSV, or the inbox sweep bundle (.zip) Claude prepares<input type="file" name="file"></label>
 <label class="wide">Or paste the CSV here<textarea name="paste" rows="6" placeholder="${IMPORT_COLS.join(',')}"></textarea></label>
-<label>Where it goes<select name="mode"><option value="review">To review (emails and anything to check)</option><option value="people">Straight into People (your own lists)</option><option value="ideas">Straight into Ideas</option></select></label>
+<label>Where it goes<select name="mode"><option value="review">To review (emails and anything to check)</option><option value="people">Straight into People (your own lists)</option><option value="ideas">Straight into Ideas</option><option value="bookings">Straight into Bookings</option></select></label>
 <label>Where it came from<select name="source">${opts([['sweep', 'Inbox sweep'], ['ticket tailor', 'Ticket Tailor'], ['mailing list', 'Old mailing list'], ['business cards', 'Business cards'], ['added by hand', 'Other']], 'sweep')}</select></label>
-<div class="wide" style="font-size:13px;color:#4a4a42">Straight into People, columns: name, email, phone, organisation, country, roles, interests, notes, consent (yes only if they said yes), consent_text, source, history, history_date, check_note. People already in are matched by email and filled in, not overwritten.<br>Straight into Ideas, columns: kind, text, link.<br>To review, columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
+<div class="wide" style="font-size:13px;color:#4a4a42">Straight into People, columns: name, email, phone, organisation, country, roles, interests, notes, consent (yes only if they said yes), consent_text, source, history, history_date, check_note. People already in are matched by email and filled in, not overwritten.<br>Straight into Ideas, columns: kind, text, link.<br>Straight into Bookings, columns: kind, title, name, email, source, ref, start_date, end_date, guests, status, value_eur, paid_eur, organisation, notes. A Smoobu or Booking.com export works too.<br>To review, columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
 <div class="wide"><button class="btn" type="submit">Add to To review</button></div></form>`);
   }
 

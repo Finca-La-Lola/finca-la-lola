@@ -3,6 +3,7 @@ import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
+import { bookingsRoutes } from './bookings.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -109,7 +110,8 @@ function nav(active, email) {
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
-<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
+<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings')}
+<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Stays, Projects, Marketing, Finance</div>
@@ -385,6 +387,10 @@ export async function handleAdmin(request, env, url, email) {
       return redirect('/admin/website?page=' + encodeURIComponent(slug));
     }
     return websitePage(env, email, url);
+  }
+  if (['organisations', 'bookings'].includes(section)) {
+    const out = await bookingsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+    if (out) return out;
   }
   if (['people', 'enquiries', 'review', 'import', 'tasks', 'ideas', 'file', 'files'].includes(section)) {
     const out = await peopleRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
