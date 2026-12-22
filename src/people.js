@@ -486,7 +486,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             if (String(d.action || '').toLowerCase() === 'add_person') {
               // Someone travelling with a person we know (often a partner without their own email).
               const other = d.with_email ? await env.DB.prepare('SELECT id FROM people WHERE lower(email) = lower(?)').bind(String(d.with_email)).first() : null;
-              let np = await env.DB.prepare("SELECT id FROM people WHERE lower(name) = lower(?) AND COALESCE(email,'') = '' AND with_person_id IS ?").bind(String(d.name || ''), other ? other.id : null).first();
+              let np = await env.DB.prepare("SELECT id FROM people WHERE lower(name) = lower(?) AND COALESCE(email,'') = '' AND (with_person_id IS NULL OR with_person_id = ?) ORDER BY id LIMIT 1").bind(String(d.name || ''), other ? other.id : -1).first();
               if (!np) np = { id: (await env.DB.prepare("INSERT INTO people (name, roles, interests, source, notes) VALUES (?, ?, ?, 'added by hand', ?)").bind(d.name || null, d.roles || null, d.interests || null, d.notes || null).run()).meta.last_row_id };
               if (other) { await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(other.id, np.id).run(); await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(np.id, other.id).run(); }
               ok++; continue;
