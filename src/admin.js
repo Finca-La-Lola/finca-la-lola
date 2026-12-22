@@ -4,6 +4,7 @@ import { TABLES } from './tables.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
 import { bookingsRoutes } from './bookings.js';
+import { opsRoutes, waitingPanel } from './ops.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -110,11 +111,13 @@ function nav(active, email) {
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
-<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings')}
+<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings')}${L('/admin/calendar', 'Calendar', 'calendar')}
 <div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
-<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Stays, Projects, Marketing, Finance</div>
+<div class="sec">Marketing</div>${L('/admin/listings', 'Listings', 'listings')}
+<div class="sec">Money</div>${L('/admin/money', 'Money in and out', 'money')}
+<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Projects, newsletters, social planner</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
@@ -291,8 +294,11 @@ async function home(env, email, url) {
   }
   const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
+  const waiting = await waitingPanel(env);
   return layout('Dashboard', 'home', email, `
-<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: check the Finca facts, run events and shape the website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
+<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
+${waiting}
+<h2 style="margin:8px 0 10px">The Finca and the website</h2>
 <section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms, tents and pitches</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
 <section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
 <div class="tablebox"><table><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
@@ -387,6 +393,10 @@ export async function handleAdmin(request, env, url, email) {
       return redirect('/admin/website?page=' + encodeURIComponent(slug));
     }
     return websitePage(env, email, url);
+  }
+  if (['calendar', 'listings', 'money'].includes(section)) {
+    const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+    if (out) return out;
   }
   if (['organisations', 'bookings'].includes(section)) {
     const out = await bookingsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
