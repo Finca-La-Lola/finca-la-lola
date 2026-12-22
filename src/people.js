@@ -72,10 +72,10 @@ export async function addReviewItem(env, it) {
 
 // One item with its whole email thread and attachments (from the sweep bundle or a forwarded email).
 // messages: [{sent_at, direction, from_name, from_email, to, subject, body, attachments: [{filename, path | bytes, mime}]}]
-export async function addReviewThread(env, it, zip) {
+export async function addReviewThread(env, it, zip, intoId) {
   const msgs = Array.isArray(it.messages) ? it.messages : [];
   const lastIn = [...msgs].reverse().find((m) => m.direction !== 'out') || msgs[msgs.length - 1] || {};
-  const rid = await addReviewItem(env, { ...it, extract: it.extract || (msgs.length ? '' : it.body), received_at: it.received_at || String(lastIn.sent_at || '').slice(0, 10),
+  const rid = intoId || await addReviewItem(env, { ...it, extract: it.extract || (msgs.length ? '' : it.body), received_at: it.received_at || String(lastIn.sent_at || '').slice(0, 10),
     from_name: it.from_name || lastIn.from_name, from_email: it.from_email || lastIn.from_email, subject: it.subject || (msgs[0] && msgs[0].subject) });
   let nFiles = 0;
   for (const m of msgs) {
@@ -493,16 +493,17 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             items = JSON.parse(new TextDecoder().decode(await zip.get(j)));
           } else items = JSON.parse(await file.text());
           if (!Array.isArray(items)) items = items.items || [];
-          let n = 0, nf = 0, skipped = 0;
+          let n = 0, nf = 0, skipped = 0, merged = 0;
           for (const it of items.slice(0, 3000)) {
             if (it.thread_key) {
               const dup = await env.DB.prepare('SELECT id FROM review_items WHERE thread_key = ? AND status = ? LIMIT 1').bind(it.thread_key, 'pending').first();
+              if (dup && it.earlier_emails) { const r = await addReviewThread(env, it, zip, dup.id); merged++; nf += r.files; continue; }
               if (dup) { skipped++; continue; }
             }
             const r = await addReviewThread(env, { ...it, source: it.source || src }, zip);
             n++; nf += r.files;
           }
-          msg = `${n} items added to To review${nf ? `, with ${nf} attachments` : ''}.${skipped ? ` ${skipped} were already waiting there, so were skipped.` : ''}`;
+          msg = `${n} items added to To review${nf ? `, with ${nf} attachments` : ''}.${merged ? ` ${merged} added their earlier emails to items already waiting.` : ''}${skipped ? ` ${skipped} were already waiting there, so were skipped.` : ''}`;
         } else {
           const text = fname ? await file.text() : String(f.get('paste') || '');
           const rows = parseCsv(text);
