@@ -201,6 +201,13 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
           consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
         .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
       if (g('organisation')) await ensureOrganisation(env, g('organisation'));
+      if (f.has('with_person_id')) {
+        const w = Number(f.get('with_person_id')) || null;
+        const before = await env.DB.prepare('SELECT with_person_id FROM people WHERE id = ?').bind(pid).first();
+        if (before && before.with_person_id && before.with_person_id !== w) await env.DB.prepare('UPDATE people SET with_person_id = NULL WHERE id = ? AND with_person_id = ?').bind(before.with_person_id, pid).run();
+        await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(w, pid).run();
+        if (w) await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(pid, w).run();
+      }
       return redirect(f.get('__back') ? '/admin/people?saved=1' : `/admin/people/${pid}?saved=1`);
     }
     if (id) {
@@ -215,6 +222,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       const loose = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM messages WHERE person_id = ? AND enquiry_id IS NULL ORDER BY sent_at, id').bind(id).all()).results;
       const pfiles = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM files WHERE person_id = ? AND enquiry_id IS NULL ORDER BY id DESC').bind(id).all()).results;
       const pbooks = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM bookings WHERE person_id = ? ORDER BY start_date DESC').bind(id).all()).results;
+      const pwith = p.with_person_id ? await env.DB.prepare('SELECT id, name, email FROM people WHERE id = ?').bind(p.with_person_id).first() : null;
+      const everyoneW = id === 'new' ? [] : (await env.DB.prepare("SELECT id, name FROM people WHERE id <> ? AND COALESCE(name,'') <> '' ORDER BY name").bind(id).all()).results;
       const porg = p.organisation ? await env.DB.prepare('SELECT id FROM organisations WHERE lower(name) = lower(?)').bind(String(p.organisation).trim()).first() : null;
       const tl = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM timeline WHERE person_id = ? ORDER BY happened_at DESC, id DESC').bind(id).all()).results;
       const tk = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM tasks WHERE person_id = ? ORDER BY done, COALESCE(due_on, "9999")').bind(id).all()).results;
@@ -226,12 +235,13 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
 <div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${ROLES.map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${myRoles.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
 <label class="wide">Interests (comma list, e.g. holistic holidays, venue hire, festivals)<input name="interests" value="${esc(p.interests || '')}"></label>
 <div class="wide" style="background:#F1EFDC;border-radius:10px;padding:12px 14px"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="consent_marketing"${p.consent_marketing ? ' checked' : ''}> Happy to get our newsletter and news</label><span style="font-size:13px;color:#4a4a42">${p.consent_marketing ? 'Since ' + esc(day(p.consent_at)) + (p.consent_text ? ': ' + esc(p.consent_text) : '') : 'Only tick this if they said yes (a sign-up, or they asked to be kept in the loop).'}</span><input type="hidden" name="consent_text" value=""></div>
+<label>Travels with (partner or companion)<select name="with_person_id"><option value="">No one</option>${everyoneW.map((x) => `<option value="${x.id}"${x.id === p.with_person_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
 <label class="wide">To check<input name="check_note" value="${esc(p.check_note || '')}"></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? `<button class="btn2" type="submit" formaction="/admin/people/${id}/delete" onclick="return confirm('Delete this person and their timeline? This cannot be undone.')" style="margin-left:auto">Delete person</button>` : ''}</div>
 </form>`;
       return layout(p.name || 'New person', 'people', email, `${THREAD_CSS}
-<div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${porg ? `<a href="/admin/organisations/${porg.id}">${esc(p.organisation)}</a>${myRoles[0] ? ' · ' : ''}` : esc(p.organisation ? p.organisation + (myRoles[0] ? ' · ' : '') : '')}${esc(myRoles[0] ? label(ROLES, myRoles[0]) : '')}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
+<div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${porg ? `<a href="/admin/organisations/${porg.id}">${esc(p.organisation)}</a>${myRoles[0] ? ' · ' : ''}` : esc(p.organisation ? p.organisation + (myRoles[0] ? ' · ' : '') : '')}${esc(myRoles[0] ? label(ROLES, myRoles[0]) : '')}${pwith ? ` · travels with <a href="/admin/people/${pwith.id}">${esc(pwith.name || pwith.email)}</a>` : ''}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('cant') ? '<div class="note">They have enquiries, so they can\'t be deleted. Close or move the enquiries first.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
 ${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country ? `<span>${esc(p.country)}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
@@ -473,6 +483,14 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
           for (const d of rows.slice(0, 3000)) {
             const item = d.id ? await env.DB.prepare("SELECT * FROM review_items WHERE id = ? AND status = 'pending'").bind(Number(d.id)).first()
               : await env.DB.prepare("SELECT * FROM review_items WHERE thread_key = ? AND status = 'pending' ORDER BY id LIMIT 1").bind(String(d.thread_key || '')).first();
+            if (String(d.action || '').toLowerCase() === 'add_person') {
+              // Someone travelling with a person we know (often a partner without their own email).
+              const other = d.with_email ? await env.DB.prepare('SELECT id FROM people WHERE lower(email) = lower(?)').bind(String(d.with_email)).first() : null;
+              let np = await env.DB.prepare("SELECT id FROM people WHERE lower(name) = lower(?) AND COALESCE(email,'') = '' AND with_person_id IS ?").bind(String(d.name || ''), other ? other.id : null).first();
+              if (!np) np = { id: (await env.DB.prepare("INSERT INTO people (name, roles, interests, source, notes) VALUES (?, ?, ?, 'added by hand', ?)").bind(d.name || null, d.roles || null, d.interests || null, d.notes || null).run()).meta.last_row_id };
+              if (other) { await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(other.id, np.id).run(); await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(np.id, other.id).run(); }
+              ok++; continue;
+            }
             if (!item) { missing++; continue; }
             let sug = {}; try { sug = JSON.parse(item.suggestion || '{}'); } catch (e) { /* */ }
             const merged = { ...sug, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== '' && v != null)) };
@@ -483,7 +501,11 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             const fake = { get: (k) => (merged[k] ?? null), getAll: (k) => String(merged[k] || '').split(',').map((x) => x.trim()).filter(Boolean) };
             let st, res;
             if (String(d.action || 'approve').toLowerCase() === 'bin') { [st, res] = ['binned', d.reason ? 'Binned: ' + d.reason : 'Binned']; binned++; }
-            else { [st, res] = await applyReview(env, item, fake); ok++; }
+            else {
+              [st, res] = await applyReview(env, item, fake); ok++;
+              const pm = String(res).match(/person #(\d+)/);
+              if (pm && d.check_note) await env.DB.prepare("UPDATE people SET check_note = COALESCE(NULLIF(check_note,''), ?) WHERE id = ?").bind(String(d.check_note), Number(pm[1])).run();
+            }
             const cat = merged.category || item.category;
             if (st === 'binned' || ['idea', 'platform', 'money_admin'].includes(cat)) await dropThread(env, item.id);
             await env.DB.prepare("UPDATE review_items SET status = ?, result = ?, category = ?, decided_at = datetime('now') WHERE id = ?").bind(st, res, cat, item.id).run();
