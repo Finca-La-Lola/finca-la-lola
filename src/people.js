@@ -464,7 +464,32 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
       const fname = file && typeof file === 'object' && file.size ? String(file.name || '').toLowerCase() : '';
       fileName = file && typeof file === 'object' && file.size ? String(file.name || '') : '';
       try {
-        if (mode === 'bookings') {
+        if (mode === 'decisions') {
+          // Decisions made in a chat: one row per waiting item, matched by thread_key (or id). action = approve or bin.
+          const txt = fname ? await file.text() : String(f.get('paste') || '');
+          let rows = []; try { rows = JSON.parse(txt); } catch (e) { rows = parseCsv(txt); }
+          if (!Array.isArray(rows)) rows = rows.items || [];
+          let ok = 0, binned = 0, missing = 0;
+          for (const d of rows.slice(0, 3000)) {
+            const item = d.id ? await env.DB.prepare("SELECT * FROM review_items WHERE id = ? AND status = 'pending'").bind(Number(d.id)).first()
+              : await env.DB.prepare("SELECT * FROM review_items WHERE thread_key = ? AND status = 'pending' ORDER BY id LIMIT 1").bind(String(d.thread_key || '')).first();
+            if (!item) { missing++; continue; }
+            let sug = {}; try { sug = JSON.parse(item.suggestion || '{}'); } catch (e) { /* */ }
+            const merged = { ...sug, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== '' && v != null)) };
+            if (d.attach_to_enquiry_of) {
+              const e = await env.DB.prepare("SELECT e.id FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE lower(COALESCE(p.email, e.email)) = lower(?) ORDER BY e.id DESC LIMIT 1").bind(String(d.attach_to_enquiry_of)).first();
+              if (e) merged.attach_to = e.id;
+            }
+            const fake = { get: (k) => (merged[k] ?? null), getAll: (k) => String(merged[k] || '').split(',').map((x) => x.trim()).filter(Boolean) };
+            let st, res;
+            if (String(d.action || 'approve').toLowerCase() === 'bin') { [st, res] = ['binned', d.reason ? 'Binned: ' + d.reason : 'Binned']; binned++; }
+            else { [st, res] = await applyReview(env, item, fake); ok++; }
+            const cat = merged.category || item.category;
+            if (st === 'binned' || ['idea', 'platform', 'money_admin'].includes(cat)) await dropThread(env, item.id);
+            await env.DB.prepare("UPDATE review_items SET status = ?, result = ?, category = ?, decided_at = datetime('now') WHERE id = ?").bind(st, res, cat, item.id).run();
+          }
+          msg = `${ok} approved and ${binned} binned.${missing ? ` ${missing} were not waiting any more (already decided), so were skipped.` : ''}`;
+        } else if (mode === 'bookings') {
           const rows = parseCsv(fname ? await file.text() : String(f.get('paste') || ''));
           let added = 0, updated = 0;
           for (const r of rows.slice(0, 3000)) { const res = await importBookingRow(env, r); if (res === 'added') added++; else if (res === 'updated') updated++; }
@@ -526,7 +551,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
     }
     return layout('Import', 'import', email, `
 <div class="top"><div><h1>Import a list</h1><p class="lead">For the inbox sweep and other lists (Ticket Tailor, old mailing lists, business cards). Everything goes into To review first.</p></div><a class="btn2" href="/admin/import?template=1">Download the template (CSV)</a></div>
-${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mode === 'bookings' ? ['/admin/bookings', 'Go to Bookings'] : mode === 'people' ? ['/admin/people', 'Go to People'] : mode === 'ideas' ? ['/admin/ideas', 'Go to Ideas'] : ['/admin/review', 'Go to To review'];
+${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mode === 'decisions' ? ['/admin/enquiries', 'Go to Enquiries'] : mode === 'bookings' ? ['/admin/bookings', 'Go to Bookings'] : mode === 'people' ? ['/admin/people', 'Go to People'] : mode === 'ideas' ? ['/admin/ideas', 'Go to Ideas'] : ['/admin/review', 'Go to To review'];
   return `<div class="note" style="background:${ok ? '#dfe7d8' : '#f3d6d8'}">${ok ? '✓ ' : ''}${esc(msg)} <a href="${go[0]}">${go[1]}</a></div>
 <div id="impdone" style="position:fixed;inset:0;background:rgba(25,25,25,.45);display:flex;align-items:center;justify-content:center;z-index:50" onclick="if(event.target===this)this.remove()">
 <div style="background:#fff;border-radius:14px;padding:24px 26px;max-width:440px;width:calc(100% - 40px);box-shadow:0 10px 40px rgba(0,0,0,.25)">
@@ -535,7 +560,7 @@ ${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mod
 <form class="edit panel" method="post" action="/admin/import" enctype="multipart/form-data">
 <label class="wide">A file: a spreadsheet saved as CSV, or the inbox sweep bundle (.zip) Claude prepares<input type="file" name="file"></label>
 <label class="wide">Or paste the CSV here<textarea name="paste" rows="6" placeholder="${IMPORT_COLS.join(',')}"></textarea></label>
-<label>Where it goes<select name="mode"><option value="review">To review (emails and anything to check)</option><option value="people">Straight into People (your own lists)</option><option value="ideas">Straight into Ideas</option><option value="bookings">Straight into Bookings</option></select></label>
+<label>Where it goes<select name="mode"><option value="review">To review (emails and anything to check)</option><option value="people">Straight into People (your own lists)</option><option value="ideas">Straight into Ideas</option><option value="bookings">Straight into Bookings</option><option value="decisions">Apply decisions (from a chat with Claude)</option></select></label>
 <label>Where it came from<select name="source">${opts([['sweep', 'Inbox sweep'], ['ticket tailor', 'Ticket Tailor'], ['mailing list', 'Old mailing list'], ['business cards', 'Business cards'], ['added by hand', 'Other']], 'sweep')}</select></label>
 <div class="wide" style="font-size:13px;color:#4a4a42">Straight into People, columns: name, email, phone, organisation, country, roles, interests, notes, consent (yes only if they said yes), consent_text, source, history, history_date, check_note. People already in are matched by email and filled in, not overwritten.<br>Straight into Ideas, columns: kind, text, link.<br>Straight into Bookings, columns: kind, title, name, email, source, ref, start_date, end_date, guests, status, value_eur, paid_eur, organisation, notes. A Smoobu or Booking.com export works too.<br>To review, columns: ${IMPORT_COLS.join(', ')}. Only subject or name is needed; the rest helps. Category is one of: ${CATS.map(([k]) => k).join(', ')}.</div>
 <div class="wide"><button class="btn" type="submit">Add to To review</button></div></form>`);
