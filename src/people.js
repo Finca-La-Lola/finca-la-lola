@@ -4,7 +4,7 @@ import { esc, html, json, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
-export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['co_creator', 'Co-creator'], ['friend', 'Friend of La Lola']];
+export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['artist', 'Artist or musician'], ['co_creator', 'Co-creator'], ['friend', 'Friend of La Lola']];
 export const STREAMS = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreats'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event tickets'], ['other', 'Other']];
 const STATUS = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked'], ['lost', 'Lost'], ['closed', 'Closed']];
 const CATS = [['open_loop', 'Needs a reply or action'], ['enquiry', 'Enquiry'], ['person', 'Person to keep'], ['idea', 'Marketing idea'], ['platform', 'Platform or listing'], ['money_admin', 'Money or admin'], ['ignore', 'Ignore']];
@@ -25,16 +25,16 @@ export async function upsertPerson(env, p) {
   const found = em ? await env.DB.prepare('SELECT * FROM people WHERE lower(email) = ?').bind(em).first() : null;
   if (found) {
     await env.DB.prepare(`UPDATE people SET name = COALESCE(NULLIF(name,''), ?), phone = COALESCE(NULLIF(phone,''), ?), organisation = COALESCE(NULLIF(organisation,''), ?),
-      country = COALESCE(NULLIF(country,''), ?), lang = COALESCE(NULLIF(lang,''), ?), roles = ?, interests = ?,
+      country = COALESCE(NULLIF(country,''), ?), based_in = COALESCE(NULLIF(based_in,''), ?), lang = COALESCE(NULLIF(lang,''), ?), roles = ?, interests = ?,
       consent_marketing = MAX(consent_marketing, ?), consent_text = COALESCE(consent_text, ?), consent_at = COALESCE(consent_at, ?),
       last_contact_at = MAX(COALESCE(last_contact_at, ''), ?), updated_at = datetime('now') WHERE id = ?`)
-      .bind(p.name || null, p.phone || null, p.organisation || null, p.country || null, p.lang || null, mergeList(found.roles, p.roles), mergeList(found.interests, p.interests),
+      .bind(p.name || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList(found.roles, p.roles), mergeList(found.interests, p.interests),
         p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now, found.id).run();
     return found.id;
   }
-  const r = await env.DB.prepare(`INSERT INTO people (name, email, phone, organisation, country, lang, roles, interests, source, consent_marketing, consent_text, consent_at, last_contact_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(p.name || null, em || null, p.phone || null, p.organisation || null, p.country || null, p.lang || null, mergeList('', p.roles), mergeList('', p.interests), p.source || 'added by hand',
+  const r = await env.DB.prepare(`INSERT INTO people (name, email, phone, organisation, country, based_in, lang, roles, interests, source, consent_marketing, consent_text, consent_at, last_contact_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.name || null, em || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList('', p.roles), mergeList('', p.interests), p.source || 'added by hand',
       p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now).run();
   return r.meta.last_row_id;
 }
@@ -64,7 +64,7 @@ const IMPORT_COLS = ['received_at', 'from_name', 'from_email', 'subject', 'categ
 
 export async function addReviewItem(env, it) {
   const sug = {};
-  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on', 'status', 'idea_kind', 'lang', 'country', 'channel', 'tags', 'budget', 'catering', 'lost_reason'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
+  ['name', 'email', 'phone', 'organisation', 'roles', 'interests', 'stream', 'dates', 'people', 'summary', 'task', 'due_on', 'status', 'idea_kind', 'lang', 'country', 'based_in', 'person_notes', 'channel', 'tags', 'budget', 'catering', 'lost_reason'].forEach((k) => { if (it[k]) sug[k] = String(it[k]).slice(0, 2000); });
   const cat = CATS.some(([k]) => k === it.category) ? it.category : 'person';
   const r = await env.DB.prepare('INSERT INTO review_items (source, received_at, from_name, from_email, subject, body, source_ref, category, suggestion, thread_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(it.source || 'added by hand', it.received_at || null, it.from_name || null, cleanEmail(it.from_email) || null, String(it.subject || '').slice(0, 300) || null,
@@ -122,8 +122,9 @@ async function applyReview(env, item, f) {
     }
   }
   if (g('email') || g('name')) {
-    pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), organisation: g('organisation'), roles: f.getAll('roles').join(', '), interests: g('interests'), lang: g('lang'), country: g('country'), source: item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', when });
+    pid = await upsertPerson(env, { name: g('name'), email: g('email'), phone: g('phone'), organisation: g('organisation'), roles: f.getAll('roles').join(', '), interests: g('interests'), lang: g('lang'), country: g('country'), based_in: g('based_in'), source: item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', when });
   }
+  if (pid && g('person_notes')) await env.DB.prepare("UPDATE people SET notes = CASE WHEN COALESCE(notes,'') = '' THEN ? WHEN instr(notes, ?) > 0 THEN notes ELSE notes || char(10) || ? END WHERE id = ?").bind(g('person_notes'), g('person_notes'), g('person_notes'), pid).run();
   const out = [];
   if (cat === 'enquiry') {
     const r = await env.DB.prepare(`INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, status, person_id, stream, next_step, next_step_on, source_ref, received_on)
@@ -198,10 +199,10 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         pid = r.meta.last_row_id;
       }
       const cur = await env.DB.prepare('SELECT consent_marketing FROM people WHERE id = ?').bind(pid).first();
-      await env.DB.prepare(`UPDATE people SET name = ?, email = ?, phone = ?, organisation = ?, country = ?, lang = ?, roles = ?, interests = ?, notes = ?, check_note = ?,
+      await env.DB.prepare(`UPDATE people SET name = ?, email = ?, phone = ?, organisation = ?, country = ?, based_in = ?, lang = ?, roles = ?, interests = ?, notes = ?, check_note = ?,
         consent_marketing = ?, consent_text = CASE WHEN ? = 1 AND COALESCE(consent_text,'') = '' THEN ? ELSE consent_text END, consent_at = CASE WHEN ? = 1 AND ? = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE consent_at END,
         updated_at = datetime('now') WHERE id = ?`)
-        .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
+        .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('based_in'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
           consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
         .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
       if (g('organisation')) await ensureOrganisation(env, g('organisation'));
@@ -235,7 +236,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       const detailsForm = `<form class="edit" method="post" action="/admin/people/${id}">
 <label>Name<input name="name" value="${esc(p.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
 <label>Phone<input name="phone" value="${esc(p.phone || '')}"></label><label>Organisation<input name="organisation" value="${esc(p.organisation || '')}"></label>
-<label>Country<input name="country" value="${esc(p.country || '')}"></label><label>Language<select name="lang"><option value=""></option>${opts([['en', 'English'], ['es', 'Spanish'], ['other', 'Other']], p.lang)}</select></label>
+<label>Country<input name="country" value="${esc(p.country || '')}" placeholder="Spain, UK, USA…"></label><label>Based in (town or area)<input name="based_in" value="${esc(p.based_in || '')}" placeholder="Archidona, Málaga, London…"></label><label>Language<select name="lang"><option value=""></option>${opts([['en', 'English'], ['es', 'Spanish'], ['other', 'Other']], p.lang)}</select></label>
 <div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${ROLES.map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${myRoles.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
 <label class="wide">Interests (comma list, e.g. holistic holidays, venue hire, festivals)<input name="interests" value="${esc(p.interests || '')}"></label>
 <div class="wide" style="background:#F1EFDC;border-radius:10px;padding:12px 14px"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="consent_marketing"${p.consent_marketing ? ' checked' : ''}> Happy to get our newsletter and news</label><span style="font-size:13px;color:#4a4a42">${p.consent_marketing ? 'Since ' + esc(day(p.consent_at)) + (p.consent_text ? ': ' + esc(p.consent_text) : '') : 'Only tick this if they said yes (a sign-up, or they asked to be kept in the loop).'}</span><input type="hidden" name="consent_text" value=""></div>
@@ -247,7 +248,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       return layout(p.name || 'New person', 'people', email, `${THREAD_CSS}
 <div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${porg ? `<a href="/admin/organisations/${porg.id}">${esc(p.organisation)}</a>${myRoles[0] ? ' · ' : ''}` : esc(p.organisation ? p.organisation + (myRoles[0] ? ' · ' : '') : '')}${esc(myRoles[0] ? label(ROLES, myRoles[0]) : '')}${pwith ? ` · travels with <a href="/admin/people/${pwith.id}">${esc(pwith.name || pwith.email)}</a>` : ''}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('cant') ? '<div class="note">They have enquiries, so they can\'t be deleted. Close or move the enquiries first.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
-${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country ? `<span>${esc(p.country)}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
+${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country || p.based_in ? `<span>📍 ${esc([p.based_in, p.country].filter(Boolean).join(', '))}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
@@ -266,19 +267,22 @@ ${tl.map((t) => `<div style="display:grid;grid-template-columns:110px 70px minma
     let { results } = await env.DB.prepare(`SELECT p.*, (SELECT count(*) FROM enquiries e WHERE e.person_id = p.id AND e.status NOT IN ('booked','lost','closed')) AS open_enq FROM people p ORDER BY COALESCE(p.last_contact_at, p.created_at) DESC`).all();
     const all = results;
     if (role) results = results.filter((p) => list(p.roles).includes(role));
-    if (q) results = results.filter((p) => [p.name, p.email, p.organisation, p.notes, p.interests].join(' ').toLowerCase().includes(q));
+    const ctry = url.searchParams.get('country') || '';
+    const countries = [...new Set(all.map((p) => p.country).filter(Boolean))].sort();
+    if (ctry) results = results.filter((p) => p.country === ctry);
+    if (q) results = results.filter((p) => [p.name, p.email, p.organisation, p.notes, p.interests, p.based_in, p.country].join(' ').toLowerCase().includes(q));
     if (url.searchParams.get('csv') === '1') {
       const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-      const csv = ['name,email,phone,organisation,country,roles,interests,newsletter_ok,consent_since,source,last_contact'].concat(results.map((p) => [p.name, p.email, p.phone, p.organisation, p.country, p.roles, p.interests, p.consent_marketing ? 'yes' : 'no', day(p.consent_at), p.source, day(p.last_contact_at)].map(cell).join(','))).join('\n');
+      const csv = ['name,email,phone,organisation,country,based_in,roles,interests,newsletter_ok,consent_since,source,last_contact'].concat(results.map((p) => [p.name, p.email, p.phone, p.organisation, p.country, p.based_in, p.roles, p.interests, p.consent_marketing ? 'yes' : 'no', day(p.consent_at), p.source, day(p.last_contact_at)].map(cell).join(','))).join('\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="finca-la-lola-people.csv"' } });
     }
     const n = (r) => all.filter((p) => list(p.roles).includes(r)).length;
     return layout('People', 'people', email, `
-<div class="top"><div><h1>People</h1><p class="lead">Everyone we know: guests, retreat leaders, teachers, suppliers, partners. One record each, with their enquiries and a timeline.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${role ? '&role=' + role : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
+<div class="top"><div><h1>People</h1><p class="lead">Everyone we know: guests, retreat leaders, teachers, suppliers, partners. One record each, with their enquiries and a timeline.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${role ? '&role=' + role : ''}${ctry ? '&country=' + encodeURIComponent(ctry) : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('deleted') ? '<div class="note" style="background:#dfe7d8">Deleted.</div>' : ''}
 ${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 'Happy to get news'], [n('retreat_leader'), 'Retreat leaders'], [n('guest'), 'Guests'], [all.filter((p) => p.open_enq).length, 'With an open enquiry']])}
-<form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Everyone</option>${opts(ROLES, role)}</select><button class="btn2" type="submit">Show</button></form>
-<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Open enquiries</th><th>News</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${esc(p.email || '')}</td><td>${list(p.roles).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td>${p.open_enq || ''}</td><td>${p.consent_marketing ? '✓' : ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="6">No one here yet.</td></tr>'}</tbody></table></div>`);
+<form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Everyone</option>${opts(ROLES, role)}</select><select name="country"><option value="">Any country</option>${countries.map((c) => `<option${c === ctry ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn2" type="submit">Show</button></form>
+<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Based</th><th>Roles</th><th>Open enquiries</th><th>News</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${esc(p.email || '')}</td><td style="font-size:13px">${esc([p.based_in, p.country].filter(Boolean).join(', '))}</td><td>${list(p.roles).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td>${p.open_enq || ''}</td><td>${p.consent_marketing ? '✓' : ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="7">No one here yet.</td></tr>'}</tbody></table></div>`);
   }
 
   // ---------- Enquiries ----------
@@ -459,7 +463,7 @@ ${ex.cands.length ? `<label style="font-size:13px;font-weight:600;display:flex;f
 <label>If an enquiry: what for<select name="stream"><option value=""></option>${opts(STREAMS, s.stream)}</select></label><label>Enquiry status<select name="status">${opts(STATUS, s.status || 'new')}</select></label>
 <label>Dates<input name="dates" value="${v('dates')}"></label><label>How many people<input name="people" value="${v('people')}"></label>
 <label>Task or next step<input name="task" value="${v('task')}" placeholder="e.g. reply with dates"></label><label>By<input name="due_on" type="date" value="${v('due_on')}"></label>
-<input type="hidden" name="lang" value="${v('lang')}"><input type="hidden" name="country" value="${v('country')}">
+<input type="hidden" name="lang" value="${v('lang')}"><input type="hidden" name="country" value="${v('country')}"><input type="hidden" name="based_in" value="${v('based_in')}">
 <label>If an idea: kind<select name="idea_kind">${opts(IDEA_KINDS, s.idea_kind || 'marketing')}</select></label></div>
 <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="action" value="approve">Approve</button><button class="btn2" type="submit" name="action" value="bin">Bin</button></div></form>`;
     };
@@ -516,7 +520,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             }
             if (String(d.action || '').toLowerCase() === 'add_enquiry') {
               // A new enquiry decided in the chat (for example the same client's next year).
-              const pid = await upsertPerson(env, { name: d.name, email: d.email, phone: d.phone, organisation: d.organisation, roles: d.roles, interests: d.interests, source: 'added by hand' });
+              const pid = await upsertPerson(env, { name: d.name, email: d.email, phone: d.phone, organisation: d.organisation, roles: d.roles, interests: d.interests, country: d.country, based_in: d.based_in, source: 'added by hand' });
               const r = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, status, person_id, stream, next_step, next_step_on, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, 'en', 'added by hand', ?, ?, ?, ?, ?, date('now'))")
                 .bind(d.name || null, d.email || null, d.phone || null, d.topic || null, d.dates || null, d.people || null, d.summary || '', d.status || 'new', pid, d.stream || 'other', d.task || null, d.due_on || null).run();
               await addTimeline(env, { person_id: pid, enquiry_id: r.meta.last_row_id, kind: 'note', summary: 'Enquiry added: ' + (d.topic || d.summary || '') });
