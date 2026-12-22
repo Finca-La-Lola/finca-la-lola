@@ -115,6 +115,7 @@ async function applyReview(env, item, f) {
       await linkThread(env, item.id, pid, ex.id);
       if (pid) await addTimeline(env, { person_id: pid, enquiry_id: ex.id, kind: 'email', happened_at: when, summary: g('summary') || item.subject || 'More emails', source_ref: ref });
       if (g('task')) await env.DB.prepare('UPDATE enquiries SET next_step = ?, next_step_on = ? WHERE id = ?').bind(g('task'), g('due_on') || null, ex.id).run();
+      if (g('lost_reason')) await env.DB.prepare("UPDATE enquiries SET lost_reason = ?, status = CASE WHEN status IN ('booked') THEN status ELSE 'lost' END WHERE id = ?").bind(g('lost_reason'), ex.id).run();
       if (pid) await env.DB.prepare("UPDATE people SET last_contact_at = MAX(COALESCE(last_contact_at,''), ?) WHERE id = ?").bind(when || '', pid).run();
       return ['approved', 'Added to enquiry #' + ex.id];
     }
@@ -129,6 +130,7 @@ async function applyReview(env, item, f) {
       .bind(g('name') || item.from_name, cleanEmail(g('email') || item.from_email), g('phone') || null, item.subject || g('stream'), g('dates') || null, g('people') || null, g('summary') || item.body || '',
         item.source === 'forwarded' ? 'forwarded email' : 'inbox sweep', g('status') || 'new', pid, g('stream') || 'other', g('task') || null, g('due_on') || null, ref, when || null).run();
     out.push('enquiry #' + r.meta.last_row_id);
+    if (g('lost_reason')) await env.DB.prepare('UPDATE enquiries SET lost_reason = ? WHERE id = ?').bind(g('lost_reason'), r.meta.last_row_id).run();
     await linkThread(env, item.id, pid, r.meta.last_row_id);
     if (pid) await addTimeline(env, { person_id: pid, enquiry_id: r.meta.last_row_id, kind: 'email', happened_at: when, summary: 'Enquiry: ' + (g('summary') || item.subject || ''), source_ref: ref });
   } else if (pid) {
@@ -247,7 +249,7 @@ ${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
-${r.last_line ? `<div class="last">${esc(r.last_line)}</div>` : ''}</a>`).join('') || '<p class="lead">No enquiries yet.</p>'}</section>
+${r.lost_reason ? `<div class="meta">Why lost: ${esc(r.lost_reason)}</div>` : ''}${r.last_line ? `<div class="last">${esc(r.last_line)}</div>` : ''}</a>`).join('') || '<p class="lead">No enquiries yet.</p>'}</section>
 ${pbooks.length ? `<section class="panel" id="bookings"><h2 style="margin:0 0 8px">Bookings</h2>${pbooks.map((b) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/bookings/${b.id}"><b>${esc(b.title || '')}</b></a> · ${esc(String(b.start_date || ''))}${b.end_date ? ' to ' + esc(b.end_date) : ''} · ${esc(b.source || '')} · ${esc(b.status || '')}</div>`).join('')}</section>` : ''}
 ${loose.length ? `<section class="panel" id="emails"><h2 style="margin:0 0 8px">Other emails</h2><p class="lead" style="margin-top:0">Emails not part of an enquiry.</p>${threadHtml(loose, pfiles)}</section>` : ''}
 ${pfiles.length ? docsHtml(pfiles, '/admin/people/' + id) : ''}
@@ -336,8 +338,8 @@ ${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 
         eid = r.meta.last_row_id;
         if (pid) await addTimeline(env, { person_id: pid, enquiry_id: eid, kind: 'note', summary: 'Enquiry added by hand: ' + (g('topic') || '') });
       }
-      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on) WHERE id = ?')
-        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), eid).run();
+      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on), lost_reason = ? WHERE id = ?')
+        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), g('lost_reason'), eid).run();
       return redirect(f.get('__back') ? '/admin/enquiries?saved=1' : `/admin/enquiries/${eid}?saved=1`);
     }
     if (id) {
@@ -355,6 +357,7 @@ ${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input
 <label>Dates<input name="dates" value="${esc(r.dates || '')}"></label><label>How many people<input name="people" value="${esc(r.people || '')}"></label>
 <label>Likely value (€, before IVA)<input name="value_eur" type="number" step="1" value="${esc(r.value_eur ?? '')}"></label><label>Came in on<input name="received_on" type="date" value="${esc(day(r.received_on || r.created_at))}"></label>
 <label>Next step<input name="next_step" value="${esc(r.next_step || '')}" placeholder="e.g. send proposal"></label><label>By<input name="next_step_on" type="date" value="${esc(r.next_step_on || '')}"></label>
+<label class="wide">If lost or cancelled: why<input name="lost_reason" value="${esc(r.lost_reason || '')}" placeholder="e.g. chose another venue, dates didn't work, budget"></label>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(r.notes || '')}</textarea></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div></form>`;
       if (id === 'new') return layout('Enquiry', 'enquiries', email, `<div class="top"><div><h1>New enquiry</h1>${p ? `<p class="lead">For <a href="/admin/people/${p.id}">${esc(p.name || p.email)}</a></p>` : ''}</div><a class="btn2" href="/admin/enquiries">All enquiries</a></div><div class="panel">${edit}</div>`);
@@ -365,6 +368,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 <section class="keys"><div><b>${esc(label(STATUS, r.status))}</b><span>Status</span></div><div><b>${esc(r.dates || '–')}</b><span>Dates</span></div><div><b>${esc(r.people || '–')}</b><span>People</span></div><div><b>${r.value_eur ? '€' + Math.round(r.value_eur).toLocaleString('en-GB') : '–'}</b><span>Likely value</span></div><div><b>${msgs.length}</b><span>Emails · last ${esc(day(lastMsg ? lastMsg.sent_at : (r.received_on || r.created_at)))}</span></div></section>
 <section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(day(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a><a class="btn2" href="/admin/bookings/new?enquiry=${id}">Make it a booking</a></div></div>
+${r.lost_reason ? `<div style="font-size:14px;margin-top:10px"><b>Why ${r.status === 'booked' ? 'it changed' : 'lost'}:</b> ${esc(r.lost_reason)}</div>` : ''}
 ${r.notes ? `<div style="white-space:pre-wrap;font-size:14px;margin-top:10px">${esc(r.notes)}</div>` : ''}
 ${others.length ? `<div style="font-size:13px;margin-top:10px">Their other enquiries: ${others.map((o) => `<a href="/admin/enquiries/${o.id}">${esc(label(STREAMS, o.stream))} (${esc(day(o.came))}, ${esc(label(STATUS, o.status))})</a>`).join(' · ')}</div>` : ''}
 <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Change the details</summary><div style="margin-top:12px">${edit}</div></details></section>
