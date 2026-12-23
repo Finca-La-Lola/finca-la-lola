@@ -4,6 +4,7 @@ import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { ICON_CSS } from './icons.js';
+import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
@@ -29,8 +30,6 @@ a{color:${G}}
 @media (min-width:800px){.shell{flex-wrap:nowrap}.side{position:sticky;top:0;height:100vh;overflow-y:auto}}
 .side .brand{font-family:'Cinzel Decorative',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
 .side .brand small{font-family:Figtree,sans-serif;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${LY}}
-.side .editsite{margin:4px 0 8px;background:#F0A33A;color:#191919;font-weight:700;font-size:15px;text-decoration:none;border-radius:999px;padding:10px 14px;text-align:center}
-.side .editsite:hover{background:#f4b65c}
 .side .grp{display:flex;flex-direction:column}.side .grp[open]{padding-bottom:6px}.side .sec{font-size:16px;font-weight:600;padding:9px 10px;color:#F1EFDC;border-radius:8px;cursor:pointer;display:flex;align-items:center;list-style:none}.side .sec::-webkit-details-marker{display:none}.side .sec:hover{background:#96363e}.side .sec a{color:inherit;text-decoration:none}.side .sec::after{content:'';margin-left:auto;width:7px;height:7px;border:solid #F1EFDC;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s;opacity:.8}.side .grp[open]>.sec::after{transform:rotate(45deg)}.side .grp[open] .flag{display:none}
 .side .sub{display:block;font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 14px}.side .i::before{margin-right:.6em;opacity:.85}
 .side .on{background:#7a2a31;font-weight:600}
@@ -108,19 +107,19 @@ function firstName(email) {
 }
 
 function nav(active, email) {
-  const L = (href, label, key, pic) => `<a class="sub i i-${pic} ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  const L = (href, label, key, pic, out) => `<a class="sub i i-${pic} ${key && active === key ? 'on' : ''}" href="${href}"${out ? ' target="_blank"' : ''}>${label}</a>`;
   const waiting = nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : '';
   // [heading, its pages, its own page]. Only the section you're in starts open.
   const sections = [
     ['Dashboard', [['/admin/tasks', 'Tasks', 'tasks', 'task']], 'home'],
-    ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
-    ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
-    ['Events', [['/admin/events', 'All events', 'events', 'event']]],
+    ['Website', [['/live/home', 'View live site', '', 'web', true], ['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
+    ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/newsletters', 'Newsletters', 'newsletters', 'mail'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
+    ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
     ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
     ['People', [['/admin/people', 'Everyone', 'people', 'person'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
-    ['Website', [['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
-    ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
-    ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
+    ['Events', [['/admin/events', 'All events', 'events', 'event']]],
+    ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
+    ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
     ['Finances', [['/admin/finances', 'The year', 'finances', 'year'], ['/admin/finances/running', 'Running Costs', 'finances_running', 'running'], ['/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier'], ['/admin/finances/lines', 'All lines', 'finances_lines', 'lines']]],
     ['Admin', [['/admin/documents', 'Documents', 'documents', 'file'], ['/admin/claude', 'Claude', 'claude', 'claude']]],
   ].map(([name, pages, own, flag = '']) => {
@@ -129,9 +128,7 @@ function nav(active, email) {
   }).join('\n');
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
-<a class="editsite plain" href="/live/home" target="_blank" title="The published version of each page">View live site</a>
 ${sections}
-<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
@@ -414,6 +411,7 @@ export async function handleAdmin(request, env, url, email) {
   if (section === 'add') return addRoutes({ env, request, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+  if (section === 'newsletters') return newsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'marketing') return planRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'finances' || section === 'money') return financesRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'projects') return projectsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
