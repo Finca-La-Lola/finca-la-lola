@@ -5,6 +5,7 @@ import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
 import { bookingsRoutes } from './bookings.js';
 import { opsRoutes, waitingPanel } from './ops.js';
+import { projectsRoutes } from './projects.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -110,6 +111,7 @@ function nav(active, email) {
 <a class="editsite" href="/admin/website">Edit the website</a>
 <a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
 <div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms and tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
+<div class="sec">Projects</div>${L('/admin/projects', 'All projects', 'projects')}
 <div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
 <div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings')}${L('/admin/calendar', 'Calendar', 'calendar')}
 <div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
@@ -118,7 +120,7 @@ function nav(active, email) {
 <div class="sec">Marketing</div>${L('/admin/listings', 'Listings and platforms', 'listings')}${L('/admin/listings?kind=press', 'Press and promotion', 'listings_press')}
 <div class="sec">Money</div>${L('/admin/money', 'Money in and out', 'money')}
 <div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}
-<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Projects, newsletters, social planner</div>
+<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters, social planner</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
@@ -399,6 +401,7 @@ export async function handleAdmin(request, env, url, email) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }
+  if (section === 'projects') return projectsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (['organisations', 'bookings'].includes(section)) {
     const out = await bookingsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
