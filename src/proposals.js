@@ -3,7 +3,8 @@
 import { esc, html, redirect, FONTS } from './lib.js';
 import { asker, madeUp, NEVER, noDash, RULES } from './ai.js';
 import { about, spanish } from './brief.js';
-import { oneEnquiry } from './enquiries.js';
+import { clashLinks, inTheWay, spanOf, taken } from './clash.js';
+import { enquirySpan, oneEnquiry } from './enquiries.js';
 import { firstName } from './letters.js';
 import { allMedia, pickBest } from './photos.js';
 import { num } from './projects.js';
@@ -177,7 +178,9 @@ async function editPage(env, p, url, email, layout, css) {
   const d = read(p), at = `/admin/proposals/${p.id}`, [lib, r, others] = await Promise.all([library(env), oneEnquiry(env, p.enquiry_id), rows(env, 'SELECT id, version, status FROM proposals WHERE enquiry_id = ? AND id <> ? ORDER BY version', p.enquiry_id, p.id)]), t = totals(d), msg = url.searchParams.get('msg'), sent = p.status === 'sent', link = `${url.origin}/proposal/${p.token}`;
   const act = (v, l, cls = 'btn2') => `<form method="post" action="${at}" style="margin:0"><input type="hidden" name="do" value="${v}"><button class="${cls}">${l}</button></form>`, f = (l, k, extra = '') => `<label>${l}<input name="${k}" value="${esc(d[k])}"${extra}></label>`, area = (l, k, h, note = '') => `<label class="w">${l}<textarea name="${k}" style="min-height:${h}px">${esc(d[k])}</textarea>${note}</label>`;
   const lineRows = (k, list) => [...list, ['', ''], ['', '']].map(([l, n], i) => `<div class="prow"><input name="${k}_l" value="${esc(l)}" aria-label="Line ${i + 1}" placeholder="Add a line"><input name="${k}_n" value="${esc(n)}" inputmode="decimal" aria-label="Amount ${i + 1}, euros" placeholder="€"></div>`).join('');
+  const way = sent || !r ? [] : inTheWay(await taken(env), { ...enquirySpan(r), from: null, ...spanOf(d.start, d.end) });
   const todo = sent ? [] : checks(d, p, r && /agenc/i.test([r.tags, r.channel, r.source, r.stream].join(' ')));
+  if (way.length) todo.unshift(`These dates overlap ${clashLinks(way)}.`);
   const form = `<form class="ef" id="pform" method="post" action="${at}"><input type="hidden" name="do" value="save">
 <fieldset><legend>Who and when</legend>${f('Heading', 'title', ' required')}${f('Name', 'name')}${f('Business', 'org')}${f('Arrive', 'start', ' type="date"')}${f('Leave', 'end', ' type="date"')}${f('Dates in words, if not fixed', 'dates')}${f('Nights, if there are no dates', 'nights', ' inputmode="numeric"')}${f('People', 'people')}</fieldset>
 <fieldset><legend>Your letter</legend>${area('What you’d like to say', 'intro', 220)}<div class="w ebar"><button class="btn2 i i-claude" type="button" id="pwrite">Write it to fit their message</button><span role="status" id="psaid" style="font-size:13px"></span></div></fieldset>

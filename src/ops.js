@@ -1,5 +1,6 @@
 // The dashboard's Enquiries & bookings box, Calendar, Listings and Documents. Money lives in finances.js.
 import { esc, html, redirect } from './lib.js';
+import { clashLinks, clashList, pairs, taken } from './clash.js';
 import { ensureOrganisation, KINDS } from './bookings.js';
 import { EVENT_KINDS } from './events.js';
 import { enquiryDesk } from './enquiries.js';
@@ -22,11 +23,12 @@ const q1 = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()
 // Laid out like the To do box. It uses the same lines, so TASK_CSS has to be on the page.
 export async function waitingPanel(env) {
   const t = today(), in30 = addDays(t, 30);
-  const [desk, review, coming, listings] = await Promise.all([
+  const [desk, review, coming, listings, clashes] = await Promise.all([
     enquiryDesk(env),
     env.DB.prepare("SELECT count(*) AS n FROM review_items WHERE status = 'pending'").first().then((r) => r.n),
     q1(env, "SELECT id, title, kind, start_date, end_date, guests, status FROM bookings WHERE status <> 'cancelled' AND COALESCE(end_date, start_date) >= ? ORDER BY start_date LIMIT 5", t),
     q1(env, "SELECT id, platform, status, renews_on FROM listings WHERE status = 'expired' OR (renews_on IS NOT NULL AND renews_on <= ? AND status NOT IN ('declined', 'paused')) ORDER BY renews_on LIMIT 5", in30),
+    taken(env).then(pairs),
   ]);
   const line = (href, title, about, end) => `<a class="tk" href="${href}"><div><b style="font-weight:600">${title}</b>${about ? `<span class="more">${about}</span>` : ''}</div><div class="end">${end}</div></a>`;
   const by = (s, late) => `<span class="by${late ? ' late' : ''}">${s}</span>`;
@@ -35,6 +37,7 @@ export async function waitingPanel(env) {
 ${review ? `<h3>To review</h3>${line('/admin/review', `${review} new ${review === 1 ? 'email' : 'emails'} to sort`, 'Approve each one to add it to Enquiries or People.', '')}` : ''}
 ${listings.length ? `<h3>Listings to renew</h3>${listings.map((l) => line(`/admin/listings/${l.id}`, esc(l.platform), '', l.status === 'expired' ? by('Expired ' + fmt(l.renews_on), true) : by((l.renews_on < t ? 'Late: ' : 'By ') + fmt(l.renews_on), l.renews_on < t))).join('')}` : ''}</div>
 <div><h3>Where enquiries are</h3>${desk.funnel}
+${clashes.length ? `<h3>Dates that clash (${clashes.length})</h3>${clashes.slice(0, 3).map((p) => `<div class="tk"><div>${clashLinks(p)}</div></div>`).join('')}${clashes.length > 3 ? '<a class="tk" href="/admin/bookings"><div>See them all</div></a>' : ''}` : ''}
 <h3>Next bookings</h3>${coming.map((b) => line(`/admin/bookings/${b.id}`, esc(b.title || label(KINDS, b.kind)), [label(KINDS, b.kind), b.guests ? b.guests + ' guests' : ''].filter(Boolean).map(esc).join(', '), `${b.status === 'provisional' ? pill('wait', 'Provisional') : ''}${by(b.start_date <= t ? 'Here now' : fmt(b.start_date))}`)).join('') || '<p class="lead" style="margin:0">No bookings coming up.</p>'}</div></div></section>${desk.pops}`;
 }
 
@@ -78,6 +81,7 @@ export async function opsRoutes({ env, request, url, parts, method, email, layou
 .cal-key{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;margin:0}.cal-key .i{margin-right:-5px}.cal-key span{display:inline-flex;align-items:center;gap:5px}.cal-key i{display:inline-block;width:14px;height:10px;border-radius:3px}
 @media(max-width:700px){.cal-d{min-height:64px}.cal-i{font-size:10px}}</style>
 <div class="top"><div><h1>Calendar</h1><p class="lead">Every booking, provisional hold and event. Check a week is free before replying to an enquiry.</p></div><a class="btn i i-plus" href="/admin/bookings/new">Add a booking or hold</a></div>
+${clashList(pairs(await taken(env)).filter(([a, b]) => a.from <= gridEnd && b.from <= gridEnd && a.to > gridStart && b.to > gridStart))}
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/calendar?m=${mk(prev)}${showCancelled ? '&cancelled=1' : ''}">‹ ${esc(prev.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }))}</a><h2 style="margin:0;min-width:180px;text-align:center">${esc(mName)}</h2><a class="btn2" href="/admin/calendar?m=${mk(next)}${showCancelled ? '&cancelled=1' : ''}">${esc(next.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }))} ›</a><a href="/admin/calendar" style="font-size:13px">Today</a><a href="/admin/calendar?m=${m}${showCancelled ? '' : '&cancelled=1'}" style="font-size:13px;margin-left:auto">${showCancelled ? 'Hide' : 'Show'} cancelled</a></div>
 <div class="cal-key"><span><i style="background:#dfe7d8"></i>Stays and rentals</span><span><i style="background:#3B4E3E"></i>Hire and retreats</span><span><i style="background:#F1DDA9"></i>Events</span><span><i style="border:1px dashed #3B4E3E"></i>Provisional hold</span></div>
 ${types.length ? `<div class="cal-key">${types.map(([k, l]) => `<span>${typeIcon(k)}${esc(l)}</span>`).join('')}</div>` : ''}
