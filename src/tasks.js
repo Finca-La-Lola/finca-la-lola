@@ -41,8 +41,8 @@ export const TASK_CSS = `<style>
 .tk .rowlink{font-weight:600;color:inherit;text-decoration:none}.tk:hover .rowlink{text-decoration:underline}.tk .end{display:flex;gap:10px;align-items:center;flex:none}
 .dn{padding:3px 11px;font-size:13px;white-space:nowrap}.by{font-size:13px;white-space:nowrap}.late{color:#A73E46;font-weight:600}.more{display:block;font-size:13px;color:#4a4a42;margin-top:2px}
 .todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:22px 34px;align-items:start}.todo h3{margin:0 0 8px;font-size:16px}.todo h3:not(:first-child){margin-top:20px}
-.fo{background:#fff;border:1px solid #ddd8bd;border-radius:12px;margin-bottom:10px}.fo>summary{cursor:pointer;list-style:none;padding:13px 15px;display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:3px 9px;align-items:baseline}.fo>summary::-webkit-details-marker{display:none}.fo>summary::before{content:'▸';color:#4a4a42}.fo[open]>summary::before{content:'▾'}
-.fo>summary:hover>b{text-decoration:underline}.fo summary b{font-size:16px}.fo summary small{font-size:13px;color:#4a4a42;grid-column:2/-1}.fo .in{padding:0 15px 13px}.bar{grid-column:2/-1;height:6px;border-radius:3px;background:#e6dcc0;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:#3B4E3E}
+.fo{display:block;background:#fff;border:1px solid #ddd8bd;border-radius:12px;padding:13px 15px;margin:0 0 10px;cursor:pointer}.fo:hover{border-color:#3B4E3E}.fo .t{display:flex;gap:10px;justify-content:space-between;align-items:baseline}.fo .rowlink{font-size:16px;font-weight:700}
+.bar{display:block;height:6px;border-radius:3px;background:#e6dcc0;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#3B4E3E}
 .addto{display:flex;gap:8px;padding-top:10px;border-top:1px solid #e6e0c8;margin:0}.addto input[name=title]{flex:1;min-width:0;padding:7px 10px;font-size:14px}.addto .btn2{padding:6px 12px}
 .step{display:flex;gap:10px;align-items:flex-start;padding:5px 0;margin:0}.step button{flex:none;width:22px;height:22px;border:2px solid #3B4E3E;border-radius:6px;background:#fff;color:#fff;font-weight:700;line-height:1;cursor:pointer;padding:0}.step.on button{background:#3B4E3E}.step.on span{text-decoration:line-through;color:#4a4a42}
 .pop .mail{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid #e6e0c8;border-radius:12px;padding:14px;margin:0}.pop .mail label,.pop .ed label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;min-width:0}.pop .mail input,.pop .mail textarea,.pop .ed input,.pop .ed select,.pop .ed textarea{width:100%}.pop .mail textarea{min-height:260px;line-height:1.5}
@@ -70,7 +70,7 @@ export function taskPopup(t, focuses, back) {
   return popup({
     id: pid(t), title: t.title, sub: t.focus ? t.focus.name : t.cname || (mkt ? 'Marketing plan' : t.pname || ''),
     rows: [['When', byDate(t.due_on)], ['Holding up', esc(t.holds_up)], ['Needs first', esc(t.waiting_for)], ['Who', t.person_id ? `<a href="/admin/people/${t.person_id}">${esc(t.pname || 'See the person')}</a>` : esc(t.who)]],
-    body: `${t.detail ? `<div class="txt">${esc(t.detail)}</div>` : ''}${ticks}${mail ? `<div><h3>Suggested email</h3>${form}</div>` : ''}
+    body: `${t.focus ? `<div class="go"><button class="btn2" type="button" data-pop="f${t.focus.id}">‹ Back to ${esc(t.focus.name)}</button></div>` : ''}${t.detail ? `<div class="txt">${esc(t.detail)}</div>` : ''}${ticks}${mail ? `<div><h3>Suggested email</h3>${form}</div>` : ''}
 <div class="go"><form method="post" action="${action}" style="margin:0"><input type="hidden" name="back" value="${esc(back)}"><button class="btn" name="done" value="${t.done ? 0 : 1}">${t.done ? 'Put it back' : 'Mark as done'}</button></form><a class="btn2 i i-claude" href="${esc(askClaude(t))}" target="_blank" rel="noopener">Ask Claude about this</a></div>
 ${mail ? '' : `<details class="fed"><summary>Add an email to send</summary><div style="margin-top:12px">${form}</div></details>`}${edit}`,
   });
@@ -78,9 +78,19 @@ ${mail ? '' : `<details class="fed"><summary>Add an email to send</summary><div 
 
 // ---------- Key tasks ----------
 const addTo = (f, back) => `<form class="addto" method="post" action="/admin/tasks" data-quick><input type="hidden" name="back" value="${esc(back)}"><input type="hidden" name="area" value="admin"><input type="hidden" name="focus_id" value="${f.id}"><input name="title" placeholder="Add a task" aria-label="Add a task to ${esc(f.name)}" required maxlength="200"><button class="btn2">Add</button></form>`;
-const focusCard = (f, back, extra = '', open = false) => {
+const fid = (f) => 'f' + f.id;
+const progress = (f) => {
   const all = f.jobs.length + f.finished;
-  return `<details class="fo" data-keep="focus-${f.id}"${open ? ' open' : ''}><summary><b>${esc(f.name)}</b><span class="by">${!all ? 'No tasks yet' : f.jobs.length ? `${f.finished} of ${all} done` : 'All done'}</span>${f.goal ? `<small>${esc(f.goal)}</small>` : ''}${f.jobs.length ? `<small><b style="font-size:13px">Next:</b> ${esc(f.jobs[0].title)}</small>` : ''}<span class="bar" aria-hidden="true"><i style="width:${all ? Math.round((f.finished / all) * 100) : 0}%"></i></span></summary><div class="in">${f.jobs.map((t) => taskLine(t, back, context(t, true))).join('')}${addTo(f, back)}${extra}</div></details>`;
+  return { said: !all ? 'No tasks yet' : f.jobs.length ? `${f.finished} of ${all} done` : 'All done', bar: `<span class="bar" aria-hidden="true"><i style="width:${all ? Math.round((f.finished / all) * 100) : 0}%"></i></span>` };
+};
+const focusCard = (f) => {
+  const p = progress(f);
+  return `<div class="tk fo" data-pop="${fid(f)}"><span class="t"><a class="rowlink" data-pop="${fid(f)}" href="/admin/tasks?open=${fid(f)}" aria-haspopup="dialog">${esc(f.name)}</a><span class="by">${p.said}</span></span>${f.goal ? `<span class="more">${esc(f.goal)}</span>` : ''}${f.jobs.length ? `<span class="more"><b>Next:</b> ${esc(f.jobs[0].title)}</span>` : ''}${p.bar}</div>`;
+};
+// Its tasks open their own pop-ups, which have a button back to this one.
+const focusPopup = (f, back, extra = '') => {
+  const p = progress(f);
+  return popup({ id: fid(f), title: f.name, sub: f.goal || '', body: `<div><b>${p.said}</b>${p.bar}</div><div>${f.jobs.map((t) => taskLine(t, back, context(t, true))).join('') || '<p class="lead" style="margin:0 0 10px">Nothing left to do here.</p>'}${addTo(f, back)}</div>${extra}` });
 };
 
 export async function adminPanel(env) {
@@ -94,7 +104,7 @@ export async function adminPanel(env) {
   return `${TASK_CSS}<section class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 12px">To do</h2><a href="/admin/tasks" style="font-size:13px;white-space:nowrap">See everything</a></div>
 <div class="todo"><div><h3>Urgent${urgent.length ? ` (${urgent.length})` : ''}</h3>${some(urgent.map((x) => x.html), 'Nothing urgent.')}
 ${b.other.length ? `<h3>Other things (${b.other.length})</h3>${some(b.other.map((t) => taskLine(t, back, context(t))), '')}` : ''}</div>
-<div><h3>Key tasks</h3>${b.focuses.map((f) => focusCard(f, back)).join('') || '<p class="lead" style="margin:0">None yet. <a href="/admin/tasks#focuses">Add one</a>.</p>'}</div></div></section>${b.jobs.map((t) => taskPopup(t, b.focuses, back)).join('')}`;
+<div><h3>Key tasks</h3>${b.focuses.map(focusCard).join('') || '<p class="lead" style="margin:0">None yet. <a href="/admin/tasks#focuses">Add one</a>.</p>'}</div></div></section>${b.focuses.map((f) => focusPopup(f, back)).join('')}${b.jobs.map((t) => taskPopup(t, b.focuses, back)).join('')}`;
 }
 
 // ---------- Loading a list ----------
@@ -194,7 +204,7 @@ ${msg ? `<div class="note" role="status" style="background:${msg.startsWith('Loa
 <section class="keys">${tile(b.urgent.length, 'Urgent')}${tile(b.jobs.filter((t) => t.focus).length, 'In key tasks')}${tile(b.jobs.filter((t) => !t.focus).length, 'Other things')}${tile(b.steps.length, 'Enquiry next steps')}${tile(mkt.length, 'Marketing')}${tile(late, 'Late')}</section>
 <form class="panel" method="post" action="/admin/tasks" style="display:flex;gap:10px;flex-wrap:wrap"><input type="hidden" name="area" value="admin"><input name="title" aria-label="New task" placeholder="New task" required maxlength="200" style="flex:1 1 260px"><select name="focus_id" aria-label="Key task"><option value="">No key task</option>${b.focuses.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select><input name="due_on" aria-label="By" type="date"><label style="display:flex;gap:7px;align-items:center;font-size:14px"><input type="checkbox" name="urgent" value="1" style="width:18px;height:18px"> Urgent</label><button class="btn2 i i-plus">Add</button></form>
 ${b.urgent.length ? sec('Urgent', b.urgent.map((t) => taskLine(t, here, context(t))).join('')) : ''}
-${sec('Key tasks', `${b.focuses.map((f, i) => focusCard(f, here, focusEdit(f, i), true)).join('')}
+${sec('Key tasks', `${b.focuses.map(focusCard).join('')}
 <details class="fed"><summary>Add a key task</summary><form class="ed" method="post" action="/admin/tasks/focus"><label>Name<input name="name" required maxlength="100"></label><label>What finished looks like<input name="goal" maxlength="300"></label><div style="align-self:end"><button class="btn">Add</button></div></form></details>
 ${ended.length ? `<details class="fed"><summary>Finished key tasks (${ended.length})</summary>${ended.map((f) => `<form method="post" action="/admin/tasks/focus/${f.id}" class="tk"><div>${esc(f.name)}</div><button class="btn2 dn" name="do" value="open">Open again</button></form>`).join('')}</details>` : ''}
 <details class="fed"><summary>Load a list from a file</summary><form method="post" action="/admin/tasks" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px"><input type="file" name="file" accept=".json" aria-label="Task list file" required><button class="btn2">Load</button></form><p class="lead">Loading a newer list keeps your changes and anything you’ve marked done.</p></details>`, 'focuses')}
@@ -202,5 +212,5 @@ ${b.other.length ? sec('Other things', b.other.map((t) => taskLine(t, here, cont
 ${b.steps.length ? sec('Next steps on open enquiries', b.steps.map((e) => linkLine(`/admin/enquiries/${e.id}`, e.next_step, [e.pname, (STREAMS.find(([k]) => k === e.stream) || [])[1]].filter(Boolean).join(' · '), e.next_step_on)).join('')) : ''}
 ${mkt.length ? sec('Marketing', `<details${mkt.length > 15 ? '' : ' open'} data-keep="tasks-marketing"><summary style="cursor:pointer;font-size:14px">${mkt.length} open</summary>${mkt.map((t) => taskLine(t, here, more('', [t.cname, t.who].filter(Boolean).join(' · ')))).join('')}</details>`) : ''}
 ${done.length ? sec('Done', `<details data-keep="tasks-done"><summary style="cursor:pointer;font-size:14px">Show the last ${done.length}</summary>${done.map((t) => taskLine({ ...t, due_on: null }, here, t.done_on ? more('', 'Done on ' + dmy(t.done_on)) : '')).join('')}</details>`) : ''}
-${[...b.jobs, ...mkt, ...done].map((t) => taskPopup(t, b.focuses, here)).join('')}`);
+${b.focuses.map((f, i) => focusPopup(f, here, focusEdit(f, i))).join('')}${[...b.jobs, ...mkt, ...done].map((t) => taskPopup(t, b.focuses, here)).join('')}`);
 }

@@ -2,6 +2,7 @@
 // Every query names the exact columns it may use, and every answer is built field by field. Nothing here uses SELECT *.
 // Never read here: enquiry and booking records, people, friends, emails, testimonials, documents, invoices, finance lines,
 // and the notes fields, which often hold guest names and quotes. Counts and totals only.
+import { briefOf, priceList } from './brief.js';
 import { load as financeLines, picture, GROUPS } from './finances.js';
 import { heatOf, chancesOf, predicted } from './enquiries.js';
 import { maskFor } from './safe-text.js';
@@ -151,17 +152,19 @@ async function house(env, a) {
 const STREAM = { venue_hire: 'Retreat venue hire', flexible_retreat: 'Flexible Retreats', exclusive_hire: 'Exclusive hire', holistic_holiday: 'Holistic Holidays', stay: 'Stay', rental: 'Whole-Finca rental', event: 'Event', day_event: 'Day event', retreat: 'Our retreat' };
 const BSTATUS = ['provisional', 'confirmed', 'completed', 'cancelled'], ESTATUS = ['new', 'replied', 'proposal', 'booked', 'lost', 'closed'];
 async function counts(env) {
-  const enq = await all(env, `SELECT e.status, e.stream, e.warmth, e.value_eur, e.received_on, e.created_at, (SELECT max(m.sent_at) FROM messages m WHERE m.enquiry_id = e.id) AS last FROM enquiries e`);
+  const enq = await all(env, `SELECT e.*, (SELECT max(m.sent_at) FROM messages m WHERE m.enquiry_id = e.id) AS last FROM enquiries e`);
   const books = await all(env, "SELECT kind, status, value_eur, substr(start_date, 1, 4) AS y FROM bookings");
+  // Worked out here from the price list. Only the totals below ever leave.
+  const prices = await priceList(env); for (const r of enq) r.worth = briefOf(r, prices).worth;
   const chances = await chancesOf(env), tally = (list, f) => list.reduce((o, r) => { const k = f(r); o[k] = (o[k] || 0) + 1; return o; }, {});
-  const heat = (r) => heatOf(r, r.last), open = enq.filter((r) => !['booked', 'lost', 'closed'].includes(r.status)), valued = open.filter((r) => r.value_eur);
+  const heat = (r) => heatOf(r, r.last), open = enq.filter((r) => !['booked', 'lost', 'closed'].includes(r.status)), valued = open.filter((r) => r.worth);
   const money = (list, f) => (list.length ? (list.length < FEW ? `not shown: fewer than ${FEW} with a value` : r2(list.reduce((n, r) => n + f(r), 0))) : 0);
   const years = [...new Set(books.map((b) => (/^\d{4}$/.test(b.y || '') ? b.y : 'no date')))].sort();
   return {
     enquiries: {
       total: enq.length, open: open.length, open_by_warmth: tally(open, heat), by_status: tally(enq, (r) => (ESTATUS.includes(r.status) ? r.status : 'other')), open_by_type: tally(open, (r) => STREAM[r.stream] || 'Other'),
       came_in_by_month: Object.fromEntries(Object.entries(tally(enq, (r) => String(r.received_on || r.created_at || '').slice(0, 7) || 'no date')).sort()),
-      open_with_a_value: valued.length, likely_value: money(valued, (r) => Number(r.value_eur)), predicted_income: money(valued, (r) => predicted(r, heat(r), chances) || 0),
+      open_with_a_value: valued.length, estimated_value: money(valued, (r) => Number(r.worth)), predicted_income: money(valued, (r) => predicted(r, heat(r), chances) || 0),
     },
     bookings: Object.fromEntries(years.map((y) => { const b = books.filter((x) => (/^\d{4}$/.test(x.y || '') ? x.y : 'no date') === y), live = b.filter((x) => x.status !== 'cancelled'), v = live.filter((x) => x.value_eur); return [y, { by_status: tally(b, (x) => (BSTATUS.includes(x.status) ? x.status : 'other')), by_type: tally(live, (x) => STREAM[x.kind] || 'Other'), value_before_iva: money(v, (x) => Number(x.value_eur)) }]; })),
     not_shown: 'Every enquiry and booking itself: names, messages, dates, notes and single values.',

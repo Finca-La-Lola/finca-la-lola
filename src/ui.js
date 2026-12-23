@@ -82,13 +82,29 @@ document.addEventListener('input',function(e){if(!(dlg&&dlg.contains(e.target))&
 document.querySelectorAll('table.list').forEach(function(t){var h=[].map.call(t.querySelectorAll('thead th'),function(x){return x.textContent.trim()});t.querySelectorAll('tbody tr').forEach(function(r){[].forEach.call(r.children,function(c,i){if(i&&h[i]&&!c.dataset.l&&c.colSpan<2)c.dataset.l=h[i]})})});
 // Back goes to the list as it was, with its search and filters.
 document.querySelectorAll('a[data-back]').forEach(function(a){try{var r=new URL(document.referrer);if(r.origin===L.origin&&r.pathname===a.pathname&&r.pathname!==L.pathname&&(!a.search||r.search.indexOf(a.search.slice(1))>=0))a.href=r.href}catch(e){}});
-function show(id,focus){var t=document.getElementById('pop-'+id);if(!t)return false;
+function show(id,focus,tabName,ready){var t=document.getElementById('pop-'+id);if(!t)return false;
 if(!dlg){dlg=document.createElement('dialog');dlg.className='pop';dlg.setAttribute('aria-labelledby','pop-h');document.body.appendChild(dlg);
 dlg.addEventListener('click',function(e){if(e.target===dlg){if(dlg.dataset.id==='add')return;var r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}else if(e.target.closest('[data-close]')){e.preventDefault();dlg.close()}});
 // After something was added, the page behind is drawn again, unless something is half typed there.
 dlg.addEventListener('close',function(){if(dlg.dataset.fresh&&!dlg.open&&!typed)L.reload()})}
-if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.showModal();dlg.scrollTop=0;
-if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){f.focus();f.scrollIntoView({block:'center'})}}return true}
+if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.classList.toggle('wide',t.hasAttribute('data-wide'));dlg.showModal();dlg.scrollTop=0;
+var at=function(){if(tabName)tab(dlg,tabName);if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){var p=f.closest('[data-panel]');if(p)tab(dlg,p.dataset.panel);f.focus();f.scrollIntoView({block:'center'})}}if(ready)ready()};
+// A long summary is fetched when it is opened, so the page itself stays quick.
+var far=dlg.querySelector('[data-load]');if(!far){at();return true}
+fetch(far.dataset.load).then(function(r){if(!r.ok||r.redirected)throw 0;return r.text()}).then(function(h){if(dlg.dataset.id!==String(id)||!dlg.contains(far))return;var d=new DOMParser().parseFromString(h,'text/html'),c=d.querySelector('[data-tabs]');if(!c)throw 0;far.replaceWith(c);at()}).catch(function(){var s=far.querySelector('[role=status]');if(s)s.textContent='This didn’t open. Check the connection, then reload the page.'});return true}
+function tab(box,k){box.querySelectorAll('[data-panel]').forEach(function(p){p.hidden=p.dataset.panel!==k});box.querySelectorAll('[role=tab]').forEach(function(b){b.setAttribute('aria-selected',b.dataset.tab===k)})}
+document.addEventListener('click',function(e){var b=e.target.closest('[data-tab]');if(!b)return;var box=b.closest('[data-tabs]');tab(box,b.dataset.tab);if(b.dataset.kind){box.querySelector('[name=kind]').value=b.dataset.kind;plain(box)}});
+function plain(box){var f=box.querySelector('form.mail'),m=JSON.parse(f.dataset.emails)[box.querySelector('[name=kind]').value];f.elements.email_subject.value=m.subject;f.elements.email_body.value=m.body;box.querySelector('[data-panel=email] [data-said]').textContent=''}
+document.addEventListener('change',function(e){if(e.target.name==='kind'&&e.target.closest('[data-panel=email]'))plain(e.target.closest('[data-tabs]'))});
+// Fill in an enquiry from its emails, or write one. Either way the person reads it, then saves or copies it.
+function ask(b,url,data,done){var said=b.parentNode.querySelector('[data-said]');b.disabled=true;said.textContent='Reading…';fetch(url,{method:'POST',body:data}).then(function(r){if(!r.ok||r.redirected)throw 0;return r.json()}).then(function(j){said.textContent=done(j)}).catch(function(){said.textContent='That didn’t work. Try again in a moment.'}).then(function(){b.disabled=false})}
+document.addEventListener('click',function(e){var b=e.target.closest('[data-fill]');if(!b)return;var f=b.closest('form');
+ask(b,b.dataset.fill,new FormData(),function(j){if(!j.ok)return 'That didn’t work. Try again in a moment, or fill it in yourself.';var n=0,d=j.details;
+Object.keys(d).forEach(function(k){if(k==='activities'){f.querySelectorAll('[name=activities]').forEach(function(x){if(!x.checked&&d[k].indexOf(x.value)>=0){x.checked=true;x.closest('label').classList.add('new');n++}});return}
+var x=f.elements[k];if(!x||x.value||(k==='dates'||k==='nights')&&f.elements.start_on.value)return;x.value=d[k];if(x.value){x.classList.add('new');n++}});
+return n?n+(n===1?' thing':' things')+' filled in, outlined in orange. Check them, then save.':'Nothing new found in their emails.'})});
+document.addEventListener('click',function(e){var b=e.target.closest('[data-write]');if(!b)return;var box=b.closest('[data-panel]'),d=new FormData(),f=box.querySelector('form.mail');d.set('kind',box.querySelector('[name=kind]').value);
+ask(b,b.dataset.write,d,function(j){f.elements.email_subject.value=j.subject;f.elements.email_body.value=j.body;return j.plain?'This is the standard email. It couldn’t be fitted to their message this time.':/\[[^\]\n]+\]/.test(j.body)?'Written. Fill in the parts in [square brackets].':'Written. Read it before you use it.'})});
 document.addEventListener('click',function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;
 var b=e.target.closest('[data-pop]');if(!b)return;
 if(b.tagName==='TR'||b.classList.contains('tk')){if(e.target.closest('a:not(.rowlink),select,option,input,button,form,label,summary')||String(getSelection()))return;var k=b.querySelector('.rowlink');if(k)k.focus({preventScroll:true})}
@@ -97,7 +113,7 @@ if(show(b.dataset.pop,b.dataset.focus))e.preventDefault()});
 // The second request checks the answer came from Backstage and not from a sign-in page.
 function save(f,again){var said=f.querySelector('[role=status]')||document.querySelector('.bs-err');if(!said){said=document.createElement('div');said.className='bs-err';said.setAttribute('role','alert');document.body.appendChild(said)}
 if(again)said.textContent='Saving…';
-fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;if(again)try{sessionStorage.setItem('pop',L.pathname+' '+again)}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
+fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;var on=f.closest('[data-panel]');if(again||on)try{sessionStorage.setItem('pop',L.pathname+' '+(again||'')+' '+(on?on.dataset.panel:''))}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
 document.addEventListener('change',function(e){var f=e.target.form;if(f&&f.hasAttribute('data-auto'))save(f)});
 document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-quick')){e.preventDefault();save(e.target,dlg&&dlg.open&&dlg.dataset.id)}});
 // Email copy: put it on the clipboard, or open it in the person's own email program. Nothing is sent.
@@ -123,6 +139,6 @@ bd.classList.remove('busy');dlg.scrollTop=0;bd.querySelectorAll('.it').forEach(s
 }).catch(function(){h.textContent=was;bd.classList.remove('busy');var m=document.createElement('div');m.className='note addbad';m.setAttribute('role','alert');m.textContent='That didn’t go through. Check the connection and try again. If it happens again, reload the page.';bd.prepend(m)})});
 // Lists that fold remember whether they were open.
 document.querySelectorAll('details[data-keep]').forEach(function(d){try{var k='open '+d.dataset.keep,w=sessionStorage.getItem(k);if(w)d.open=w==='1';d.addEventListener('toggle',function(){try{sessionStorage.setItem(k,d.open?'1':'0')}catch(x){}})}catch(x){}});
-try{var s=(sessionStorage.getItem('pop')||'').split(' ');sessionStorage.removeItem('pop');if(s[0]===L.pathname&&show(s[1])){var o=dlg.querySelector('[role=status]');if(o)o.textContent='Saved.'}}catch(x){}
+try{var s=(sessionStorage.getItem('pop')||'').split(' ');sessionStorage.removeItem('pop');if(s[0]===L.pathname){var ok=function(box){var o=(s[2]&&box.querySelector('[data-panel='+s[2]+'] form.mail [role=status],[data-panel='+s[2]+'] form [role=status]:not([data-said])'))||box.querySelector('[role=status]:not([data-said])');if(o)o.textContent='Saved.'};if(s[1])show(s[1],'',s[2],function(){ok(dlg)});else if(s[2]){var pg=document.querySelector('main [data-tabs]');if(pg){tab(pg,s[2]);ok(pg)}}}}catch(x){}
 var q=new URLSearchParams(L.search).get('open');if(q&&show(q))history.replaceState(null,'',L.pathname);
 })();`;

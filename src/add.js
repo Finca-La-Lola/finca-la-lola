@@ -1,6 +1,7 @@
 // "Add something": type anything on the dashboard in plain words. It is sorted into tasks, focuses, events and so on,
 // shown on a page to check, and only saved when Jordan says so. New things don't go on the website, and nothing is sent.
 // Asking for a change to something already there is handled by change.js.
+import { asker } from './ai.js';
 import { esc, redirect } from './lib.js';
 import { STREAMS, ROLES, upsertPerson, addTimeline } from './people.js';
 import { KINDS, ensureOrganisation } from './bookings.js';
@@ -11,7 +12,6 @@ import { icon } from './icons.js';
 import { backLink, popup } from './ui.js';
 import { isDate, canChange, CHANGE_TYPES, resolveChange, changeCard, readCard, clashes, saveChange, undoChange, changeNotes, recordAt } from './change.js';
 
-const MODELS = ['@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 const MAX = 10;
 const today = () => new Date().toISOString().slice(0, 10);
 const insert = async (env, table, v) => { const k = Object.keys(v); return (await env.DB.prepare(`INSERT INTO ${table} (${k.join(', ')}) VALUES (${k.map(() => '?').join(', ')})`).bind(...Object.values(v)).run()).meta.last_row_id; };
@@ -139,19 +139,6 @@ Dates are YYYY-MM-DD, and "Friday" means the next one. Write in plain, short Bri
 The note:
 ${text}`;
 }
-function readJson(out) {
-  const r = out && (out.response ?? out.result?.response ?? out.choices?.[0]?.message?.content);
-  if (typeof r !== 'string') return r;
-  const m = r.match(/[[{][\s\S]*[\]}]/);
-  return m ? JSON.parse(m[0]) : null;
-}
-// Asks the AI, trying the next model if one fails or its answer can't be used.
-const asker = (env) => async (text, max, use = (x) => x) => {
-  if (env.AI) for (const model of MODELS) {
-    try { const x = use(readJson(await env.AI.run(model, { messages: [{ role: 'user', content: text }], max_tokens: max, temperature: 0.2 }))); if (x) return x; } catch (e) { /* try the next model */ }
-  }
-  return null;
-};
 const isChange = (x) => typeof x.change === 'string' && x.change.trim() && canChange(x.type);
 function readItems(j) {
   const items = Array.isArray(j) ? j : j && Array.isArray(j.items) ? j.items : j && j.type ? [j] : null;
