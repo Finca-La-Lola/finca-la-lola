@@ -1,6 +1,8 @@
 // Home "Waiting on you", Calendar, Listings and Documents. Money lives in finances.js.
 import { esc, html, redirect } from './lib.js';
-import { ensureOrganisation } from './bookings.js';
+import { ensureOrganisation, KINDS } from './bookings.js';
+import { EVENT_KINDS } from './events.js';
+import { typeIcon } from './icons.js';
 import { syncListing, dropListing, listingPlan } from './running.js';
 import { backLink, pill, popup, rowAttrs, rowLink, webLink } from './ui.js';
 import { storeFile, threadHtml, THREAD_CSS } from './correspondence.js';
@@ -54,9 +56,9 @@ export async function opsRoutes({ env, request, url, parts, method, email, layou
     const items = [];
     (await q1(env, 'SELECT id, title, kind, status, start_date, end_date, guests FROM bookings WHERE start_date <= ? AND COALESCE(end_date, start_date) >= ?', gridEnd, gridStart))
       .filter((b) => showCancelled || b.status !== 'cancelled')
-      .forEach((b) => items.push({ href: `/admin/bookings/${b.id}`, title: b.title, from: b.start_date, to: b.end_date && b.end_date > b.start_date ? addDays(b.end_date, -1) : b.start_date, cls: b.status === 'cancelled' ? 'cx' : b.status === 'provisional' ? 'prov' : ['rental', 'stay'].includes(b.kind) ? 'stay' : 'hire' }));
-    (await q1(env, "SELECT id, title_en, starts_on, ends_on, status FROM events WHERE starts_on IS NOT NULL AND starts_on <= ? AND COALESCE(ends_on, starts_on) >= ?", gridEnd, gridStart))
-      .forEach((e) => items.push({ href: `/admin/events/${e.id}`, title: e.title_en, from: e.starts_on, to: e.ends_on || e.starts_on, cls: 'ev' }));
+      .forEach((b) => items.push({ kind: b.kind, type: label(KINDS, b.kind), href: `/admin/bookings/${b.id}`, title: b.title, from: b.start_date, to: b.end_date && b.end_date > b.start_date ? addDays(b.end_date, -1) : b.start_date, cls: b.status === 'cancelled' ? 'cx' : b.status === 'provisional' ? 'prov' : ['rental', 'stay'].includes(b.kind) ? 'stay' : 'hire' }));
+    (await q1(env, "SELECT id, title_en, kind, starts_on, ends_on, status FROM events WHERE starts_on IS NOT NULL AND starts_on <= ? AND COALESCE(ends_on, starts_on) >= ?", gridEnd, gridStart))
+      .forEach((e) => items.push({ kind: e.kind, type: EVENT_KINDS[e.kind] || 'Event', href: `/admin/events/${e.id}`, title: e.title_en, from: e.starts_on, to: e.ends_on || e.starts_on, cls: 'ev' }));
     const prev = new Date(Date.parse(first + 'T12:00:00Z')); prev.setUTCMonth(prev.getUTCMonth() - 1);
     const next = new Date(Date.parse(first + 'T12:00:00Z')); next.setUTCMonth(next.getUTCMonth() + 1);
     const mk = (d) => d.toISOString().slice(0, 7);
@@ -65,19 +67,21 @@ export async function opsRoutes({ env, request, url, parts, method, email, layou
     for (let i = 0; i < 42; i++) {
       const d = addDays(gridStart, i);
       const here = items.filter((x) => x.from <= d && x.to >= d);
-      cells += `<div class="cal-d${d.slice(0, 7) !== m ? ' out' : ''}${d === t ? ' today' : ''}"><div class="cal-n">${Number(d.slice(8))}</div>${here.map((x) => `<a class="cal-i ${x.cls}" href="${x.href}" title="${esc(x.title || '')}">${esc(x.title || '')}</a>`).join('')}</div>`;
+      cells += `<div class="cal-d${d.slice(0, 7) !== m ? ' out' : ''}${d === t ? ' today' : ''}"><div class="cal-n">${Number(d.slice(8))}</div>${here.map((x) => `<a class="cal-i ${x.cls}" href="${x.href}" title="${esc([x.title, x.type].filter(Boolean).join(', '))}">${typeIcon(x.kind)}${esc(x.title || '')}</a>`).join('')}</div>`;
     }
+    const types = [...new Map(items.map((x) => [x.kind, x.type]))];
     const mName = new Date(first + 'T12:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     return layout('Calendar', 'calendar', email, `<style>
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal-h{font-size:12px;font-weight:600;color:#4a4a42;padding:4px}
 .cal-d{background:#fff;border:1px solid #e6e0c8;border-radius:8px;min-height:92px;padding:4px;overflow:hidden}.cal-d.out{opacity:.45}.cal-d.today{border-color:#A73E46;border-width:2px}
 .cal-n{font-size:12px;font-weight:600;margin-bottom:2px}.cal-i{display:block;font-size:11.5px;line-height:1.3;border-radius:4px;padding:2px 4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;color:#191919}
 .cal-i.stay{background:#dfe7d8}.cal-i.hire{background:#3B4E3E;color:#fff}.cal-i.ev{background:#F1DDA9}.cal-i.prov{background:#fff;border:1px dashed #3B4E3E}.cal-i.cx{background:#eee;text-decoration:line-through;color:#777}
-.cal-key{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin:8px 0 12px}.cal-key span{display:inline-flex;align-items:center;gap:5px}.cal-key i{display:inline-block;width:14px;height:10px;border-radius:3px}
+.cal-key{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;margin:0}.cal-key .i{margin-right:-5px}.cal-key span{display:inline-flex;align-items:center;gap:5px}.cal-key i{display:inline-block;width:14px;height:10px;border-radius:3px}
 @media(max-width:700px){.cal-d{min-height:64px}.cal-i{font-size:10px}}</style>
-<div class="top"><div><h1>Calendar</h1><p class="lead">Every booking, provisional hold and event. Check a week is free before replying to an enquiry.</p></div><a class="btn" href="/admin/bookings/new">Add a booking or hold</a></div>
+<div class="top"><div><h1>Calendar</h1><p class="lead">Every booking, provisional hold and event. Check a week is free before replying to an enquiry.</p></div><a class="btn i i-plus" href="/admin/bookings/new">Add a booking or hold</a></div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/calendar?m=${mk(prev)}${showCancelled ? '&cancelled=1' : ''}">‹ ${esc(prev.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }))}</a><h2 style="margin:0;min-width:180px;text-align:center">${esc(mName)}</h2><a class="btn2" href="/admin/calendar?m=${mk(next)}${showCancelled ? '&cancelled=1' : ''}">${esc(next.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }))} ›</a><a href="/admin/calendar" style="font-size:13px">Today</a><a href="/admin/calendar?m=${m}${showCancelled ? '' : '&cancelled=1'}" style="font-size:13px;margin-left:auto">${showCancelled ? 'Hide' : 'Show'} cancelled</a></div>
 <div class="cal-key"><span><i style="background:#dfe7d8"></i>Stays and rentals</span><span><i style="background:#3B4E3E"></i>Hire and retreats</span><span><i style="background:#F1DDA9"></i>Events</span><span><i style="border:1px dashed #3B4E3E"></i>Provisional hold</span></div>
+${types.length ? `<div class="cal-key">${types.map(([k, l]) => `<span>${typeIcon(k)}${esc(l)}</span>`).join('')}</div>` : ''}
 <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="cal-h">${d}</div>`).join('')}${cells}</div>`);
   }
 
@@ -135,10 +139,10 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 <label>Cost (€)<input name="cost_eur" value="${esc(l.cost_eur ?? '')}"></label><label>Cost is<select name="cost_period">${opts(PERIODS, l.cost_period || '')}</select></label>
 <label class="wide">Words that mark its enquiries (| between)<input name="match_words" value="${esc(l.match_words || '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(l.notes || '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>
 ${id !== 'new' ? `${await listingPlan(env, l)}<section class="panel" id="emails"><h2 style="margin:0 0 8px">Emails</h2>${msgs.length ? threadHtml(msgs, lfiles) : '<p class="lead" style="margin:0">No emails filed here yet.</p>'}</section>
 <section class="panel" id="documents"><h2 style="margin:0 0 8px">Documents</h2>${lfiles.filter((x) => !x.message_id).map((x) => `<div style="padding:4px 0"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'Document')}</a></div>`).join('') || '<p class="lead" style="margin:0 0 8px">None yet.</p>'}
-<form method="post" action="/admin/listings/${id}/doc" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><input type="file" name="file" required><input name="title" placeholder="Title (optional)"><button class="btn2" type="submit">Upload</button></form></section>` : ''}`);
+<form method="post" action="/admin/listings/${id}/doc" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><input type="file" name="file" required><input name="title" placeholder="Title (optional)"><button class="btn2 i i-upload" type="submit">Upload</button></form></section>` : ''}`);
     }
     const t = today();
     const rows = all.filter((l) => (l.kind || 'listing') === kindQ).map((l) => ({ ...l, ...count(l) }));
@@ -151,7 +155,7 @@ ${id !== 'new' ? `${await listingPlan(env, l)}<section class="panel" id="emails"
       body: `<form class="set" method="post" action="/admin/listings/${l.id}" data-quick><input type="hidden" name="quick" value="1"><input type="hidden" name="kind" value="${kindQ}"><label>Status<select name="status">${opts(LSTATUS, l.status)}</select></label><div class="go" style="align-self:end"><button class="btn">Save</button><span role="status" style="font-size:13px"></span></div></form>` });
     const isPress = kindQ === 'press';
     return layout(isPress ? 'Press & promotion' : 'Listings & platforms', isPress ? 'listings_press' : 'listings', email, `
-<div class="top"><div><h1>${isPress ? 'Press & promotion' : 'Listings & platforms'}</h1><p class="lead">${isPress ? 'Magazines, papers, newsletters and promoters: who they reach, what they cost and where we stand with each.' : 'Where enquiries come from. The ones we are live on, the ones we are setting up, and a long list of others to try.'}</p></div><a class="btn" href="/admin/listings/new?kind=${kindQ}">Add ${isPress ? 'a contact' : 'a platform'}</a></div>
+<div class="top"><div><h1>${isPress ? 'Press & promotion' : 'Listings & platforms'}</h1><p class="lead">${isPress ? 'Magazines, papers, newsletters and promoters: who they reach, what they cost and where we stand with each.' : 'Where enquiries come from. The ones we are live on, the ones we are setting up, and a long list of others to try.'}</p></div><a class="btn i i-plus" href="/admin/listings/new?kind=${kindQ}">Add ${isPress ? 'a contact' : 'a platform'}</a></div>
 ${isPress ? keys([[rows.filter((l) => l.status === 'live').length, 'Running now'], [rows.filter((l) => ['applied', 'approached'].includes(l.status)).length, 'Talking to them'], [rows.filter((l) => l.status === 'to_try').length, 'Ideas to try']]) : keys([[rows.filter((l) => l.status === 'live').length, 'Live'], [rows.filter((l) => ['applied', 'approached'].includes(l.status)).length, 'Setting up'], [rows.filter((l) => l.status === 'to_try').length, 'To try'], [rows.filter((l) => l.renews_on && l.renews_on >= t && l.renews_on <= addDays(t, 60)).length, 'Renewing in 60 days'], [rows.reduce((a, l) => a + l.n, 0), 'Enquiries traced']])}
 ${GROUPS.map(([h, sts]) => { const list = rows.filter((l) => sts.includes(l.status)).sort((a, b) => (b.n || 0) - (a.n || 0) || String(a.platform).localeCompare(b.platform)); return list.length ? `<section class="panel"><h2 style="margin:0 0 8px">${esc(h)} <span style="font-size:15px;color:#4a4a42">(${list.length})</span></h2>${table(list)}</section>` : ''; }).join('')}${rows.map(pop).join('')}`);
   }
@@ -197,20 +201,20 @@ ${GROUPS.map(([h, sts]) => { const list = rows.filter((l) => sts.includes(l.stat
 ${backLink('/admin/documents', 'All documents')}
 <div class="top"><div><h1>${esc(d.title || 'New document')}</h1><p class="lead">${esc(label(DCATS, d.category))}${d.renews_on ? ' · renews or expires ' + esc(fmt(d.renews_on)) : ''}</p></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
-${id !== 'new' ? `<section class="panel"><h2 style="margin:0 0 8px">Files</h2>${fl.map((x) => `<div style="padding:4px 0"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">📄 ${esc(x.title || x.filename || 'File')}</a> <span style="font-size:13px;color:#4a4a42">${esc(String(x.created_at || '').slice(0, 10))}</span></div>`).join('') || '<p class="lead" style="margin:0 0 8px">No files yet.</p>'}
-<form method="post" action="/admin/documents/${id}/file" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><input type="file" name="file" required><input name="title" placeholder="Title or version (optional)"><button class="btn2" type="submit">Upload</button></form></section>` : ''}
+${id !== 'new' ? `<section class="panel"><h2 style="margin:0 0 8px">Files</h2>${fl.map((x) => `<div style="padding:4px 0"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'File')}</a> <span style="font-size:13px;color:#4a4a42">${esc(String(x.created_at || '').slice(0, 10))}</span></div>`).join('') || '<p class="lead" style="margin:0 0 8px">No files yet.</p>'}
+<form method="post" action="/admin/documents/${id}/file" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><input type="file" name="file" required><input name="title" placeholder="Title or version (optional)"><button class="btn2 i i-upload" type="submit">Upload</button></form></section>` : ''}
 <form class="edit panel" method="post" action="/admin/documents/${id}" enctype="multipart/form-data">
 <label>Title<input name="title" value="${esc(d.title || '')}" required></label><label>Section<select name="category">${opts(DCATS, d.category)}</select></label>
 <label>For<select name="company">${opts(COS, d.company || '')}</select></label><label>Renews or expires on<input name="renews_on" type="date" value="${esc(d.renews_on || '')}"></label>
 <label class="wide">Link (if it lives somewhere else, e.g. Google Drive)<input name="link" value="${esc(d.link || '')}" placeholder="https://…"></label>
 <label class="wide">Notes (reference numbers, what it's for, who to contact)<textarea name="notes" rows="5">${esc(d.notes || '')}</textarea></label>
 ${id === 'new' ? '<label class="wide">File (optional)<input type="file" name="file"></label>' : ''}
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${id !== 'new' ? '<button class="btn-del" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this document and its files? This cannot be undone.\')" style="margin-left:auto">Delete</button>' : ''}</div></form>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this document and its files? This cannot be undone.\')" style="margin-left:auto">Delete</button>' : ''}</div></form>
 ${dmsgs.length ? `${THREAD_CSS}<section class="panel"><h2 style="margin:0 0 8px">Emails</h2>${threadHtml(dmsgs, fl)}</section>` : ''}`);
     }
     const t = today(), renews = (d) => (d.renews_on ? pill(d.renews_on < t ? 'act' : d.renews_on <= addDays(t, 90) ? 'wait' : 'off', (d.renews_on < t ? 'Was due ' : 'Renews ') + fmt(d.renews_on)) : '');
     return layout('Documents', 'documents', email, `
-<div class="top"><div><h1>Documents</h1><p class="lead">Company papers, the visa application, contract templates, policies, licences and insurance, in one private place. Files are only ever served through Backstage.</p></div><a class="btn" href="/admin/documents/new">Add a document</a></div>
+<div class="top"><div><h1>Documents</h1><p class="lead">Company papers, the visa application, contract templates, policies, licences and insurance, in one private place. Files are only ever served through Backstage.</p></div><a class="btn i i-plus" href="/admin/documents/new">Add a document</a></div>
 ${keys([[docs.length, 'Documents'], [docs.filter((d) => d.renews_on && d.renews_on >= t && d.renews_on <= addDays(t, 90)).length, 'Renewing in 90 days'], [docs.filter((d) => d.renews_on && d.renews_on < t).length, 'Past their date']])}
 ${DCATS.map(([k, l]) => { const list = docs.filter((d) => d.category === k); return `<section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0">${esc(l)}</h2><a href="/admin/documents/new?category=${k}" style="font-size:13px">Add</a></div>${list.length ? `<div class="tablebox" style="margin-top:8px"><table class="list"><thead><tr><th>Document</th><th>For</th><th>Renews</th><th>File</th></tr></thead><tbody>${list.map((d) => `<tr${rowAttrs(d.id)}><td>${rowLink(d.id, `/admin/documents/${d.id}`, d.title)}${d.notes ? `<span class="sub">${esc(String(d.notes).slice(0, 110))}</span>` : ''}</td><td>${esc(label(COS, d.company || ''))}</td><td>${renews(d)}</td><td>${d.first_file ? `<a href="/admin/file/${d.first_file}" target="_blank" rel="noopener">Open</a>${d.n_files > 1 ? ` <span style="font-size:13px">+${d.n_files - 1}</span>` : ''}` : d.link ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">Link</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="lead" style="margin:6px 0 0;font-size:14px">Nothing here yet.</p>'}</section>`; }).join('')}${docs.map((d) => popup({ id: d.id, title: d.title, sub: label(DCATS, d.category), pills: renews(d), href: `/admin/documents/${d.id}`, open: 'Open the document page', notes: d.notes, rows: [['For', esc(label(COS, d.company || ''))], ['Files', d.first_file ? `<a href="/admin/file/${d.first_file}" target="_blank" rel="noopener">Open the first file</a>${d.n_files > 1 ? `, ${d.n_files} in all` : ''}` : ''], ['Link', webLink(d.link, 'Open the link')]] })).join('')}`);
   }

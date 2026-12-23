@@ -1,6 +1,7 @@
 // The Events list: photo, dates, status and a link to each event's page. Adding and editing use the shared form in admin.js.
 import { esc, redirect } from './lib.js';
 import { dmy, pill, popup, rowAttrs, rowLink, webLink } from './ui.js';
+import { typeIcon } from './icons.js';
 
 // [stored word, label, colour]
 export const EVENT_STATUS = [['idea', 'Idea', 'off'], ['planned', 'Planned', 'wait'], ['confirmed', 'Confirmed', 'good'], ['on hold', 'On hold', 'off'], ['past', 'Past', 'info'], ['cancelled', 'Cancelled', 'act']];
@@ -9,7 +10,7 @@ const OFF_SITE = ['idea', 'on hold', 'past'];
 export const offSite = (e) => OFF_SITE.includes(e.status || '');
 export const OFF_SITE_SQL = OFF_SITE.map((s) => `'${s}'`).join(',');
 
-const KINDS = { festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+export const EVENT_KINDS = { festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
 const tone = (s) => (EVENT_STATUS.find((x) => x[0] === s) || ['', '', 'off'])[2];
 // "22 to 23 May 2027", or the words when there are no dates.
 export function eventDates(e) {
@@ -37,17 +38,17 @@ export async function eventsPage(env, email, url, layout) {
     if (!e.is_public) return '<span class="sm">Not on website</span>';
     if (offSite(e)) return `<span class="sm">Not shown while ${esc((EVENT_STATUS.find((x) => x[0] === e.status) || [])[1] || '')}</span>`;
     const own = pages.has(e.page_slug), slug = own ? e.page_slug : 'events', draft = pages.get(slug) !== 'live';
-    return `<a href="/${draft ? 'preview' : 'live'}/${esc(encodeURIComponent(slug))}" target="_blank" rel="noopener">${own ? 'Its page' : 'Events page'}<span class="sr"> for ${esc(e.title_en)}, opens in a new tab</span> ↗</a>${draft ? '<span class="sub">Draft</span>' : ''}`;
+    return `<a href="/${draft ? 'preview' : 'live'}/${esc(encodeURIComponent(slug))}" target="_blank" rel="noopener">${own ? 'Its page' : 'Events page'}<span class="sr"> for ${esc(e.title_en)}, opens in a new tab</span></a>${draft ? '<span class="sub">Draft</span>' : ''}`;
   };
   const pic = (e, cls) => `background-image:url('/media/${encodeURI(e.photo).replace(/'/g, '%27')}')" class="${cls}"`;
   const thumb = (e) => (e.photo ? `<span style="${pic(e, 'eph')} aria-hidden="true"></span>` : `<a class="eph none" href="/admin/events/${e.id}" aria-label="Add a photo to ${esc(e.title_en)}">Add photo</a>`);
   const check = (e) => (e.check_note ? `<span class="chip check" title="${esc(e.check_note)}">To check</span>` : '');
-  const rows = list.map((e) => `<tr${rowAttrs(e.id)}><td><div class="evn">${thumb(e)}<div>${rowLink(e.id, `/admin/events/${e.id}`, e.title_en || 'No name')}<span class="sub">${esc([KINDS[e.kind] || e.kind, e.series].filter(Boolean).join(' · '))}</span></div></div></td><td>${esc(eventDates(e))}</td><td><form method="post" action="/admin/events/${e.id}" data-auto><input type="hidden" name="quick" value="1">${statusSelect(e, true)}</form></td><td>${site(e)}</td><td>${check(e)}</td></tr>`).join('');
+  const rows = list.map((e) => `<tr${rowAttrs(e.id)}><td><div class="evn">${thumb(e)}<div>${rowLink(e.id, `/admin/events/${e.id}`, e.title_en || 'No name')}<span class="sub">${typeIcon(e.kind)}${esc([EVENT_KINDS[e.kind] || e.kind, e.series].filter(Boolean).join(' · '))}</span></div></div></td><td>${esc(eventDates(e))}</td><td><form method="post" action="/admin/events/${e.id}" data-auto><input type="hidden" name="quick" value="1">${statusSelect(e, true)}</form></td><td>${site(e)}</td><td>${check(e)}</td></tr>`).join('');
   const pops = list.map((e) => popup({
-    id: e.id, title: e.title_en || 'No name', sub: [KINDS[e.kind] || e.kind, eventDates(e)].filter(Boolean).join(', '), pills: `${pill(tone(e.status), (EVENT_STATUS.find((x) => x[0] === e.status) || ['', e.status || 'No status'])[1])} ${check(e)}`,
+    id: e.id, icon: typeIcon(e.kind), title: e.title_en || 'No name', sub: [EVENT_KINDS[e.kind] || e.kind, eventDates(e)].filter(Boolean).join(', '), pills: `${pill(tone(e.status), (EVENT_STATUS.find((x) => x[0] === e.status) || ['', e.status || 'No status'])[1])} ${check(e)}`,
     rows: [['Website', site(e)], ['Dates on the website', esc(e.date_note)], ['With', esc(e.who)], ['Series', esc(e.series)], ['Tickets', webLink(e.ticket_url)], ['Price note', esc(e.price_note)], ['To check', esc(e.check_note)]],
     body: `${e.photo ? `<div style="${pic(e, 'ebig')} role="img" aria-label="Main photo"></div>` : ''}${e.summary_en ? `<div class="txt">${esc(e.summary_en)}</div>` : ''}
-<form class="set" method="post" action="/admin/events/${e.id}" data-quick><input type="hidden" name="quick" value="1"><label>Status${statusSelect(e)}</label><div class="go" style="align-self:end"><button class="btn">Save</button><span role="status" style="font-size:13px"></span></div></form>${e.photo ? '' : `<div><a class="btn2" href="/admin/events/${e.id}">Add photo</a></div>`}`,
+<form class="set" method="post" action="/admin/events/${e.id}" data-quick><input type="hidden" name="quick" value="1"><label>Status${statusSelect(e)}</label><div class="go" style="align-self:end"><button class="btn">Save</button><span role="status" style="font-size:13px"></span></div></form>${e.photo ? '' : `<div><a class="btn2 i i-plus" href="/admin/events/${e.id}">Add photo</a></div>`}`,
     href: `/admin/events/${e.id}`, open: 'Edit',
   })).join('');
   return layout('Events', 'events', email, `<style>
@@ -55,7 +56,7 @@ export async function eventsPage(env, email, url, layout) {
 .eph.none{display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2;color:#4a4a42;background:none;border:1px dashed #b9b08a;text-decoration:none;box-sizing:border-box}.eph.none:hover{background:#fff;border-color:#3B4E3E}
 .ebig{height:240px;border-radius:12px;background:#e6dcc0 center/cover}.list td{vertical-align:middle}.sm{font-size:13px;color:#4a4a42}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
-<div class="top"><div><h1>Events</h1><p class="lead">Our own events, hosted retreats, Holistic Holidays seasons and day events. Click a line for the summary.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/events${only ? '' : '?check=1'}">${only ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/events/new">Add an event</a></div></div>
+<div class="top"><div><h1>Events</h1><p class="lead">Our own events, hosted retreats, Holistic Holidays seasons and day events. Click a line for the summary.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/events${only ? '' : '?check=1'}">${only ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn i i-plus" href="/admin/events/new">Add an event</a></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <div class="panel tablebox"><table class="list"><thead><tr><th>Event</th><th>Dates</th><th>Status</th><th>Website</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5">Nothing here yet.</td></tr>'}</tbody></table></div>${pops}`);
 }

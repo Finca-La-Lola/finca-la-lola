@@ -199,12 +199,12 @@ ${where.length ? `<p class="lused" title="${esc(where.join(', '))}">Used: ${esc(
   }).join('');
   return `
 <div class="top"><div><h1>Photo library</h1><p class="lead">Search, tag and star your photos. Pages and spaces use the best photo with the right tags until you choose one.</p></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/media?csv=1">Download photo list</a><button type="button" class="btn" id="describeAll" data-pending="${pending}">${pending ? `Describe ${pending} photo${pending === 1 ? '' : 's'} automatically` : 'Describe all again'}</button><label class="tick" style="font-size:13px"><input type="checkbox" id="redo"> Redo ones already described (keeps descriptions you wrote yourself)</label></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2 i i-download" href="/admin/media?csv=1">Download photo list</a><button type="button" class="btn" id="describeAll" data-pending="${pending}">${pending ? `Describe ${pending} photo${pending === 1 ? '' : 's'} automatically` : 'Describe all again'}</button><label class="tick" style="font-size:13px"><input type="checkbox" id="redo"> Redo ones already described (keeps descriptions you wrote yourself)</label></div></div>
 ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
 <form class="panel" id="up" method="post" action="/admin/media" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end">
 <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Add photos<input type="file" name="files" accept="image/*" multiple required></label>
 <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600">Folder (optional)<select name="folder"><option value="other">No folder</option>${folders.filter((f) => f !== 'other').map((f) => `<option value="${esc(f)}">${esc(cap(f.replace(/-/g, ' ')))}</option>`).join('')}</select></label>
-<button class="btn" type="submit">Upload</button>
+<button class="btn i i-upload" type="submit">Upload</button>
 <span class="lead" id="upmsg" style="flex-basis:100%;margin:0">Big photos are made web-sized before uploading, then described automatically.</span>
 </form>
 <div class="panel lbar">
@@ -216,8 +216,8 @@ ${msg ? `<div class="note">${esc(msg)}</div>` : ''}
 <div class="ltagfilter" id="tf">${tags.map((t) => `<button type="button" data-t="${esc(t)}">${esc(cap(t))}</button>`).join('')}</div>
 </div>
 <div class="panel lbulk" id="bulk" hidden><b id="nsel">0 selected</b>
-<input id="btag" list="taglist" placeholder="Tag to add, e.g. plaza de tienta" aria-label="Tag to add to selected photos"><button type="button" class="btn" id="badd">Add tag</button>
-<button type="button" class="btn2" id="brem">Remove tag</button><button type="button" class="btn2" id="bfav">★ Favourite</button><button type="button" class="btn2" id="bclear">Clear selection</button></div>
+<input id="btag" list="taglist" placeholder="Tag to add, e.g. plaza de tienta" aria-label="Tag to add to selected photos"><button type="button" class="btn i i-plus" id="badd">Add tag</button>
+<button type="button" class="btn2 i i-bin" id="brem">Remove tag</button><button type="button" class="btn2" id="bfav">★ Favourite</button><button type="button" class="btn2" id="bclear">Clear selection</button></div>
 <datalist id="taglist">${tags.map((t) => `<option value="${esc(cap(t))}">`).join('')}</datalist>
 <div class="lgrid" id="grid">${cards || '<p>No photos yet.</p>'}</div>
 <dialog id="dlg" style="border:0;border-radius:14px;padding:0;max-width:880px;width:92vw">

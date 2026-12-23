@@ -39,7 +39,7 @@ export function testimonialsHtml(list, es, edit) {
 // ---------- Backstage ----------
 export const testimonialLinks = async (env, field, id) => {
   const rows = await all(env, `SELECT id, full_text, permission FROM testimonials WHERE ${field === 'booking_id' ? 'booking_id' : 'person_id'} = ? ORDER BY id`, id);
-  return `<section class="panel" style="margin-top:18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Testimonials</h2><a class="btn2" href="/admin/testimonials/new?${field === 'booking_id' ? 'booking' : 'person'}=${id}">Add a testimonial</a></div>${rows.map((t) => `<div style="border-top:1px solid #e6e0c8;padding:8px 0;margin-top:8px"><a href="/admin/testimonials/${t.id}">${esc(t.full_text.length > 120 ? t.full_text.slice(0, 118).trim() + '…' : t.full_text)}</a> ${chip(t.permission)}</div>`).join('')}</section>`;
+  return `<section class="panel" style="margin-top:18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Testimonials</h2><a class="btn2 i i-plus" href="/admin/testimonials/new?${field === 'booking_id' ? 'booking' : 'person'}=${id}">Add a testimonial</a></div>${rows.map((t) => `<div style="border-top:1px solid #e6e0c8;padding:8px 0;margin-top:8px"><a href="/admin/testimonials/${t.id}">${esc(t.full_text.length > 120 ? t.full_text.slice(0, 118).trim() + '…' : t.full_text)}</a> ${chip(t.permission)}</div>`).join('')}</section>`;
 };
 const chip = (p) => pill({ yes: 'good', no: 'off', asked: 'wait' }[p] || 'info', 'Permission: ' + label(PERMISSION, p));
 
@@ -104,7 +104,7 @@ export async function testimonialRoutes({ env, request, url, parts, method, emai
   const has = new Set(list.filter((t) => t.permission === 'yes' && !problem(t)).flatMap(pagesOf));
   const typed = [...new Set((await all(env, `SELECT page_slug FROM blocks WHERE is_hidden = 0 AND COALESCE(json_extract(CASE WHEN json_valid(draft_json) THEN draft_json END, '$.quote_en'), '') <> ''`)).map((r) => r.page_slug))].filter((s) => !has.has(s));
   const loaded = url.searchParams.get('loaded');
-  const up = `<form method="post" action="${BASE}/load" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><input type="file" name="file" accept=".json,application/json" required aria-label="Testimonials file" style="max-width:100%"><button class="btn2" type="submit">Load it</button></form>`;
+  const up = `<form method="post" action="${BASE}/load" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><input type="file" name="file" accept=".json,application/json" required aria-label="Testimonials file" style="max-width:100%"><button class="btn2 i i-upload" type="submit">Load it</button></form>`;
   const where = (t) => {
     const p = pagesOf(t).map((s) => title.get(s) || s).join(', ');
     if (!p) return 'Not chosen for any page';
@@ -113,7 +113,7 @@ export async function testimonialRoutes({ env, request, url, parts, method, emai
     return t.permission === 'yes' ? `On the website: ${p}` : `Waiting for a yes before it shows on: ${p}`;
   };
   return layout('Testimonials', 'testimonials', email, `
-<div class="top"><div><h1>Testimonials</h1><p class="lead">What people have said about the Finca, in their own words. Only the ones with a Yes can show on the website, in this order.</p></div><a class="btn" href="${BASE}/new">Add a testimonial</a></div>
+<div class="top"><div><h1>Testimonials</h1><p class="lead">What people have said about the Finca, in their own words. Only the ones with a Yes can show on the website, in this order.</p></div><a class="btn i i-plus" href="${BASE}/new">Add a testimonial</a></div>
 ${loaded != null ? `<div class="note" style="background:#dfe7d8">${Number(loaded) ? `Loaded ${Number(loaded)}. They all start as Not asked.` : 'Nothing new to load. They are all here already.'}</div>` : ''}${url.searchParams.get('err') ? '<div class="note" style="background:#f3d6d8">That file could not be read. It should be the testimonials file, ending in .json. Nothing has gone in.</div>' : ''}${url.searchParams.get('gone') ? '<div class="note" style="background:#dfe7d8">Removed.</div>' : ''}
 ${typed.length ? `<div class="note">These pages still have a quote typed in by hand, from before this section: ${typed.map((s) => `<a href="/admin/website?page=${esc(s)}">${esc(title.get(s) || s)}</a>`).join(', ')}. It is replaced as soon as you choose one here for that page.</div>` : ''}
 ${list.length ? `<nav class="pfilters" aria-label="Permission">${[['', 'All'], ...PERMISSION].map(([k, l]) => `<a href="${BASE}${k ? '?permission=' + k : ''}"${k === st ? ' class="on" aria-current="page"' : ''}>${l} (${k ? list.filter((t) => t.permission === k).length : list.length})</a>`).join('')}</nav>` : `<section class="panel"><h2>Start here</h2><p style="margin:0 0 12px">Load the file of testimonials from the old website, or add one by hand.</p>${up}</section>`}
@@ -156,7 +156,7 @@ ${input('event_name', 'Retreat or event, as shown on the website', 'e.g. Moving 
 <datalist id="tm-people">${people.map((p) => `<option value="${esc(`${p.n} (#${p.id})`)}">`).join('')}</datalist>
 <div class="wide" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><input type="hidden" name="photo" value="${esc(t.photo || '')}"><span id="tm-ph" style="width:72px;height:72px;border-radius:50%;background:#e6dcc0 center/cover"></span><button class="btn2" type="button" id="tm-pick">Choose a photo</button><button class="btn2" type="button" id="tm-none">No photo</button></div>
 <label class="wide">Notes, only seen here<textarea name="notes" rows="2">${esc(t.notes || '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${isNew ? '' : '<button class="btn-del" type="submit" name="delete" value="1" formnovalidate onclick="return confirm(\'Remove this testimonial? It also comes off the website.\')" style="margin-left:auto">Remove</button>'}</div></form>
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${isNew ? '' : '<button class="btn-del i i-bin" type="submit" name="delete" value="1" formnovalidate onclick="return confirm(\'Remove this testimonial? It also comes off the website.\')" style="margin-left:auto">Remove</button>'}</div></form>
 <dialog id="tm-d" style="width:min(900px,94vw);max-height:86vh;border:0;border-radius:14px;padding:18px"><div style="display:flex;gap:10px;margin-bottom:12px"><input type="search" placeholder="Search photos" aria-label="Search photos" style="flex:1;min-width:0"><button class="btn2" type="button" id="tm-x">Close</button></div><div id="tm-g" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px"></div></dialog>
 <script>${CLIENT}</script>`);
 }
