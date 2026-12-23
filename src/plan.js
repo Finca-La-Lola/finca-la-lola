@@ -1,5 +1,6 @@
 // Marketing > Plan: campaigns, a weekly calendar, posts, jobs and costs, all changed on the page.
 // Jobs are ordinary Tasks (area = marketing) and costs are Running Costs (source = campaign), so nothing is kept twice.
+import { dmy } from './ui.js';
 import { taskLine, taskPopup, TASK_CSS } from './tasks.js';
 import { esc, html, redirect } from './lib.js';
 
@@ -60,7 +61,7 @@ export async function marketingPanel(env, back = '/admin') {
   const line = (main, side, late) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e6e0c8"><span>${main}</span><span style="font-size:13px;white-space:nowrap;${late ? 'color:#A73E46;font-weight:600' : ''}">${side}</span></div>`;
   const job = (j) => taskLine(j, back, j.who ? `<span class="more">${esc(j.who)}</span>` : '');
   const about = (e) => {
-    const asked = [(LANES.find(([k]) => k === e.stream) || [])[1], e.dates, e.people && (/^\d+$/.test(e.people) ? e.people + ' people' : e.people), (e.channel || e.source) && 'came through ' + (e.channel || e.source)].filter(Boolean).join(', ');
+    const asked = [(LANES.find(([k]) => k === e.stream) || [])[1], String(e.dates || '').replace(/\b20\d\d-\d\d-\d\d\b/g, dmy), e.people && (/^\d+$/.test(e.people) ? e.people + ' people' : e.people), (e.channel || e.source) && 'came through ' + (e.channel || e.source)].filter(Boolean).join(', ');
     // The start of our last email, without the greeting.
     const said = String(e.body || '').replace(/^\s*(hi|hello|hey|dear|hola|good (morning|afternoon|evening))\b[^\n,!]{0,40}[,!\n]\s*/i, '').replace(/\s+/g, ' ').trim();
     return `<br><span style="font-size:13px;color:#4a4a42">${esc(asked)}${e.subject || said ? `${asked ? '.<br>' : ''}Last sent: ${esc([e.subject, said.length > 110 ? said.slice(0, 108).trim() + '…' : said].filter(Boolean).join('. '))}` : ''}</span>`;
