@@ -1,5 +1,6 @@
 // The public website renderer. Pages are built from blocks stored in D1.
 // mode 'draft' shows draft_json (dashboard preview); 'live' shows live_json (the real site).
+import { testimonialsFor, testimonialsHtml } from './testimonials.js';
 import { esc, FONTS } from './lib.js';
 import { pickBest, allMedia, QUICK_UPLOAD_JS } from './photos.js';
 
@@ -40,6 +41,9 @@ header.site nav a{color:${INK};text-decoration:none}
 .figs .g{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));text-align:center}
 .figs .g>div{padding:0 16px}.figs .g>div+div{border-left:2px solid ${Y}}
 .figs .n{font-family:'Cinzel Decorative',serif;font-size:44px}
+.tms{max-width:1200px;margin:0 auto;padding:88px 40px}.tms h2.serif.big{text-align:center;margin:0 0 40px}.tmg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+.tmq{margin:0;background:#F5EEDB;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px}.tmq blockquote{margin:0;font-size:18px;line-height:1.6}.tmq blockquote p{margin:0 0 12px}.tmq blockquote p:last-child{margin:0}.tmq figcaption{margin-top:auto;font-size:15px;display:flex;flex-direction:column;gap:2px;color:#4a4a42}.tmq figcaption b{color:#191919}.tph{width:72px;height:72px;border-radius:50%;background:#e6dcc0 center/cover}
+.tms.one{max-width:900px}.one .tmq{background:none;padding:0;text-align:center;align-items:center}.one .tmq blockquote{font-family:'Cinzel Decorative',serif;font-size:30px;line-height:1.35}@media(max-width:700px){.tms{padding:56px 20px}.one .tmq blockquote{font-size:23px}}
 .quote{max-width:900px;margin:0 auto;padding:96px 40px;text-align:center}
 .quote p{font-family:'Cinzel Decorative',serif;font-size:30px;line-height:1.35;margin:0}
 .cta{background:${Y}}
@@ -380,9 +384,14 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   const links = { '/retreats-here': '/retreats-here', '/host': '/host', '/stay': '/stay', '/rooms': '/rooms', '/holistic-holidays': '/holistic-holidays', '/rent': '/rent', '/retreats': '/retreats', '/events': '/events', '/contact': '/contact' };
   const link = (v) => links[v] || (/^\/[a-z0-9-]*$/.test(String(v || '')) ? v : '/contact');
   let body = '';
+  // Testimonials chosen for this page take the place of a typed-in quote. A page without one gets them before its last call to action.
+  const tms = await testimonialsFor(env, slug, es, media);
+  const showing = blocks.filter((b) => !b.is_hidden && (mode !== 'live' || b.data));
+  const spot = tms.length ? showing.find((b) => b.kind === 'quote') || showing.find((b) => b.kind === 'past') || showing.find((b) => ['cta', 'contact_cta', 'event_cta', 'friends'].includes(b.kind)) : null;
   for (const b of blocks) {
     if (b.is_hidden) continue;
     if (mode === 'live' && !b.data) continue;
+    if (b === spot && b.kind !== 'past') { body += testimonialsHtml(tms, es, edit); if (b.kind === 'quote') continue; }
     const d = b.data ? JSON.parse(b.data) : {};
     const T = makeT(b, d, lang, edit);
     if (b.kind === 'hero') {
@@ -423,7 +432,8 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Spaces in the dashboard: names, headlines, descriptions, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
     } else if (b.kind === 'past') {
       const evs = allEvents.filter((e) => e.status === 'past' && (!d.kind || d.kind.split(',').includes(e.kind)));
-      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="pastlist">${evs.map((e) => `<div class="prow"><small>${esc(e.date_note || e.starts_on || '')}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(e.who || '')}</span></div>`).join('')}</div>${d.quote_en ? `<blockquote class="pq">${T('span', 'quote')}<cite>${T('span', 'who')}</cite></blockquote>` : ''}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Past events come from Events in the dashboard (status: past).</p>' : ''}</section>`;
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="pastlist">${evs.map((e) => `<div class="prow"><small>${esc(e.date_note || e.starts_on || '')}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(e.who || '')}</span></div>`).join('')}</div>${d.quote_en && !tms.length ? `<blockquote class="pq">${T('span', 'quote')}<cite>${T('span', 'who')}</cite></blockquote>` : ''}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Past events come from Events in the dashboard (status: past).</p>' : ''}</section>`;
+      if (b === spot) body += testimonialsHtml(tms, es, edit);
     } else if (b.kind === 'options') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="opts">${[1, 2, 3].map((i) => { const f = d['f' + i] ? fact(d['f' + i]) : ''; return `<div class="opt opt${i}">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}<strong>${esc(f || (es ? 'Precio a consultar' : 'Ask us for a price'))}</strong></div>`; }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Prices come from House info (Prices). Empty ones show "Ask us for a price".</p>' : ''}</section>`;
     } else if (b.kind === 'steps') {
@@ -602,6 +612,7 @@ ${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}
       body += `<section id="friends" class="friends"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><form class="fform" data-friends="1"><span class="fbadge" aria-hidden="true"><b>10%</b>${es ? 'en 2027' : 'off 2027'}</span><b class="serif ftitle">${es ? 'Únete gratis' : 'Join for free'}</b><span class="fsub">${es ? 'Te enviamos tu código al momento.' : 'Your code arrives straight away.'}</span><div class="frow2"><label>${es ? 'Nombre' : 'First name'}<input name="name" autocomplete="given-name" placeholder="${es ? 'Tu nombre' : 'Your name'}"></label><label>Email<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label></div><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><label class="consent"><input type="checkbox" name="consent" value="1" required> <span>${T('span', 'consent')}</span></label><button class="btn fsend" type="submit">${T('span', 'btn')}</button><p class="fmsg" role="status"></p><span class="fz" aria-hidden="true"><i></i><i></i></span></form></div></section>`;
     }
   }
+  if (tms.length && !spot && body) body += testimonialsHtml(tms, es, edit);
   if (!blocks.length) body = `<section class="wrap"><h1 class="serif big">${esc(page.title_en)}</h1><p>This page has not been built yet.</p></section>`;
   else if (!body && mode === 'live') body = `<section class="wrap"><h1 class="serif big">${esc(page.title_en)}</h1><p>Nothing on this page has been published yet. Press Publish on it in Edit mode to see it here.</p></section>`;
   let editBar = '';
