@@ -4,6 +4,7 @@ import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { ICON_CSS } from './icons.js';
+import { addBox, addRoutes } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
@@ -302,7 +303,7 @@ async function home(env, email, url) {
   }
   const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
-  const waiting = await adminPanel(env) + await marketingPanel(env) + await waitingPanel(env);
+  const waiting = await addBox(env, url) + await adminPanel(env) + await marketingPanel(env) + await waitingPanel(env);
   return layout('Dashboard', 'home', email, `
 <div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn i i-edit" href="/admin/website">Edit the website</a></div>
 ${waiting}
@@ -406,6 +407,7 @@ export async function handleAdmin(request, env, url, email) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }
+  if (section === 'add') return addRoutes({ env, request, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'marketing') return planRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
