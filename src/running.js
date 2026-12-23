@@ -157,8 +157,8 @@ export async function runningPage({ env, rows, y, url, email, layout, tabs, pick
   const upload = post('upload', `<input type="hidden" name="year" value="${y}"><input type="file" name="file" accept=".json,application/json" required style="max-width:100%" aria-label="Starting figures file"><button class="btn2" type="submit">Load it</button>`, ' enctype="multipart/form-data"');
   const added = url.searchParams.get('added'), err = url.searchParams.get('err');
   return layout('Running Costs', 'finances_running', email, `${css}${CSS}
-<div class="top"><div><h1>Running Costs</h1><p class="lead">${planning ? `What ${y} needs, month by month. Change anything and the totals move straight away.` : `What ${y} really cost to run, month by month.`} All before IVA.</p></div>${picker}</div>
-<div class="top" style="align-items:center">${tabs}${planning ? '' : `<a class="btn" href="/admin/finances/running?year=${yr + 1}">Plan ${yr + 1}</a>`}</div>
+${tabs}
+<div class="top"><div><h1>Running Costs</h1><p class="lead">${planning ? `What ${y} needs, month by month. Change anything and the totals move straight away.` : `What ${y} really cost to run, month by month.`} All before IVA.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${planning ? '' : `<a class="btn" href="/admin/finances/running?year=${yr + 1}">Plan ${yr + 1}</a>`}${picker}</div></div>
 ${err ? `<div class="note" style="background:#f3d6d8">${esc(err)} Nothing has gone in.</div>` : ''}${added ? `<div class="note" style="background:#dfe7d8">${Number(added) ? esc(Number(added)) + ' costs loaded.' : 'Nothing new to load.'} Any that were already here were left alone.</div>` : ''}
 ${planning && !items.length ? `<section class="panel"><h2>Start the ${y} plan</h2><p style="margin:0 0 12px">Load the starting figures file from the Finance chat, or add costs one at a time below.</p>${upload}${has(yr - 1) ? `<div style="margin-top:12px">${post('next', `<input type="hidden" name="year" value="${yr - 1}"><button class="btn2" type="submit">Start from the ${yr - 1} plan</button>`)}</div>` : ''}</section>` : ''}
 <section class="panel" id="rc-tot"></section>

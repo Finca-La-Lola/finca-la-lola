@@ -245,13 +245,13 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   const ld = (url.searchParams.get('loaded') || '').split(',').map(Number), err = url.searchParams.get('err');
   const i = years.indexOf(y);
   return layout('Marketing plan', 'marketing', email, `${CSS}
+<nav class="pgbar pgtabs pl-t noprint" aria-label="Plan">${[['overview', 'Overview'], ['campaigns', 'Campaigns'], ['calendar', 'Calendar'], ['targets', 'Targets'], ['posts', 'Posts'], ['notes', 'Aim & notes']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}<span id="pl-s" aria-live="polite">Saved</span></nav>
 <div class="top"><div><h1>Marketing plan</h1><p class="lead">Campaigns, what happens each week, posts and costs. Change anything here and it saves itself.</p></div>
 <form class="yr" method="get" action="/admin/marketing">${years[i - 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i - 1]}" aria-label="Year before">‹</a>` : ''}<select name="year" aria-label="Year" onchange="this.form.submit()">${years.map((v) => `<option${v === y ? ' selected' : ''}>${v}</option>`).join('')}</select>${years[i + 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i + 1]}" aria-label="Year after">›</a>` : ''}</form></div>
 ${err ? `<div class="note" style="background:#f3d6d8">${esc(err)} Nothing has gone in.</div>` : ''}${ld.length === 5 && ld.every(Number.isFinite) ? `<div class="note" style="background:#dfe7d8">${ld.some(Boolean) || url.searchParams.get('changed') ? `Loaded: ${ld[0]} campaigns, ${ld[1]} weeks, ${ld[2]} jobs, ${ld[3]} posts and ${ld[4]} costs.` : 'Nothing new to load.'} Anything already here was left alone.${Number(url.searchParams.get('changed')) ? ` ${Number(url.searchParams.get('changed'))} corrections made to wording and jobs.` : ''}${url.searchParams.get('kept') ? ` These have been edited, so their wording was not changed: ${esc(url.searchParams.get('kept'))}.` : ''}</div>` : ''}
-${await marketingPanel(env, `/admin/marketing?year=${y}`)}
+<div id="pl-week">${await marketingPanel(env, `/admin/marketing?year=${y}`)}</div>
 ${empty ? `<section class="panel"><h2>Start the ${y} plan</h2><p style="margin:0 0 12px">Load the plan file from the Marketing chat, or start with a campaign below.</p>${up}</section>` : ''}
 <div id="tg-top"></div>
-<nav class="pl-t" aria-label="Plan">${[['campaigns', 'Campaigns'], ['calendar', 'Calendar'], ['targets', 'Targets'], ['posts', 'Posts'], ['notes', 'Aim and notes']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}<span id="pl-s" aria-live="polite">Saved</span></nav>
 <div id="pl"></div>
 ${empty ? '' : `<details><summary style="cursor:pointer;font-size:14px">Load a plan file</summary><div style="margin-top:10px">${up}</div></details>`}
 <dialog id="pl-pick"><div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><input type="search" placeholder="Search photos: pool, Domo, food" aria-label="Search photos" style="flex:1"><button class="btn2" type="button" data-close>Close</button></div><div class="g"></div></dialog>
@@ -261,7 +261,7 @@ ${empty ? '' : `<details><summary style="cursor:pointer;font-size:14px">Load a p
 
 const CSS = `<style>
 .yr{display:flex;gap:6px;align-items:center}.yr select{font-size:18px;font-weight:700;padding:7px 10px}.sm{font-size:13px;color:#4a4a42}.neg{color:#A73E46}
-.pl-t{display:flex;gap:6px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:6;background:#F1EFDC;padding:8px 0}.pl-t button{font:inherit;font-size:14px;color:#191919;border:1px solid #ddd8bd;background:none;border-radius:8px;padding:7px 12px;cursor:pointer}.pl-t button.on{background:#fff;font-weight:700;border-color:#cfc8a6}#pl-s{margin-left:auto;font-size:13px;color:#4a4a42}#pl-s button{border:0;padding:0;text-decoration:underline;color:#A73E46}
+.pl-t{position:sticky;top:0;z-index:6;background:#F1EFDC;padding-top:8px}#pl-s{margin-left:auto;font-size:13px;color:#4a4a42}#pl-s button{border:0;padding:0;text-decoration:underline;color:#A73E46}
 #pl{display:flex;flex-direction:column;gap:16px}.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;flex:none}
 .cp>summary{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;cursor:pointer;list-style:none;align-items:start}.cp>summary::-webkit-details-marker,.it>summary::-webkit-details-marker{display:none}.cp>summary:before,.it>summary:before{content:'▸';color:#4a4a42}.cp[open]>summary:before,.it[open]>summary:before{content:'▾'}.cp h2{margin:0;font-size:21px}
 .res{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:14px 0;text-align:center;background:#f4efd8;border-radius:10px;padding:12px}.res b{display:block;font-size:20px}.res span{font-size:13px;color:#4a4a42}
@@ -272,7 +272,7 @@ const CSS = `<style>
 .wk{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px}.wk.now{border:2px solid #A73E46}.wk .d b{font-size:18px;display:block}.wf{display:grid;grid-template-columns:1fr 1fr;gap:14px}.wf>div>.t{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:4px}.wf textarea{width:100%;min-height:58px;resize:vertical;font-size:15px}.wf .mv{padding:0}.wf .mv button{width:26px;height:24px}
 .cs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.cs span{display:inline-flex;align-items:center;font-size:13px;background:#f4efd8;border-radius:999px;padding:3px 11px 3px 8px}.mg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:10px 0}.mg input{width:100%;min-width:0;padding:7px;text-align:right}.bad{border-color:#A73E46!important;background:#f3d6d8!important}
 .ph{width:110px;height:82px;border-radius:8px;background:#e6dcc0 center/cover}.th{width:44px;height:34px;border-radius:5px;background:#e6dcc0 center/cover;display:inline-block}
-#tg-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:14px}#tg-top:empty{display:none}#tg-top button{font:inherit;text-align:left;color:#191919;background:#FBFAF0;border:1px solid #ddd8bd;border-radius:12px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:3px}#tg-top button:hover{border-color:#A73E46}#tg-top b{font-size:22px}
+#tg-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:14px}#tg-top:empty,#tg-top[hidden]{display:none}#tg-top button{font:inherit;text-align:left;color:#191919;background:#FBFAF0;border:1px solid #ddd8bd;border-radius:12px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:3px}#tg-top button:hover{border-color:#A73E46}#tg-top b{font-size:22px}
 .pg{display:block;height:6px;border-radius:3px;background:#e6dcc0;overflow:hidden;margin:5px 0 3px}.pg i{display:block;height:100%;background:#3B4E3E;border-radius:3px}
 .yr-s{overflow-x:auto}.yr-g{min-width:760px;display:grid;grid-template-columns:190px minmax(0,1fr);row-gap:4px;align-items:center}.yr-m{display:grid}.yr-m button{font:inherit;font-size:14px;border:1px solid transparent;border-radius:8px;background:none;color:#191919;padding:6px 2px;cursor:pointer;text-align:center;line-height:1.2}.yr-m button small{display:block;font-size:11px;color:#4a4a42;min-height:14px}.yr-m button:hover{background:#f4efd8}.yr-m button.on{background:#3B4E3E;color:#fff}.yr-m button.on small{color:#fff}
 .yr-n{font:inherit;font-size:13px;text-align:left;border:0;background:none;color:#191919;cursor:pointer;padding:3px 8px 3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yr-n:hover{text-decoration:underline}.yr-b{position:relative;height:22px;background-size:var(--c) 100%;background-image:linear-gradient(90deg,#e6e0c8 1px,transparent 1px)}.yr-b i{position:absolute;top:4px;height:14px;border-radius:4px;min-width:6px}.yr-b u{position:absolute;top:0;bottom:0;width:2px;background:#A73E46}
@@ -284,7 +284,7 @@ const CSS = `<style>
 const CLIENT = String.raw`(function(){
 var D=JSON.parse(document.getElementById('pl-data').textContent),box=document.getElementById('pl');
 var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],C=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
-var LIST={campaign:D.campaigns,post:D.posts,job:D.jobs,cost:D.costs},open={},tab='campaigns',extra=0,month=null,T=D.targets,weekMap={};
+var LIST={campaign:D.campaigns,post:D.posts,job:D.jobs,cost:D.costs},open={},tab='overview',extra=0,month=null,T=D.targets,weekMap={};
 D.weeks.forEach(function(w){weekMap[w.week_on]=w});
 function E(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 function add(d,n){var x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
@@ -390,10 +390,10 @@ function typed(t){var w=t.closest('[data-tl]'),k=t.dataset.t,x=w.dataset.tl==='e
 if(['target','rate','start','expected'].indexOf(k)>=0){v=parse(v);t.classList.toggle('bad',v===null);if(v===null)return}x[k]=t.type==='date'?v||null:v;outs();save('targets:'+D.year)}
 
 function notes(){return '<section class="panel" data-plan><div class="f"><label class="w">The aim for '+D.year+'<textarea data-pk="aim">'+E(D.plan.aim)+'</textarea></label><label class="w">Notes: terms, budget rules, numbers to watch<textarea data-pk="notes" style="min-height:420px">'+E(D.plan.notes)+'</textarea></label></div></section>'}
-function draw(){topBar();document.querySelectorAll('.pl-t [data-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab)});
+function draw(){topBar();['pl-week','tg-top'].forEach(function(i){document.getElementById(i).hidden=tab!=='overview'});document.querySelectorAll('.pl-t [data-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab)});
 if(tab==='campaigns'){var pl=sum(D.costs.filter(function(c){return c.state==='planned'}).map(function(c){return sum(c.months)})),id=sum(D.costs.filter(function(c){return c.state==='idea'}).map(function(c){return sum(c.months)}));
 box.innerHTML='<div class="top" style="align-items:center"><div>'+(D.plan.aim?'<p style="margin:0;max-width:70ch">'+E(D.plan.aim)+'</p>':'')+'<p class="sm" style="margin:6px 0 0">Campaign costs planned: <b>'+eur(pl)+'</b>'+(id?', plus ideas worth '+eur(id):'')+', before IVA</p></div><button class="btn" type="button" data-new="campaign">Add a campaign</button></div>'+(D.campaigns.map(campCard).join('')||'<section class="panel"><p class="lead" style="margin:0">No campaigns yet.</p></section>')}
-else box.innerHTML=tab==='calendar'?calendar():tab==='targets'?targets():tab==='posts'?posts():notes()}
+else box.innerHTML=tab==='overview'?'':tab==='calendar'?calendar():tab==='targets'?targets():tab==='posts'?posts():notes()}
 
 // Saving. Saves to one thing go one after another, so an older save can never land on top of a newer one.
 var timers={},pending={},busy={},failed={};
@@ -427,7 +427,7 @@ if(ow.kind==='campaign'&&t.dataset.k!=='status')D.campaigns.sort(function(a,b){r
 if(t.type==='date'&&ow.kind==='campaign'||t.type!=='date'&&t.dataset.k!=='campaign_id'&&t.dataset.k!=='state')heads(ow);else draw()}});
 function copyText(s,b){navigator.clipboard.writeText(s).then(function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o},1400)},function(){prompt('Copy this:',s)})}
 document.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;var d=t.dataset,ow,x,w;
-if(d.tab){tab=d.tab;history.replaceState(null,'','#'+tab);draw();if(!t.closest('.pl-t'))document.querySelector('.pl-t').scrollIntoView();return}
+if(d.tab){tab=d.tab;history.replaceState(null,'','#'+tab);draw();scrollTo(0,0);return}
 if(d.retry!=null){Object.keys(failed).forEach(function(k){delete failed[k];save(k,1)});return}
 if(!box.contains(t))return;
 if(d.copy)return copyText(d.copy,t);
@@ -454,7 +454,7 @@ var dlg=document.getElementById('pl-pick'),target=null;
 function pick(p){target=p;var g=dlg.querySelector('.g'),s=dlg.querySelector('input');s.value='';g.textContent='Loading photos…';dlg.showModal();fetch('/api/admin/media').then(function(r){return r.json()}).then(function(d){g.textContent=d.items.length?'':'No photos yet. Add some in the Photo library first.';d.items.forEach(function(m){var b=document.createElement('button');b.type='button';b.title=m.caption_en||m.r2_key;b.setAttribute('aria-label',b.title);b.dataset.s=((m.caption_en||'')+' '+(m.tags||'')+' '+m.r2_key).toLowerCase();b.style.backgroundImage='url('+'/media/'+encodeURI(m.r2_key).replace(/[()]/g,escape)+')';b.onclick=function(){target.photo=m.r2_key;save('post:'+target.id,1);dlg.close();draw()};g.appendChild(b)})},function(){g.textContent='The photos could not be loaded.'})}
 dlg.querySelector('input').addEventListener('input',function(){var v=this.value.toLowerCase();[].forEach.call(dlg.querySelectorAll('.g button'),function(b){b.style.display=b.dataset.s.indexOf(v)<0?'none':''})});
 dlg.addEventListener('click',function(e){if(e.target===dlg||e.target.closest('[data-close]'))dlg.close()});
-var h=location.hash.slice(1);if(['campaigns','calendar','targets','posts','notes'].indexOf(h)>=0)tab=h;
-addEventListener('hashchange',function(){var h=location.hash.slice(1);if(['campaigns','calendar','targets','posts','notes'].indexOf(h)>=0){tab=h;draw()}});
+var h=location.hash.slice(1);if(['overview','campaigns','calendar','targets','posts','notes'].indexOf(h)>=0)tab=h;
+addEventListener('hashchange',function(){var h=location.hash.slice(1);if(['overview','campaigns','calendar','targets','posts','notes'].indexOf(h)>=0){tab=h;draw()}});
 draw();
 })();`;

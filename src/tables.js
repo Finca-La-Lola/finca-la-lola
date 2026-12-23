@@ -2,7 +2,7 @@
 export const YESNO = 'bool';
 export const TABLES = {
   rooms: {
-    title: 'Rooms and tents', single: 'room', section: 'finca', order: 'sort, id',
+    title: 'Rooms & tents', single: 'room', section: 'finca', order: 'sort, id',
     intro: 'Every room, bell tent and pitch. Prices before IVA. These feed the website, Beds24 and proposals.',
     list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'price_week', 'price_2weeks', 'photo', 'is_public', 'check_note'],
     fields: [
@@ -33,7 +33,7 @@ export const TABLES = {
   },
   activities: {
     title: 'Activities', single: 'activity', section: 'finca', cards: 'kind',
-    groups: [['workshop', 'Workshops and classes'], ['treatment', 'Treatments'], ['city', 'Cities and culture'], ['trip', 'Trips and days out'], ['food', 'Food and evenings']],
+    groups: [['workshop', 'Workshops & classes'], ['treatment', 'Treatments'], ['city', 'Cities & culture'], ['trip', 'Trips & days out'], ['food', 'Food & evenings']],
     order: "CASE kind WHEN 'workshop' THEN 0 WHEN 'treatment' THEN 1 WHEN 'city' THEN 2 WHEN 'trip' THEN 3 ELSE 4 END, sort, id",
     intro: 'Workshops, treatments, trips and evenings guests can add to their stay. These show on the website as pop-ups, and later get booked against guests.',
     list: ['name_en', 'kind', 'guide_price', 'duration', 'photo', 'is_public', 'check_note'],

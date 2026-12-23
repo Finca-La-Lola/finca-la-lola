@@ -1,7 +1,7 @@
 // Tasks: the full list, and the "Admin to do" box on the dashboard (tasks with area = 'admin').
 import { esc, redirect } from './lib.js';
 import { STREAMS } from './people.js';
-import { dmy } from './enquiries.js';
+import { dmy } from './ui.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s + 'T12:00:00Z')) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s;
