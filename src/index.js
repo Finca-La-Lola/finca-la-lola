@@ -6,6 +6,7 @@ import { saveSnapshot } from './snapshot.js';
 import { upsertPerson, addTimeline } from './people.js';
 import { campaignForTag } from './plan.js';
 import { receiveEmail } from './intake.js';
+import { claudePublic } from './claude.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -137,6 +138,9 @@ export default {
       if (!obj) return new Response('Not found', { status: 404 });
       return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
     }
+
+    // Claude's private connector. It has its own keys: see claude.js.
+    if (p === '/mcp' || p.startsWith('/mcp/') || p.startsWith('/.well-known/')) return (await claudePublic(request, env, url)) || new Response('Not found', { status: 404 });
 
     // Everything below shows drafts or changes data: signed-in people only.
     if (p === '/admin' || p.startsWith('/admin/') || p.startsWith('/api/admin/') || p.startsWith('/preview/') || p === '/live' || p.startsWith('/live/')) {

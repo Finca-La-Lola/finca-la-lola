@@ -8,7 +8,7 @@ import { num } from './projects.js';
 import { campaignOptions } from './plan.js';
 import { runningPage, runningPost } from './running.js';
 
-const GROUPS = [['event', 'Event or stay cost'], ['house', 'House running'], ['setup', 'House set-up (one-off)'], ['marketing', 'Marketing'], ['retainer', "Jordan's retainer"], ['travel', 'Travel'], ['admin', 'Admin'], ['development', 'Development']];
+export const GROUPS = [['event', 'Event or stay cost'], ['house', 'House running'], ['setup', 'House set-up (one-off)'], ['marketing', 'Marketing'], ['retainer', "Jordan's retainer"], ['travel', 'Travel'], ['admin', 'Admin'], ['development', 'Development']];
 const ALL_GROUPS = [['income', 'Money in'], ...GROUPS];
 const RUNNING = ['house', 'setup', 'marketing', 'retainer', 'travel', 'admin'];
 const TYPES = [['out', 'Money out'], ['in', 'Money in'], ['transfer', 'Transfer between our own accounts'], ['deposit', 'Deposit held'], ['unexplained', 'Unexplained money in'], ['aside', 'Set aside (not counted)']];
@@ -42,7 +42,7 @@ tr.tot td{font-weight:700;border-top:2px solid #cfc8a6}tr.big td{font-size:16px;
 </style>`;
 
 // ---------- Reading ----------
-async function load(env) {
+export async function load(env) {
   const rows = await all(env, `SELECT m.*, e.title_en AS event_name, p.name AS project_name, b.title AS booking_name, b.kind AS booking_kind FROM money m
     LEFT JOIN events e ON e.id = m.event_id LEFT JOIN projects p ON p.id = m.project_id LEFT JOIN bookings b ON b.id = m.booking_id ORDER BY m.on_date, m.id`);
   const files = await all(env, 'SELECT id, money_id, filename, title, r2_key FROM files WHERE money_id IS NOT NULL');
@@ -64,7 +64,7 @@ async function load(env) {
   }
   return rows;
 }
-function picture(rows) {
+export function picture(rows) {
   const c = rows.filter((r) => r.counts);
   const g = Object.fromEntries(ALL_GROUPS.map(([k]) => [k, sum(c.filter((r) => r.g === k))]));
   const running = RUNNING.reduce((a, k) => a + g[k], 0);
