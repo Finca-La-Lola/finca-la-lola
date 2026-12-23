@@ -2,6 +2,7 @@
 import { esc, html, redirect } from './lib.js';
 import { upsertPerson, addTimeline } from './people.js';
 import { campaignOptions } from './plan.js';
+import { testimonialLinks } from './testimonials.js';
 
 export const KINDS = [['stay', 'Stay (rooms or tents)'], ['rental', 'Whole-Finca rental'], ['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreat'], ['exclusive_hire', 'Exclusive hire'], ['retreat', 'Our own retreat'], ['event', 'Event or festival'], ['day_event', 'Day event'], ['other', 'Other']];
 const STATUS = [['provisional', 'Provisional hold'], ['confirmed', 'Confirmed'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
@@ -117,7 +118,7 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
   if (section === 'bookings') {
     if (method === 'POST' && id) {
       const f = await request.formData(); const g = (k) => String(f.get(k) || '').trim() || null;
-      if (f.get('delete') && id !== 'new') { await env.DB.prepare('DELETE FROM bookings WHERE id = ?').bind(id).run(); return redirect('/admin/bookings'); }
+      if (f.get('delete') && id !== 'new') { await env.DB.prepare('UPDATE testimonials SET booking_id = NULL WHERE booking_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM bookings WHERE id = ?').bind(id).run(); return redirect('/admin/bookings'); }
       let pid = Number(g('person_id')) || null;
       if (!pid && (g('name') || g('email'))) pid = await upsertPerson(env, { name: g('name'), email: g('email'), roles: 'guest', source: g('source') || 'added by hand' });
       const vals = [g('kind') || 'stay', g('title') || g('name'), pid, Number(g('enquiry_id')) || null, g('organisation'), g('source'), g('ref'), g('start_date'), g('end_date'), Number(g('guests')) || null, g('status') || 'confirmed', num(g('value_eur')), num(g('paid_eur')), g('notes'), Number(g('campaign_id')) || null];
@@ -156,7 +157,7 @@ ${p ? '' : '<label>Guest or organiser name<input name="name"></label><label>Thei
 <label>Organisation<input name="organisation" value="${esc(b.organisation || (p && p.organisation) || '')}"></label><label>Reference<input name="ref" value="${esc(b.ref || '')}"></label>
 <label>Value (€, before IVA)<input name="value_eur" value="${esc(b.value_eur ?? '')}"></label><label>Paid so far (€)<input name="paid_eur" value="${esc(b.paid_eur ?? '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(b.notes || '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn2" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>`);
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn2" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>${id === 'new' ? '' : await testimonialLinks(env, 'booking_id', id)}`);
     }
     const year = url.searchParams.get('year') || String(new Date().getFullYear());
     const st = url.searchParams.get('status') || '';

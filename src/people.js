@@ -3,6 +3,7 @@
 import { esc, html, json, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { campaignOptions } from './plan.js';
+import { testimonialLinks } from './testimonials.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
 // Relationship: who someone is to La Lola (stored in people.roles; several allowed).
@@ -207,6 +208,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       await env.DB.prepare('DELETE FROM messages WHERE person_id = ?').bind(id).run();
       await env.DB.prepare('DELETE FROM timeline WHERE person_id = ?').bind(id).run();
       await env.DB.prepare('UPDATE tasks SET person_id = NULL WHERE person_id = ?').bind(id).run();
+      await env.DB.prepare('UPDATE testimonials SET person_id = NULL WHERE person_id = ?').bind(id).run();
       await env.DB.prepare('DELETE FROM people WHERE id = ?').bind(id).run();
       return redirect('/admin/people?deleted=1');
     }
@@ -306,7 +308,7 @@ ${pev.map((e) => `<form method="post" action="/admin/people/${id}/event/${e.id}/
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
 ${r.lost_reason ? `<div class="meta">Why lost: ${esc(r.lost_reason)}</div>` : ''}${r.last_line ? `<div class="last">${esc(r.last_line)}</div>` : ''}</a>`).join('') || '<p class="lead">No enquiries yet.</p>'}</section>
-${pbooks.length ? `<section class="panel" id="bookings"><h2 style="margin:0 0 8px">Bookings</h2>${pbooks.map((b) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/bookings/${b.id}"><b>${esc(b.title || '')}</b></a> · ${esc(String(b.start_date || ''))}${b.end_date ? ' to ' + esc(b.end_date) : ''} · ${esc(b.source || '')} · ${esc(b.status || '')}</div>`).join('')}</section>` : ''}
+${id === 'new' ? '' : await testimonialLinks(env, 'person_id', id)}${pbooks.length ? `<section class="panel" id="bookings"><h2 style="margin:0 0 8px">Bookings</h2>${pbooks.map((b) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/bookings/${b.id}"><b>${esc(b.title || '')}</b></a> · ${esc(String(b.start_date || ''))}${b.end_date ? ' to ' + esc(b.end_date) : ''} · ${esc(b.source || '')} · ${esc(b.status || '')}</div>`).join('')}</section>` : ''}
 ${loose.length ? `<section class="panel" id="emails"><h2 style="margin:0 0 8px">Other emails</h2><p class="lead" style="margin-top:0">Emails not part of an enquiry.</p>${threadHtml(loose, pfiles)}</section>` : ''}
 ${pfiles.length ? docsHtml(pfiles, '/admin/people/' + id) : ''}
 <section class="panel" id="tasks"><h2 style="margin:0 0 8px">Tasks</h2>${tk.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:4px 0"><input type="hidden" name="back" value="/admin/people/${id}#tasks"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.due_on ? ' · by ' + esc(t.due_on) : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}
