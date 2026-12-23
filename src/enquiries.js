@@ -1,5 +1,6 @@
 // The Enquiries table: Hot, Warm or Cold, predicted income and the pop-up summary. The full enquiry page is in people.js.
 import { esc, redirect } from './lib.js';
+import { proposalStrip } from './proposals.js';
 import { BRIEF_CSS, briefOf, detailsFromForm, enquiryCard, enquiryLetters, eventBadge, eventName, priceList, worthText } from './brief.js';
 import { dmy, rowAttrs, rowLink } from './ui.js';
 import { STREAMS, STATUS } from './people.js';
@@ -99,9 +100,9 @@ function saidIn(body) {
 }
 // What the pop-up and the full page both show. page: true for the full page.
 export async function card(env, r, page) {
-  const [chances, letters] = await Promise.all([chancesOf(env), enquiryLetters(env, r)]), open = !['booked', 'closed'].includes(r.heat);
+  const [chances, letters, proposal] = await Promise.all([chancesOf(env), enquiryLetters(env, r), proposalStrip(env, r)]), open = !['booked', 'closed'].includes(r.heat);
   const said = (m, l, out) => `<section class="ebox"><h3>${l}${m ? `, ${dmy(m.sent_at)}` : ''}</h3>${m ? `${m.subject ? `<div style="font-size:13px">${esc(m.subject)}</div>` : ''}<div class="say${out ? ' out' : ''}" tabindex="0">${esc(saidIn(m.body)) || 'No text.'}</div>` : '<p class="enote">Nothing stored yet.</p>'}</section>`;
-  return enquiryCard(r, { prices: r.prices, letters, streams: STREAMS, statuses: STATUS, warmth: WARMTH, chances, pills: heatPill(r.heat) + (open ? statusPill(r.status) : ''), said: [said(r.lastIn || (r.message ? { sent_at: came(r), body: r.message } : null), 'Last from them'), said(r.lastOut, 'Last from us', true)] }, page);
+  return enquiryCard(r, { prices: r.prices, letters, proposal, streams: STREAMS, statuses: STATUS, warmth: WARMTH, chances, pills: heatPill(r.heat) + (open ? statusPill(r.status) : ''), said: [said(r.lastIn || (r.message ? { sent_at: came(r), body: r.message } : null), 'Last from them'), said(r.lastOut, 'Last from us', true)] }, page);
 }
 // Only the name is on the page. The rest is fetched when it is opened.
 const popup = (r) => `<template id="pop-${r.id}" data-wide><div class="ec" data-load="/admin/enquiries/${r.id}/card"><div class="ettl">${eventBadge(r.x)}<div style="flex:1"><h2 id="pop-h">${esc(r.pname || r.name || 'No name yet')}</h2><p role="status">Opening…</p></div><button class="btn2" type="button" data-close>Close</button></div><div><a class="btn2" href="/admin/enquiries/${r.id}">Full page</a></div></div></template>`;
