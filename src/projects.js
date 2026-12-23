@@ -1,5 +1,6 @@
 // Projects: works on the land and the house. Overview, and a page per project with quotes, milestones, budget, people and notes.
 // Private to Backstage: nothing here feeds the public site.
+import { backLink, pill } from './ui.js';
 import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
 import { storeFile, deleteFilesWhere } from './correspondence.js';
@@ -26,7 +27,7 @@ export const num = (s) => {
   return Number.isFinite(n) ? n : null;
 };
 const range = (lo, hi) => (lo == null && hi == null ? 'To quote' : lo == null || hi == null || lo === hi ? eur(lo ?? hi) : `${eur(lo)} to ${eur(hi)}`);
-const statusChip = (s) => `<span class="chip ${ACTIVE.includes(s) || s === 'done' ? 'pub' : s === 'paused' ? 'check' : 'hid'}">${esc(label(STATUS, s))}</span>`;
+const statusChip = (s) => pill({ quoting: 'wait', approved: 'good', underway: 'good', idea: 'info' }[s] || 'off', label(STATUS, s));
 const all = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()).results;
 
 // The estimate typed in, or the spread of the quotes when nothing is typed.
@@ -49,7 +50,7 @@ const CSS = `<style>
 .tl .nm{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tl .b{height:18px;border-radius:999px;background:#F0A33A}.tl .b.off{background:#F1DDA9;box-shadow:inset 0 0 0 1px #c9a85a}
 .tl .ev{height:18px;border-radius:6px;background:#3B4E3E}
 .two{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}.two>.a{flex:999 1 440px;min-width:0}.two>.b2{flex:1 1 300px;min-width:0}.col{display:flex;flex-direction:column;gap:20px}
-.panel>h2{margin:0 0 10px}.qt th{font-size:17px;color:#191919}.qt td:first-child{color:#4a4a42;width:150px}
+.panel>h2{margin:0 0 10px}.qt th{font-size:15px}.qt td:first-child{color:#4a4a42;width:150px}
 .inl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}.ln{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid #e6e0c8}
 .x{font:inherit;font-size:13px;background:none;border:0;color:#7a2a31;cursor:pointer;margin-left:auto;text-decoration:underline;padding:4px}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;font-size:15px}.kv span:nth-child(odd){color:#4a4a42}
@@ -238,8 +239,8 @@ async function projectPage(env, id, url, email, layout) {
 <label>Estimate, low (€ before IVA)<input name="est_low" value="${v('est_low')}"></label><label>Estimate, high (€ before IVA)<input name="est_high" value="${v('est_high')}"></label>
 <label>Starts<input name="start_on" type="date" value="${v('start_on')}"></label><label>Finishes<input name="end_on" type="date" value="${v('end_on')}"></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${isNew ? '' : `<button class="btn-del" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this project with its quotes, files, milestones and notes? Lines in Finances are kept. This cannot be undone.')" style="margin-left:auto">Delete</button>`}</div></form>`;
-  const back = '<a class="btn2" href="/admin/projects">All projects</a>';
-  if (isNew) return layout('New project', 'projects', email, `${CSS}<div class="top"><div><h1>New project</h1><p class="lead">A name is enough to start. Quotes, milestones and notes come once it is saved.</p></div>${back}</div>${form}`);
+  const back = backLink('/admin/projects', 'All projects');
+  if (isNew) return layout('New project', 'projects', email, `${CSS}${back}<div class="top"><div><h1>New project</h1><p class="lead">A name is enough to start. Quotes, milestones and notes come once it is saved.</p></div></div>${form}`);
 
   const qForm = (q) => `<form class="edit" method="post" enctype="multipart/form-data" action="${act}/quotes${q.id ? '/' + q.id : ''}" style="margin-top:12px">
 <label>Supplier<input name="supplier" value="${esc(q.supplier || '')}" required></label><label>Price before IVA (€)<input name="net_eur" value="${esc(q.net_eur ?? '')}"></label>
@@ -254,7 +255,8 @@ async function projectPage(env, id, url, email, layout) {
   const done = steps.filter((s) => s.done).length;
 
   return layout(p.name, 'projects', email, `${CSS}
-<div class="top"><div><p class="lead" style="margin:0 0 4px">${esc([p.year || 'No year set', p.priority ? label(PRIORITY, p.priority) + ' priority' : '', label(NEED, p.need)].filter(Boolean).join(' · '))}</p><h1>${esc(p.name)}</h1><p class="lead">${statusChip(p.status)} ${p.needed_for ? 'Needed for ' + esc(p.needed_for) : ''}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn2" type="button" onclick="print()">Print</button>${back}</div></div>
+${back}
+<div class="top"><div><p class="lead" style="margin:0 0 4px">${esc([p.year || 'No year set', p.priority ? label(PRIORITY, p.priority) + ' priority' : '', label(NEED, p.need)].filter(Boolean).join(' · '))}</p><h1>${esc(p.name)}</h1><p class="lead">${statusChip(p.status)} ${p.needed_for ? 'Needed for ' + esc(p.needed_for) : ''}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn2" type="button" onclick="print()">Print</button></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <section class="keys"><div><b style="font-size:22px;line-height:36px">${range(lo, hi)}</b><span>Estimate, before IVA</span></div><div><b>${quotes.length}</b><span>${chosen ? 'Quotes, ' + esc(chosen.supplier) + ' chosen' : 'Quotes'}</span></div><div><b style="font-size:22px;line-height:36px">${p.approved_eur == null ? 'Not set' : eur(p.approved_eur)}</b><span>Budget approved</span></div><div><b>${steps.length ? `${done} of ${steps.length}` : '0'}</b><span>Milestones done</span></div></section>
 <section class="panel" id="quotes"><h2>Quotes, side by side</h2>${quotes.length ? `<div class="tablebox"><table class="qt"><thead><tr><th></th>${quotes.map((q) => `<th>${esc(q.supplier)} ${q.chosen ? '<span class="chip pub">Chosen</span>' : ''}</th>`).join('')}</tr></thead><tbody>
@@ -267,13 +269,13 @@ ${qRow('Document', (q) => files.filter((x) => x.quote_id === q.id).map((x) => `<
 <section class="panel"><h2>Scope</h2><div style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px 12px;font-size:15px">${[['What', p.what], ['Why', p.why], ['Done looks like', p.done_when], ['Licence', p.licence], ['Who', p.who], ['Dates', [fmt(p.start_on), fmt(p.end_on)].filter(Boolean).join(' to ')]].map(([l, x]) => `<span style="color:#4a4a42">${l}</span><span style="white-space:pre-line">${x ? esc(x) : '<span style="color:#8a8570">Not set</span>'}</span>`).join('')}</div></section>
 <section class="panel" id="milestones"><h2>Milestones</h2>${steps.map((s) => `<div class="ln"><form method="post" action="${act}/steps/${s.id}"><button class="btn2" type="submit" style="padding:4px 10px">${s.done ? 'Done ✓' : 'Mark done'}</button></form><span style="${s.done ? 'text-decoration:line-through;color:#4a4a42' : ''}">${esc(s.title)}</span>${s.due_on ? `<span style="font-size:13px;${!s.done && s.due_on < today ? 'color:#A73E46;font-weight:600' : 'color:#4a4a42'}">${esc(fmt(s.due_on))}</span>` : ''}${del('steps/' + s.id, 'milestone')}</div>`).join('') || '<p class="lead">None yet.</p>'}
 <form class="inl" method="post" action="${act}/steps"><input name="title" placeholder="New milestone" required style="flex:1 1 200px"><input name="due_on" type="date" aria-label="Due date"><button class="btn2" type="submit">Add</button></form></section>
-<section class="panel" id="notes"><h2>Decisions and notes</h2><form class="inl" method="post" action="${act}/notes" style="margin:0 0 10px"><input name="text" placeholder="What was decided, or anything to remember" required style="flex:1 1 260px"><button class="btn2" type="submit">Add note</button></form>${notes.map((n) => `<div class="ln"><span style="font-size:13px;color:#4a4a42;white-space:nowrap">${esc(fmt(n.on_date))}</span><span>${esc(n.text)}</span>${del('notes/' + n.id, 'note')}</div>`).join('') || '<p class="lead">None yet.</p>'}</section>
+<section class="panel" id="notes"><h2>Decisions & notes</h2><form class="inl" method="post" action="${act}/notes" style="margin:0 0 10px"><input name="text" placeholder="What was decided, or anything to remember" required style="flex:1 1 260px"><button class="btn2" type="submit">Add note</button></form>${notes.map((n) => `<div class="ln"><span style="font-size:13px;color:#4a4a42;white-space:nowrap">${esc(fmt(n.on_date))}</span><span>${esc(n.text)}</span>${del('notes/' + n.id, 'note')}</div>`).join('') || '<p class="lead">None yet.</p>'}</section>
 </div><aside class="b2 col">
 <section class="panel"><h2>Budget</h2><div class="kv"><span>Estimate</span><span>${range(lo, hi)}</span><span>Approved</span><span>${p.approved_eur == null ? 'Not set' : eur(p.approved_eur)}</span><span>Chosen quote</span><span>${chosen && chosen.net_eur != null ? eur(chosen.net_eur) : 'None'}</span><span>Spent</span><b>${eur(spent)}</b><span>Still to pay</span><span>${eur(due)}</span></div>
 <p class="lead" style="font-size:13px">Spent and still to pay come from Finances, before IVA.</p><div class="noprint" style="margin-top:10px"><a href="${money.length ? '/admin/finances/lines' : '/admin/finances/new'}?project=${id}">${money.length ? `See ${money.length} line${money.length === 1 ? '' : 's'} in Finances` : 'Add a cost in Finances'}</a></div></section>
 <section class="panel" id="people"><h2>People</h2>${url.searchParams.get('who') ? '<div class="note">Pick someone from the list as you type. If they are missing, add them in People first.</div>' : ''}${people.map((x) => `<div class="ln"><span><a href="/admin/people/${x.person_id}"><b>${esc(x.name || x.email)}</b></a>${x.part ? ' · ' + esc(x.part) : ''}</span>${del('people/' + x.id, 'person from the project')}</div>`).join('') || '<p class="lead">Nobody linked yet.</p>'}
 <form class="inl" method="post" action="${act}/people"><input name="person" list="pplist" placeholder="Start typing a name" required autocomplete="off" style="flex:1 1 160px;min-width:0"><datalist id="pplist">${allPeople.map((x) => `<option value="${esc(x.name || x.email)} #${x.id}">`).join('')}</datalist><input name="part" placeholder="What they do on it" style="flex:1 1 160px;min-width:0"><button class="btn2" type="submit">Add</button></form></section>
-<section class="panel" id="files"><h2>Files and photos</h2>${files.filter((x) => !x.quote_id).map((x) => `<div class="ln"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'File')}</a></div>`).join('') || '<p class="lead">None yet.</p>'}
+<section class="panel" id="files"><h2>Files & photos</h2>${files.filter((x) => !x.quote_id).map((x) => `<div class="ln"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'File')}</a></div>`).join('') || '<p class="lead">None yet.</p>'}
 <form class="inl" method="post" action="${act}/files" enctype="multipart/form-data"><input type="file" name="file" required style="max-width:100%"><input name="title" placeholder="Title (optional)" style="flex:1 1 140px;min-width:0"><button class="btn2" type="submit">Upload</button></form></section>
 </aside></div>
 <h2 class="noprint">Edit the details</h2>${form}`);

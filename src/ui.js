@@ -1,0 +1,98 @@
+// The shared look of Backstage: back links, tabs along the top, lists with clickable lines, pop-up summaries, buttons and status pills.
+import { esc } from './lib.js';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const dmy = (d) => { const s = String(d || '').slice(0, 10), x = new Date(s + 'T12:00:00Z'); return !s ? '' : isNaN(x) ? s : `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
+
+// ---------- Top of the page ----------
+// Goes first on a page, above the heading.
+export const backLink = (href, label) => `<nav class="pgbar noprint" aria-label="Back"><a class="backlink" data-back href="${esc(href)}"><span aria-hidden="true">‹</span> ${esc(label)}</a></nav>`;
+export const tabBar = (label, on, tabs, extra = '') => `<nav class="pgbar pgtabs noprint" aria-label="${esc(label)}">${tabs.map(([k, href, l]) => `<a${k === on ? ' class="on" aria-current="page"' : ''} href="${esc(href)}">${esc(l)}</a>`).join('')}${extra}</nav>`;
+
+// ---------- Status pills ----------
+// Tones: good (green), wait (amber), act (red), info (blue), off (grey). Always with the word as well.
+export const pill = (tone, text) => `<span class="hp ${tone}">${esc(text)}</span>`;
+
+// ---------- Lists and pop-ups ----------
+export const webLink = (w, text) => { const s = String(w || '').trim(); return s ? `<a href="${esc(/^https?:\/\//i.test(s) ? s : 'https://' + s)}" target="_blank" rel="noopener">${esc(text || s.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : ''; };
+export const reach = (p) => [p.email && `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`, p.phone && `<a href="tel:${esc(String(p.phone).replace(/\(0\)/, '').replace(/[^+\d]/g, ''))}">${esc(p.phone)}</a>`, webLink(p.website), p.instagram && 'Instagram: ' + esc(p.instagram)].filter(Boolean).join(' · ');
+// A line opens its pop-up from anywhere on it. The name is a link, so it works from the keyboard, and in a new tab opens the full page.
+export const rowAttrs = (id) => ` data-pop="${esc(id)}"`;
+export const rowLink = (id, href, text) => `<a class="rowlink" data-pop="${esc(id)}" href="${esc(href)}" aria-haspopup="dialog">${esc(text)}</a>`;
+// rows: [label, html]; empty ones are left out. body: html after them.
+export const popup = ({ id, title, sub = '', pills = '', rows = [], notes = '', body = '', href, open = 'Open the full page' }) => {
+  const shown = rows.filter(([, v]) => v || v === 0);
+  return `<template id="pop-${esc(id)}"><div class="hd"><div><h2 id="pop-h">${esc(title)}</h2>${sub ? `<p class="lead">${esc(sub)}</p>` : ''}${pills ? `<div class="go" style="margin-top:8px">${pills}</div>` : ''}</div><form method="dialog"><button class="btn2">Close</button></form></div>
+<div class="bd">${shown.length ? `<dl>${shown.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}${body}${notes ? `<div><h3>Notes</h3><div class="txt">${esc(notes)}</div></div>` : ''}<div class="go"><a class="btn" href="${esc(href)}">${esc(open)}</a><button class="btn2" type="button" data-close>Close</button></div></div></template>`;
+};
+
+export const UI_CSS = `
+.pgbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:-6px}
+.backlink{font-size:14px;font-weight:600;text-decoration:none;border:1px solid #cfc8a6;background:#fbfaf1;border-radius:8px;padding:7px 13px 7px 10px}.backlink:hover{background:#fff;border-color:#3B4E3E}
+.pgtabs{gap:0 4px;border-bottom:2px solid #d9d2b0;padding:0}
+.pgtabs a,.pgtabs button{font:inherit;font-size:15px;color:#4a4a42;text-decoration:none;background:none;border:0;border-radius:8px 8px 0 0;padding:9px 14px;margin-bottom:-2px;border-bottom:3px solid transparent;cursor:pointer}
+.pgtabs a:hover,.pgtabs button:hover{background:#e9e4c9}.pgtabs a.on,.pgtabs button.on{color:#A73E46;font-weight:700;border-bottom-color:#A73E46}
+.top>div:first-child:not(:last-child){flex:1 1 300px;min-width:0}
+.btn,.btn2,.btn-del{font-weight:600;line-height:1.3;padding:9px 15px;border:1px solid transparent;border-radius:8px}
+.btn2{border-color:#3B4E3E}.btn-del{border-color:#7a2a31}
+.btn:hover{background:#2c3b2f}.btn2:hover{background:#e7ecdf}.btn-del:hover{background:#f8e4e2}
+.btn:disabled,.btn2:disabled,.btn-del:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,.btn2:focus-visible,.btn-del:focus-visible,.backlink:focus-visible,.pgtabs a:focus-visible,.pgtabs button:focus-visible,.rowlink:focus-visible,.pfilters a:focus-visible{outline:3px solid #F0A33A;outline-offset:2px}
+.hp,.chip{display:inline-block;font:inherit;font-size:13px;font-weight:600;line-height:1.3;border:1px solid transparent;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.chip{white-space:normal}select.hp{cursor:pointer;padding:5px 8px;max-width:100%}.hp option{background:#fff;color:#191919}
+.hp.good,.hp.booked,.hp.s-booked,.chip.pub{background:#d6e8d1;color:#22502a;border-color:#a6c79f}
+.hp.wait,.hp.warm,.hp.s-proposal,.chip.check{background:#fbe4b4;color:#6a4200;border-color:#e2c078}
+.hp.act,.hp.hot,.hp.s-new{background:#f8d9d5;color:#8a1c17;border-color:#e3aaa4}
+.hp.info,.hp.cold,.hp.s-replied{background:#d8e6f3;color:#1c4870;border-color:#a9c4dd}
+.hp.off,.hp.closed,.hp.s-lost,.hp.s-closed,.chip.hid{background:#e6e4da;color:#4a4a42;border-color:#c9c5b3}
+input[type=file]{max-width:100%}label:has(>input[type=file]),form.edit>*{min-width:0}
+table{border-collapse:separate;border-spacing:0}
+thead th{background:#3B4E3E;color:#FBF8EF;font-size:13px;font-weight:600;padding:11px 10px;border:0;vertical-align:middle}
+thead th:first-child{border-radius:10px 0 0 10px}thead th:last-child{border-radius:0 10px 10px 0}thead th:only-child{border-radius:10px}
+.list td{padding:11px 10px}.list .sub{display:block;font-size:13px;color:#4a4a42;margin-top:2px}.list .num,.list .chip{white-space:nowrap}.list form{margin:0}
+.list tbody tr:last-child td{border-bottom:0}.list tr[data-pop] td{cursor:pointer}.list tr[data-pop]:hover td{background:#f4efd8}
+.rowlink{font-weight:700;text-underline-offset:2px}
+.pop{width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);border:0;border-radius:16px;padding:0;background:#fbfaf1;color:#191919;box-shadow:0 20px 60px rgba(25,25,25,.35)}
+.pop .hd{position:sticky;top:0;z-index:1;background:#fbfaf1;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:18px 20px 12px;border-bottom:1px solid #e6e0c8}
+.pop h2{font-size:22px;overflow-wrap:anywhere}.pop h3{margin:0 0 6px;font-size:15px}.pop .bd{padding:16px 20px 20px;display:flex;flex-direction:column;gap:18px}
+.pop dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px 18px}.pop dt{font-size:12px;color:#4a4a42}.pop dd{margin:2px 0 0;overflow-wrap:anywhere}
+.pop .txt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
+.pop .say{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5;background:#F1EFDC;border-radius:10px;padding:10px 12px;max-height:220px;overflow:auto}.pop .say.out{background:#e7ecdf}
+.pop .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px 16px;background:#fff;border:1px solid #e6e0c8;border-radius:12px;padding:14px}
+.pop .set label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;min-width:0}.pop .set input,.pop .set select{width:100%}
+.pop .go{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bs-err{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;background:#8a1c17;color:#fff;border-radius:10px;padding:12px 18px;font-weight:600;max-width:90vw}.bs-err:empty{display:none}
+@media (max-width:760px){
+.pgtabs{flex-wrap:nowrap;overflow-x:auto}.pgtabs a,.pgtabs button{white-space:nowrap;padding:9px 11px}
+.list,.list tbody{display:block}.list thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.list tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:14px 0;border-bottom:1px solid #ddd8bd}.list td{display:block;border:0;padding:0!important;min-width:0;overflow-wrap:anywhere;text-align:left!important;white-space:normal!important}
+.list tbody tr:last-child{border-bottom:0}.list td:first-child,.list td.wide{grid-column:1/-1}.list td:empty{display:none}.list .hp,.list .chip{white-space:normal}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:400;color:#4a4a42;margin-bottom:2px}.list tr[data-pop]:hover td{background:none}
+}
+@media print{.pgbar,.noprint{display:none}thead th{color:#191919;background:none;border-bottom:1px solid #191919}}
+`;
+
+// Runs on every Backstage page. No backticks or dollar-braces in here: it sits inside a template string.
+export const UI_JS = String.raw`(function(){
+var dlg,L=location;
+// On a phone each cell is shown with its column's name.
+document.querySelectorAll('table.list').forEach(function(t){var h=[].map.call(t.querySelectorAll('thead th'),function(x){return x.textContent.trim()});t.querySelectorAll('tbody tr').forEach(function(r){[].forEach.call(r.children,function(c,i){if(i&&h[i]&&!c.dataset.l&&c.colSpan<2)c.dataset.l=h[i]})})});
+// Back goes to the list as it was, with its search and filters.
+document.querySelectorAll('a[data-back]').forEach(function(a){try{var r=new URL(document.referrer);if(r.origin===L.origin&&r.pathname===a.pathname&&r.pathname!==L.pathname&&(!a.search||r.search.indexOf(a.search.slice(1))>=0))a.href=r.href}catch(e){}});
+function show(id,focus){var t=document.getElementById('pop-'+id);if(!t)return false;
+if(!dlg){dlg=document.createElement('dialog');dlg.className='pop';dlg.setAttribute('aria-labelledby','pop-h');document.body.appendChild(dlg);
+dlg.addEventListener('click',function(e){if(e.target===dlg){var r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}else if(e.target.closest('[data-close]'))dlg.close()})}
+if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.showModal();dlg.scrollTop=0;
+if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){f.focus();f.scrollIntoView({block:'center'})}}return true}
+document.addEventListener('click',function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;
+var b=e.target.closest('[data-pop]');if(!b)return;
+if(b.tagName==='TR'){if(e.target.closest('a,select,option,input,button,form,label,summary')||String(getSelection()))return;var k=b.querySelector('.rowlink');if(k)k.focus({preventScroll:true})}
+if(show(b.dataset.pop,b.dataset.focus))e.preventDefault()});
+// Saves without leaving the place on the page, then draws the page again so totals are right.
+// The second request checks the answer came from Backstage and not from a sign-in page.
+function save(f,again){var said=f.querySelector('[role=status]')||document.querySelector('.bs-err');if(!said){said=document.createElement('div');said.className='bs-err';said.setAttribute('role','alert');document.body.appendChild(said)}
+if(again)said.textContent='Saving…';
+fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;if(again)try{sessionStorage.setItem('pop',L.pathname+' '+again)}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
+document.addEventListener('change',function(e){var f=e.target.form;if(f&&f.hasAttribute('data-auto'))save(f)});
+document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-quick')){e.preventDefault();save(e.target,dlg&&dlg.dataset.id)}});
+try{var s=(sessionStorage.getItem('pop')||'').split(' ');sessionStorage.removeItem('pop');if(s[0]===L.pathname&&show(s[1])){var o=dlg.querySelector('[role=status]');if(o)o.textContent='Saved.'}}catch(x){}
+})();`;

@@ -2,6 +2,7 @@
 // Every figure is before IVA unless it says otherwise. Transfers, deposits held, unexplained money in and lines set aside are never counted.
 import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
+import { backLink, popup, rowAttrs, rowLink, tabBar } from './ui.js';
 import { storeFile, safeName, mimeFor, threadHtml, THREAD_CSS, readZip } from './correspondence.js';
 import { num } from './projects.js';
 import { campaignOptions } from './plan.js';
@@ -29,15 +30,14 @@ const all = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all(
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
 const CSS = `<style>
-.ftabs{display:flex;gap:6px;flex-wrap:wrap}.ftabs a{font-size:14px;text-decoration:none;color:#191919;border:1px solid #ddd8bd;border-radius:8px;padding:7px 12px}.ftabs a.on{background:#fff;font-weight:700;border-color:#cfc8a6}
 .yr{display:flex;gap:6px;align-items:center}.yr select{font-size:18px;font-weight:700;padding:7px 10px}
 .n{text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}.neg{color:#A73E46}.sm{font-size:13px;color:#4a4a42}
 tr.tot td{font-weight:700;border-top:2px solid #cfc8a6}tr.big td{font-size:16px;font-weight:700;background:#f4efd8}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;align-items:start}.panel>h2{margin:0 0 8px}
 .mo>summary,.mh{display:grid;grid-template-columns:18px minmax(84px,1.2fr) repeat(4,minmax(74px,1fr));gap:8px;align-items:center;padding:10px 6px;border-top:1px solid #e6e0c8;cursor:pointer;list-style:none;font-size:15px}.mo>summary::-webkit-details-marker{display:none}
-.mo>summary:before{content:'▸';color:#4a4a42}.mo[open]>summary:before{content:'▾'}.mo[open]>summary{background:#f4efd8;font-weight:600}.mo>summary:hover{background:#f4efd8}.mh{cursor:default;font-size:12px;font-weight:600;color:#4a4a42;border:0}
+.mo>summary:before{content:'▸';color:#4a4a42}.mo[open]>summary:before{content:'▾'}.mo[open]>summary{background:#f4efd8;font-weight:600}.mo>summary:hover{background:#f4efd8}.mh{cursor:default;font-size:13px;font-weight:600;color:#FBF8EF;background:#3B4E3E;border:0;border-radius:10px}
 .su>summary{grid-template-columns:18px minmax(0,2fr) repeat(3,minmax(74px,1fr))}.mh.sh{grid-template-columns:18px minmax(0,2fr) repeat(3,minmax(74px,1fr))}
-.lines td{font-size:14px;padding:8px}.lines td:nth-child(2){min-width:190px}.lines a b{font-weight:600}.mh .n{white-space:normal}.inv{white-space:nowrap}
+.lines td{font-size:14px;padding:9px 8px}.lines td:first-child{min-width:190px}.mh .n{white-space:normal}.inv{white-space:nowrap}
 @media(max-width:700px){.mo>summary,.mh{font-size:12px;gap:4px;padding:9px 2px;grid-template-columns:12px minmax(56px,1fr) repeat(4,minmax(52px,1fr))}.su>summary,.mh.sh{grid-template-columns:12px minmax(0,1.6fr) repeat(3,minmax(52px,1fr))}}
 </style>`;
 
@@ -72,7 +72,7 @@ function picture(rows) {
   return { g, running, before, after: before - g.development };
 }
 
-const tabs = (on, y) => `<nav class="ftabs noprint" aria-label="Finances">${[['year', `/admin/finances?year=${y}`, 'The year'], ['running', `/admin/finances/running?year=${y}`, 'Running Costs'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']].map(([k, h, l]) => `<a class="${k === on ? 'on' : ''}"${k === on ? ' aria-current="page"' : ''} href="${h}">${l}</a>`).join('')}</nav>`;
+const tabs = (on, y) => tabBar('Finances', on, [['year', `/admin/finances?year=${y}`, 'The year'], ['running', `/admin/finances/running?year=${y}`, 'Running Costs'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']]);
 function yearPicker(rows, y, path, withAll) {
   const now = today().slice(0, 4);
   const years = [...new Set([...rows.map((r) => r.year).filter((v) => /^\d{4}$/.test(v)), now, String(Number(now) + 1), ...(y === 'all' ? [] : [y])])].sort();
@@ -84,7 +84,7 @@ function yearPicker(rows, y, path, withAll) {
 const invLinks = (r) => (r.files.length ? r.files.map((f) => `<span class="inv"><a href="/admin/file/${f.id}" target="_blank" rel="noopener" title="${esc(f.title || f.filename || 'Invoice')}">Open</a> · <a href="/admin/file/${f.id}?download=1">Download</a></span>`).join('<br>') : r.direction === 'out' && r.counts ? '<span class="sm">None</span>' : '');
 const flags = (r) => [r.owed ? '<span class="chip check">Not paid</span>' : '', r.coming ? '<span class="chip check">Not received</span>' : '', r.check_note ? `<span class="chip check" title="${esc(r.check_note)}">To check</span>` : '', r.counts ? '' : `<span class="chip hid">${esc(label(TYPES, r.type))}</span>`].filter(Boolean).join(' ');
 function linesTable(list, { who = true } = {}) {
-  return `<div class="tablebox"><table class="lines"><thead><tr><th>Date</th><th>What for</th><th>Category</th><th class="n">In</th><th class="n">Out</th><th class="n">IVA</th><th>Invoice</th></tr></thead><tbody>${list.map((r) => `<tr><td style="white-space:nowrap">${esc(fmt(r.on_date))}</td><td><a href="/admin/finances/${r.id}"><b>${esc(r.description || '(no description)')}</b></a> ${flags(r)}${[who ? r.organisation : '', r.act, r.project_name].filter(Boolean).length ? `<br><span class="sm">${esc([...new Set([who ? r.organisation : '', r.act, r.project_name].filter(Boolean))].join(' · '))}</span>` : ''}</td><td class="sm">${[r.counts ? label(ALL_GROUPS, r.g) : '', r.cat].filter(Boolean).map(esc).join('<br>')}</td><td class="n">${r.direction === 'in' ? eur2(r.net) : ''}</td><td class="n">${r.direction === 'out' ? eur2(r.net) : ''}</td><td class="n sm">${r.iva_eur ? eur2(r.iva_eur) : ''}</td><td>${invLinks(r)}</td></tr>`).join('') || '<tr><td colspan="7">No lines.</td></tr>'}</tbody></table></div>`;
+  return `<div class="tablebox"><table class="lines list"><thead><tr><th>What for</th><th>Date</th><th>Category</th><th class="n">In</th><th class="n">Out</th><th class="n">IVA</th><th>Invoice</th></tr></thead><tbody>${list.map((r) => `<tr${rowAttrs(r.id)}><td>${rowLink(r.id, `/admin/finances/${r.id}`, r.description || '(no description)')} ${flags(r)}${[who ? r.organisation : '', r.act, r.project_name].filter(Boolean).length ? `<br><span class="sm">${esc([...new Set([who ? r.organisation : '', r.act, r.project_name].filter(Boolean))].join(' · '))}</span>` : ''}</td><td class="num">${esc(fmt(r.on_date))}</td><td class="sm">${[r.counts ? label(ALL_GROUPS, r.g) : '', r.cat].filter(Boolean).map(esc).join('<br>')}</td><td class="n">${r.direction === 'in' ? eur2(r.net) : ''}</td><td class="n">${r.direction === 'out' ? eur2(r.net) : ''}</td><td class="n sm">${r.iva_eur ? eur2(r.iva_eur) : ''}</td><td>${invLinks(r)}</td></tr>`).join('') || '<tr><td colspan="7">No lines.</td></tr>'}</tbody></table></div>${list.map((r) => popup({ id: r.id, title: r.description || '(no description)', sub: r.organisation || '', pills: r.owed || r.coming ? flags(r) : `${r.counts ? '<span class="chip pub">' + (r.direction === 'in' ? 'Received' : 'Paid') + '</span> ' : ''}${flags(r)}`, href: `/admin/finances/${r.id}`, open: 'Open the line', notes: r.notes, rows: [['Date', esc(fmt(r.on_date))], ['Group', r.counts ? esc(label(ALL_GROUPS, r.g)) : ''], ['Category', esc(r.cat || '')], ['Event or stay', esc(r.act || '')], ['Project', r.project_id ? `<a href="/admin/projects/${r.project_id}">${esc(r.project_name || 'See the project')}</a>` : ''], [r.direction === 'in' ? 'In, before IVA' : 'Out, before IVA', eur2(r.net)], ['IVA', r.iva_eur ? eur2(r.iva_eur) : ''], ['With IVA', eur2(r.amount_eur)], ['Company', esc(label(COMPANIES, r.company))], ['Account', esc(r.account || '')], ['Invoice number', esc(r.invoice_no || '')], ['Invoice', invLinks(r)], ['On the statement', esc(r.statement_text || '')], ['To check', esc(r.check_note || '')]] })).join('')}`;
 }
 
 // ---------- Routes ----------
@@ -134,7 +134,7 @@ ${tot('Result before development', P.before, Q && Q.before)}${row('Development',
 
   const names = [...new Set(c.filter((r) => r.g === 'income' || r.g === 'event').map((r) => r.act || ''))];
   const ev = names.map((n) => { const l = c.filter((r) => (r.act || '') === n); const i = sum(l.filter((r) => r.g === 'income')), o = sum(l.filter((r) => r.g === 'event')); return { n, i, o, r: i - o }; }).sort((a, b) => b.r - a.r);
-  const events = `<section class="panel"><h2>Events and stays: profit or loss</h2>${ev.length ? `<table><thead><tr><th></th><th class="n">Money in</th><th class="n">Direct costs</th><th class="n">Result</th></tr></thead><tbody>${ev.map((e) => `<tr><td><a href="${esc(lk({ activity: e.n || 'none' }))}">${esc(e.n || 'Not linked to an event')}</a>${e.n === RENTALS ? '<br><span class="sm">Cleaning and Mercedes are in House running</span>' : ''}</td><td class="n">${eur(e.i)}</td><td class="n">${eur(e.o)}</td><td class="n${neg(e.r)}"><b>${eur(e.r)}</b></td></tr>`).join('')}
+  const events = `<section class="panel"><h2>Events & stays: profit or loss</h2>${ev.length ? `<table><thead><tr><th></th><th class="n">Money in</th><th class="n">Direct costs</th><th class="n">Result</th></tr></thead><tbody>${ev.map((e) => `<tr><td><a href="${esc(lk({ activity: e.n || 'none' }))}">${esc(e.n || 'Not linked to an event')}</a>${e.n === RENTALS ? '<br><span class="sm">Cleaning and Mercedes are in House running</span>' : ''}</td><td class="n">${eur(e.i)}</td><td class="n">${eur(e.o)}</td><td class="n${neg(e.r)}"><b>${eur(e.r)}</b></td></tr>`).join('')}
 <tr class="tot"><td>All events and stays</td><td class="n">${eur(P.g.income)}</td><td class="n">${eur(P.g.event)}</td><td class="n${neg(P.g.income - P.g.event)}">${eur(P.g.income - P.g.event)}</td></tr></tbody></table><p class="sm" style="margin:8px 0 0">Marketing for an event counts in that event.</p>` : '<p class="lead">Nothing yet.</p>'}</section>`;
 
   const dev = c.filter((r) => r.g === 'development');
@@ -160,8 +160,8 @@ ${coming.length ? `<h3 style="margin:16px 0 6px">Still to come in</h3>${coming.m
   const out = ['transfer', 'deposit', 'unexplained'].map((t) => [t, mine.filter((r) => r.type === t)]).filter(([, l]) => l.length);
 
   return layout('Finances', 'finances', email, `${CSS}
-<div class="top"><div><h1>Finances</h1><p class="lead">What came in, what the house costs to run, and what each event and stay made. All figures are before IVA.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${yearPicker(rows, y, '/admin/finances')}</div></div>
-<div class="top" style="align-items:center">${tabs('year', y)}<div style="display:flex;gap:8px;flex-wrap:wrap"><details style="position:relative"><summary class="btn2" style="list-style:none">Export ${y}</summary><div class="panel" style="position:absolute;right:0;z-index:5;padding:12px 14px;margin-top:6px;width:230px;display:flex;flex-direction:column;gap:10px"><a href="/admin/finances/export?year=${y}">Spreadsheet of lines (CSV)</a><a href="/admin/finances/export?year=${y}&zip=1">Spreadsheet and invoices (zip)</a></div></details><a class="btn2" href="/admin/finances/import">Bring in a year</a><a class="btn" href="/admin/finances/new">Add a line</a></div></div>
+${tabs('year', y)}
+<div class="top"><div><h1>Finances</h1><p class="lead">What came in, what the house costs to run, and what each event and stay made. All figures are before IVA.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><details style="position:relative"><summary class="btn2" style="list-style:none">Export ${y}</summary><div class="panel" style="position:absolute;right:0;z-index:5;padding:12px 14px;margin-top:6px;width:230px;display:flex;flex-direction:column;gap:10px"><a href="/admin/finances/export?year=${y}">Spreadsheet of lines (CSV)</a><a href="/admin/finances/export?year=${y}&zip=1">Spreadsheet and invoices (zip)</a></div></details><a class="btn2" href="/admin/finances/import">Bring in a year</a><a class="btn" href="/admin/finances/new">Add a line</a>${yearPicker(rows, y, '/admin/finances')}</div></div>
 ${undated}
 <section class="keys"><div><b>${eur(P.g.income)}</b><span>Money in</span></div><div><b>${eur(P.g.event)}</b><span>Event and stay costs</span></div><div><b>${eur(P.running)}</b><span>Running costs</span></div><div><b class="${neg(P.before).trim()}">${eur(P.before)}</b><span>Result before development</span></div><div><b class="${neg(P.after).trim()}">${eur(P.after)}</b><span>Result after ${eur(P.g.development)} development</span></div></section>
 <div class="two"><div style="display:flex;flex-direction:column;gap:20px">${pic}${projects}</div><div style="display:flex;flex-direction:column;gap:20px">${events}${check}</div></div>
@@ -188,8 +188,9 @@ function linesPage(rows, url, email, layout) {
   const hidden = ['event', 'project', 'activity', 'who'].filter((k) => F[k]).map((k) => `<input type="hidden" name="${k}" value="${esc(F[k])}">`).join('');
   const years = [...new Set([...rows.map((r) => r.year).filter((v) => /^\d{4}$/.test(v)), today().slice(0, 4), ...(y === 'all' ? [] : [y])])].sort();
   return layout('Finances: ' + about, 'finances_lines', email, `${CSS}
+${tabs('lines', y === 'all' ? today().slice(0, 4) : y)}
 <div class="top"><div><h1>${esc(about)}</h1><p class="lead">${y === 'all' ? 'All years' : y} · ${plural(list.length, 'line')} · before IVA</p></div><a class="btn" href="${esc(add)}">Add a line</a></div>
-${tabs('lines', y === 'all' ? today().slice(0, 4) : y)}${q('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+${q('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <form class="panel" method="get" action="/admin/finances/lines" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px">${hidden}<select name="year" aria-label="Year">${opts([...years.map((v) => [v, v]), ['all', 'All years']], y)}</select><select name="group" aria-label="Group">${opts([['', 'Every group'], ...ALL_GROUPS], F.group)}</select><select name="type" aria-label="Type">${opts([['', 'All types'], ['normal', 'Counted lines only'], ...TYPES.slice(2)], F.type)}</select><select name="company" aria-label="Company">${opts([['', 'Both companies'], ...COMPANIES], F.company)}</select><select name="show" aria-label="Show">${opts([['', 'Everything'], ['check', 'To check'], ['unpaid', 'Not paid yet'], ['noinvoice', 'No invoice attached']], F.show)}</select><input name="q" value="${esc(F.q)}" placeholder="Search" aria-label="Search" style="flex:1 1 140px"><button class="btn2" type="submit">Show</button>${Object.values(F).some(Boolean) ? '<a href="/admin/finances/lines" style="font-size:14px">Clear</a>' : ''}</form>
 <section class="keys"><div><b>${eur(i)}</b><span>In</span></div><div><b>${eur(o)}</b><span>Out</span></div><div><b class="${i - o < -0.5 ? 'neg' : ''}">${eur(i - o)}</b><span>Difference</span></div></section>
 ${cats.length > 1 ? `<section class="panel"><h2>By category</h2><table><tbody>${cats.map(([k, t, n]) => `<tr><td>${esc(k)} <span class="sm">${plural(n, 'line')}</span></td><td class="n">${eur(t)}</td></tr>`).join('')}</tbody></table></section>` : ''}
@@ -213,8 +214,9 @@ async function suppliersPage(env, rows, y, url, email, layout) {
   S.sort((a, b) => (sort === 'name' ? a.n.localeCompare(b.n) : b.owed - a.owed || b.net - a.net));
   const here = (s) => `/admin/finances/suppliers?year=${y}${s === 'name' ? '&sort=name' : ''}`;
   return layout('Suppliers', 'finances_suppliers', email, `${CSS}
+${tabs('suppliers', y === 'all' ? today().slice(0, 4) : y)}
 <div class="top"><div><h1>Suppliers</h1><p class="lead">Everyone we paid, or still owe. Open one to see its lines and invoices. Transfers between our own accounts are left out.</p></div>${yearPicker(rows, y, '/admin/finances/suppliers', true)}</div>
-${tabs('suppliers', y === 'all' ? today().slice(0, 4) : y)}${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
+${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <section class="keys"><div><b>${S.length}</b><span>Suppliers</span></div><div><b>${eur(sum(S, (s) => s.paid))}</b><span>Paid, with IVA</span></div><div><b class="${sum(S, (s) => s.owed) > 0 ? 'neg' : ''}">${eur(sum(S, (s) => s.owed))}</b><span>Still owed, with IVA</span></div></section>
 <section class="panel"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><input id="sf" placeholder="Find a supplier" aria-label="Find a supplier" style="flex:1 1 200px"><div class="pfilters" style="margin:0"><a class="${sort === 'most' ? 'on' : ''}" href="${here('most')}" style="text-decoration:none">Owed, then most spent</a><a class="${sort === 'name' ? 'on' : ''}" href="${here('name')}" style="text-decoration:none">A to Z</a></div></div>
 <div class="mh sh"><span></span><span>Supplier</span><span class="n">Before IVA</span><span class="n">Paid with IVA</span><span class="n">Still owed</span></div>
@@ -252,11 +254,12 @@ async function linePage(env, rows, id, url, email, layout) {
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(r.notes || '')}</textarea></label>
 <p class="wide sm" style="margin:0">For a refund, put a minus in front of the amount. Transfers, deposits held, unexplained money and lines set aside are not counted in the totals.</p>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${isNew ? '' : '<button class="btn-del" type="submit" name="delete" value="1" formnovalidate onclick="return confirm(\'Delete this line and any invoice attached only to it? This cannot be undone.\')" style="margin-left:auto">Delete</button>'}</div></form>${dl('dl-w', uniq((x) => x.organisation))}${dl('dl-c', uniq((x) => x.cat))}${dl('dl-a', uniq((x) => x.account))}`;
-  const back = `<a class="btn2" href="/admin/finances?year=${esc(r.year || today().slice(0, 4))}">Back to the year</a>`;
+  const back = backLink(`/admin/finances?year=${r.year || today().slice(0, 4)}`, `Finances ${r.year || today().slice(0, 4)}`);
   const err = url.searchParams.get('err') ? '<div class="note" style="background:#f3d6d8">Please add an amount.</div>' : '';
-  if (isNew) return layout('Add a line', 'finances', email, `${CSS}<div class="top"><div><h1>Add a line</h1><p class="lead">You can attach the invoice once it is saved.</p></div>${back}</div>${err}${form}`);
+  if (isNew) return layout('Add a line', 'finances', email, `${CSS}${back}<div class="top"><div><h1>Add a line</h1><p class="lead">You can attach the invoice once it is saved.</p></div></div>${err}${form}`);
   return layout(r.description || 'Line', 'finances', email, `${CSS}
-<div class="top"><div><h1 style="font-size:30px">${esc(r.description || 'Line')}</h1><p class="lead">${esc(r.organisation || '')}${r.organisation ? ' · ' : ''}${esc(fmt(r.on_date))} ${flags(r)}</p></div>${back}</div>
+${back}
+<div class="top"><div><h1 style="font-size:30px">${esc(r.description || 'Line')}</h1><p class="lead">${esc(r.organisation || '')}${r.organisation ? ' · ' : ''}${esc(fmt(r.on_date))} ${flags(r)}</p></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${err}${r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</div>` : ''}
 <section class="keys"><div><b>${eur2(r.net)}</b><span>Before IVA, ${r.direction}</span></div><div><b>${eur2(r.iva_eur)}</b><span>IVA</span></div><div><b>${eur2(r.amount_eur)}</b><span>With IVA</span></div></section>
 <section class="panel" id="invoice"><h2>Invoice or receipt</h2>${r.files.map((f) => `<div style="display:flex;gap:14px;align-items:center;padding:7px 0;border-top:1px solid #e6e0c8"><span style="min-width:0;overflow-wrap:anywhere">${esc(f.title || f.filename || 'Invoice')}</span><a href="/admin/file/${f.id}" target="_blank" rel="noopener">Open</a><a href="/admin/file/${f.id}?download=1">Download</a><form method="post" action="/admin/finances/${id}/unlink/${f.id}" style="margin-left:auto"><button type="submit" onclick="return confirm('Take this invoice off this line? If no other line uses it, it is deleted.')" style="font:inherit;font-size:13px;background:none;border:0;color:#7a2a31;text-decoration:underline;cursor:pointer">Remove</button></form></div>`).join('') || '<p class="lead" style="margin:0 0 8px">None attached yet.</p>'}
@@ -358,7 +361,7 @@ async function readPack(env, token) {
 }
 
 async function importPage({ env, request, url, parts, method, email, layout }) {
-  const show = (body) => layout('Bring in a year', 'finances', email, `${CSS}<div class="top"><div><h1>Bring in a year</h1><p class="lead">For a year of figures prepared in a chat, with its invoices.</p></div><a class="btn2" href="/admin/finances">Back to Finances</a></div>${body}`);
+  const show = (body) => layout('Bring in a year', 'finances', email, `${CSS}${backLink('/admin/finances', 'Finances')}<div class="top"><div><h1>Bring in a year</h1><p class="lead">For a year of figures prepared in a chat, with its invoices.</p></div></div>${body}`);
   const pick = (msg = '') => show(`${msg ? `<div class="note" style="background:#f3d6d8">${esc(msg)} Nothing has gone in.</div>` : ''}<form class="panel" method="post" action="/admin/finances/import" enctype="multipart/form-data"><h2>1. Choose the file</h2><p class="lead" style="margin:0 0 14px">Pick the zip the Finance chat gave you, for example finances_2026_import.zip. You'll see what is in it before anything goes in.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><input type="file" name="file" accept=".zip" required style="max-width:100%"><button class="btn" type="submit">Check the file</button></div></form>`);
   if (method !== 'POST') return pick();
   const f = await request.formData();
