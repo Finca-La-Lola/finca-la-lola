@@ -1,5 +1,6 @@
 // "Add something": type anything on the dashboard in plain words. It is sorted into tasks, focuses, events and so on,
-// shown on a page to check, and only added when Jordan presses Add. Nothing goes on the website or gets sent.
+// shown on a page to check, and only saved when Jordan says so. New things don't go on the website, and nothing is sent.
+// Asking for a change to something already there is handled by change.js.
 import { esc, redirect } from './lib.js';
 import { STREAMS, ROLES, upsertPerson, addTimeline } from './people.js';
 import { KINDS, ensureOrganisation } from './bookings.js';
@@ -8,11 +9,11 @@ import { GROUPS } from './finances.js';
 import { num } from './projects.js';
 import { icon } from './icons.js';
 import { backLink } from './ui.js';
+import { isDate, canChange, CHANGE_TYPES, resolveChange, changeCard, readCard, clashes, saveChange, undoChange, changeNotes } from './change.js';
 
 const MODELS = ['@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 const MAX = 10;
 const today = () => new Date().toISOString().slice(0, 10);
-const isDate = (s) => /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s + 'T12:00:00Z')) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s;
 const insert = async (env, table, v) => { const k = Object.keys(v); return (await env.DB.prepare(`INSERT INTO ${table} (${k.join(', ')}) VALUES (${k.map(() => '?').join(', ')})`).bind(...Object.values(v)).run()).meta.last_row_id; };
 const IDEAS = [['marketing', 'Marketing'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
 const EV_KINDS = Object.entries(EVENT_KINDS), EV_STATUS = EVENT_STATUS.map(([k, l]) => [k, l]).filter(([k]) => ['idea', 'planned', 'confirmed'].includes(k));
@@ -39,11 +40,11 @@ const F = {
 const TYPES = {
   task: {
     label: 'Task', pic: 'task', where: 'Goes on the dashboard and in Tasks.', open: (id) => `/admin/tasks?open=t${id}`,
-    fields: [['title', 'What needs doing'], ['focus', 'Key focus', 'focus'], ['due_on', 'By', 'date'], ['urgent', 'Urgent', 'pick', [['', 'Only when it’s due soon'], ['1', 'Yes, keep it in the urgent list']]], ['more', 'More about it', 'long'], ['steps', 'Suggested steps, one on each line', 'long'], ['email_subject', 'Email subject, if it needs an email', 'wide'], ['email_body', 'Suggested email', 'long']],
+    fields: [['title', 'What needs doing'], ['focus', 'Key task', 'focus'], ['due_on', 'By', 'date'], ['urgent', 'Urgent', 'pick', [['', 'Only when it’s due soon'], ['1', 'Yes, keep it in the urgent list']]], ['more', 'More about it', 'long'], ['steps', 'Suggested steps, one on each line', 'long'], ['email_subject', 'Email subject, if it needs an email', 'wide'], ['email_body', 'Suggested email', 'long']],
     save: (env, v, focusOf) => insert(env, 'tasks', taskOf(v.title, focusOf(v.focus), { due_on: v.due_on, urgent: v.urgent, detail: v.more, steps: v.steps, email_subject: v.email_subject, email_body: v.email_body })),
   },
   focus: {
-    label: 'Key focus', pic: 'project', where: 'Goes on the right of the dashboard, with its tasks inside.', open: () => '/admin/tasks#focuses',
+    label: 'Key task', pic: 'project', where: 'Goes on the right of the dashboard, with its tasks inside.', open: () => '/admin/tasks#focuses',
     fields: [['title', 'Name'], ['more', 'What finished looks like', 'wide'], ['steps', 'Its first tasks, one on each line', 'long']],
     async save(env, v) {
       const old = await env.DB.prepare('SELECT id FROM focuses WHERE lower(name) = lower(?) AND done = 0').bind(v.title).first();
@@ -121,9 +122,10 @@ function prompt(text, focuses) {
   const d = new Date();
   return `You sort notes for Jordan, who runs Finca La Lola, a retreat venue near Archidona, Spain. Today is ${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/Madrid' })} ${today()}.
 Turn the note into records. Most notes are one record. Make more only when the note clearly holds separate things. Reply with JSON only: {"items":[...]}.
-Each item has "type" and only the fields the note gives you:
+If the note asks to change something that already exists (update, move, rename, tick off, mark as paid or done, cancel, add a note to it), that item is {"type":"...","change":"the words that name the record, such as its title, person, room or business","what":"the full request in the note's own words"} and nothing else. Its type is one of ${CHANGE_TYPES}. A cost is any bill already recorded, and a focus is called a key task. Something new to do is not a change.
+Otherwise the item is new. It has "type" and only the fields the note gives you:
 - task (something Jordan must do): title (starts with a verb, short), focus (one of these names if it clearly belongs: ${focuses.map((f) => JSON.stringify(f.name)).join(', ') || 'none yet'}; or the name of a focus item you make here), due_on, urgent ("1" only if the note says so), more, steps (two to five short steps, one per line), email_subject and email_body (only if the job is to write to someone: a short, plain, friendly email signed Jordan, with [square brackets] for anything you don't know)
-- focus (a bigger aim with several tasks): title, more (what finished looks like, one sentence), steps (its first tasks, one per line, each starting with a verb)
+- focus (a key task: a bigger aim with several tasks): title, more (what finished looks like, one sentence), steps (its first tasks, one per line, each starting with a verb)
 - marketing (a marketing or social media job): title, due_on, who, more, steps
 - idea (a thought for later, no action yet): title, kind (${list(IDEAS)})
 - enquiry (someone asking to hire, book or stay): name, email, phone, organisation, stream (${list(STREAMS)}), title (what they asked for, short), dates, people, value, next_step, due_on, more
@@ -137,12 +139,23 @@ Dates are YYYY-MM-DD, and "Friday" means the next one. Write in plain, short Bri
 The note:
 ${text}`;
 }
-function readReply(out) {
+function readJson(out) {
   const r = out && (out.response ?? out.result?.response ?? out.choices?.[0]?.message?.content);
-  let j = r;
-  if (typeof r === 'string') { const m = r.match(/[[{][\s\S]*[\]}]/); if (!m) return null; j = JSON.parse(m[0]); }
+  if (typeof r !== 'string') return r;
+  const m = r.match(/[[{][\s\S]*[\]}]/);
+  return m ? JSON.parse(m[0]) : null;
+}
+// Asks the AI, trying the next model if one fails or its answer can't be used.
+const asker = (env) => async (text, max, use = (x) => x) => {
+  if (env.AI) for (const model of MODELS) {
+    try { const x = use(readJson(await env.AI.run(model, { messages: [{ role: 'user', content: text }], max_tokens: max, temperature: 0.2 }))); if (x) return x; } catch (e) { /* try the next model */ }
+  }
+  return null;
+};
+const isChange = (x) => typeof x.change === 'string' && x.change.trim() && canChange(x.type);
+function readItems(j) {
   const items = Array.isArray(j) ? j : j && Array.isArray(j.items) ? j.items : j && j.type ? [j] : null;
-  return items && items.filter((x) => x && Object.hasOwn(TYPES, x.type)).slice(0, MAX);
+  return items && items.filter((x) => x && (isChange(x) || Object.hasOwn(TYPES, x.type))).slice(0, MAX);
 }
 const digits = (s) => String(s).replace(/\D/g, '');
 // Keeps only fields the type has, in a shape the form can show. Contact details and amounts must be in the note itself.
@@ -162,11 +175,15 @@ function tidy(it, text) {
   return v;
 }
 async function sort(env, text, focuses) {
-  if (env.AI) for (const model of MODELS) {
-    try {
-      const items = readReply(await env.AI.run(model, { messages: [{ role: 'user', content: prompt(text, focuses) }], max_tokens: 1800, temperature: 0.2 }));
-      if (items && items.length) return { items: items.map((x) => tidy(x, text)), sorted: true };
-    } catch (e) { /* try the next model */ }
+  const ask = asker(env), found = await ask(prompt(text, focuses), 1800, (j) => { const x = readItems(j); return x && x.length ? x : null; });
+  if (found) {
+    const items = [], lost = [];
+    for (const x of await Promise.all(found.map(async (x) => {
+      if (!isChange(x)) return tidy(x, text);
+      const item = { type: x.type, change: x.change.slice(0, 300), what: String(x.what || text).slice(0, 4000) };
+      return (await resolveChange(env, ask, item, focuses)) || { lost: item.change };
+    }))) x.lost ? lost.push(x.lost) : items.push(x);
+    return { items, sorted: true, problem: lost.length ? `I couldn’t find ${lost.map((x) => `“${x}”`).join(' or ')} in Backstage. Try its name as it’s written there.` : '' };
   }
   const [first, ...rest] = text.split('\n');
   return { items: [{ type: 'task', title: first.slice(0, 200), more: [first.length > 200 ? first : '', ...rest].join('\n').trim() }], sorted: false };
@@ -176,17 +193,19 @@ async function sort(env, text, focuses) {
 const CSS = `<style>
 .add{background:#fff;border:2px solid #3B4E3E;border-radius:14px;padding:16px 18px;margin:0;display:flex;flex-direction:column;gap:10px}.add label{font-size:17px;font-weight:700}.add textarea{width:100%;min-height:54px;font-size:16px;field-sizing:content;max-height:320px}.add .r{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.add .r span{font-size:13px;color:#4a4a42;flex:1 1 240px}
 .it .t{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}.it .t select{font-weight:700}.it .t p{margin:0;flex:1 1 240px;font-size:14px;color:#4a4a42}.it fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}.it summary{cursor:pointer;font-size:14px;font-weight:600}.it details .g{margin-top:12px}.it fieldset,.it .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px 18px}.it fieldset[hidden]{display:none}
-.it fieldset label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;min-width:0}.it fieldset .w{grid-column:1/-1}.it input,.it select,.it textarea{max-width:100%}.it.off fieldset,.it.off .t p{opacity:.4}
+.it fieldset label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;min-width:0}.it fieldset .w{grid-column:1/-1}.it input,.it select,.it textarea{max-width:100%}.it .t .ed{font-size:17px}.it .t .ed+p{flex:1 1 160px}.it .was{font-weight:400;color:#4a4a42;white-space:pre-wrap;overflow-wrap:anywhere}.chg{display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0}.it.off fieldset,.it.off .t p{opacity:.4}
 </style>`;
 const BUSY = "this.querySelector('button').disabled=true;this.querySelector('button').textContent='Working it out…'";
-const box = (text = '', label = 'Add something') => `<form class="add" method="post" action="/admin/add" onsubmit="${BUSY}"><label for="add-text">${label}</label><textarea id="add-text" name="text" required maxlength="4000" placeholder="For example: ring the plumber about the pool by Friday">${esc(text)}</textarea><div class="r"><span>A task, key focus, idea, enquiry, booking, event, project, person or bill. Write it how you’d say it, and check it before it’s added.</span><button class="btn i i-plus">${text ? 'Try again' : 'Next'}</button></div></form>`;
+const box = (text = '', label = 'Add or change something') => `<form class="add" method="post" action="/admin/add" onsubmit="${BUSY}"><label for="add-text">${label}</label><textarea id="add-text" name="text" required maxlength="4000" placeholder="For example: ring the plumber about the pool by Friday, and mark the painting bill as paid">${esc(text)}</textarea><div class="r"><span>Write it how you’d say it. It can add or change tasks, enquiries, bookings, events, projects, people, bills, rooms and more. You check it before it’s saved.</span><button class="btn">${text ? 'Try again' : 'Next'}</button></div></form>`;
 
 export async function addBox(env, url) {
   const made = String(url.searchParams.get('added') || '').split(',').map((x) => x.match(/^([a-z]+)-(\d+)$/)).filter((m) => m && Object.hasOwn(TYPES, m[1])).slice(0, MAX);
   const TABLE = { task: ['tasks', 'title'], focus: ['focuses', 'name'], marketing: ['tasks', 'title'], idea: ['ideas', 'text'], enquiry: ['enquiries', "COALESCE(topic, name, 'Enquiry')"], booking: ['bookings', 'title'], event: ['events', 'title_en'], project: ['projects', 'name'], person: ['people', "COALESCE(name, email)"], cost: ['money', 'description'] };
   const names = [];
   for (const [, t, id] of made) { const r = await env.DB.prepare(`SELECT ${TABLE[t][1]} AS n FROM ${TABLE[t][0]} WHERE id = ?`).bind(id).first(); if (r) names.push(`<a href="${TYPES[t].open(id)}">${esc(String(r.n || '').slice(0, 80))}</a> (${TYPES[t].label.toLowerCase()})`); }
-  return `${CSS}${names.length ? `<div class="note" role="status" style="background:#dfe7d8">Added: ${names.join(', ')}.</div>` : ''}${box()}`;
+  const nums = (k) => String(url.searchParams.get(k) || '').split(',').filter((x) => /^\d{1,9}$/.test(x)).slice(0, MAX);
+  const changed = await changeNotes(env, nums('changed'));
+  return `${CSS}${url.searchParams.get('undo') === 'no' ? '<div class="note" role="alert" style="background:#f8d9d5">That has been changed again since, so it wasn’t put back. Open it to change it by hand.</div>' : ''}${changed ? `<div class="note" role="status" style="background:#dfe7d8;display:flex;flex-direction:column;gap:8px">${changed}</div>` : ''}${names.length ? `<div class="note" role="status" style="background:#dfe7d8">Added: ${names.join(', ')}.</div>` : ''}${box()}`;
 }
 
 function card(it, i, focuses, made) {
@@ -211,17 +230,22 @@ function card(it, i, focuses, made) {
 ${Object.entries(TYPES).map(([k, t]) => `<fieldset data-type="${k}"${k === it.type ? '' : ' hidden disabled'}>${fields(k)}</fieldset>`).join('')}</section>`;
 }
 const JS = String.raw`document.querySelectorAll('.it').forEach(function(c){var s=c.querySelector('.t select');
-function show(){c.querySelectorAll('[data-type]').forEach(function(x){var on=x.dataset.type===s.value;x.hidden=!on;if(x.tagName==='FIELDSET')x.disabled=!on})}
-s.addEventListener('change',show);show();
-var k=c.querySelector('[type=checkbox]');k.addEventListener('change',function(){c.classList.toggle('off',k.checked)})});`;
-function checkPage({ text, items, sorted, focuses, layout, email, problem = '' }) {
+if(s){function show(){c.querySelectorAll('[data-type]').forEach(function(x){var on=x.dataset.type===s.value;x.hidden=!on;if(x.tagName==='FIELDSET')x.disabled=!on})}
+s.addEventListener('change',show);show()}
+var k=c.querySelector('[type=checkbox]');function off(){c.classList.toggle('off',k.checked)}k.addEventListener('change',off);off()});`;
+async function checkPage({ env, text, items, sorted, focuses, layout, email, problem = '' }) {
+  const adds = items.filter((x) => !x.change).length, edits = items.length - adds;
+  const verb = adds && edits ? 'Save' : edits ? 'Save' : 'Add', title = adds && edits ? 'Check & save' : edits ? 'Check the change' : 'Check & add';
+  if (!items.length) return layout('Check & add', 'home', email, `${CSS}${backLink('/admin', 'Dashboard')}<div class="top"><div><h1>Not found</h1></div></div><div class="note" role="alert">${esc(problem || 'There was nothing left to save.')}</div>${box(text, 'What you wrote')}`);
+  const cards = [];
+  for (const [i, it] of items.entries()) cards.push(it.change ? await changeCard(env, it, i, focuses) : null);
   const made = [...new Set(items.filter((x) => x.type === 'focus' && x.title).map((x) => x.title))];
-  return layout('Check & add', 'home', email, `${CSS}${backLink('/admin', 'Dashboard')}
-<div class="top"><div><h1>Check & add</h1><p class="lead">${items.length > 1 ? `I found ${items.length} things in what you wrote. ` : ''}Change anything that isn’t right, then press Add. Nothing is added until you do.</p></div></div>
+  return layout(title, 'home', email, `${CSS}${backLink('/admin', 'Dashboard')}
+<div class="top"><div><h1>${title}</h1><p class="lead">${items.length > 1 ? `I found ${items.length} things in what you wrote. ` : ''}Change anything that isn’t right, then press ${verb}. Nothing is saved until you do.</p></div></div>
 ${problem ? `<div class="note" role="alert" style="background:#f8d9d5">${esc(problem)}</div>` : sorted ? '' : '<div class="note">This couldn’t be sorted automatically just now, so choose what it is and fill in the rest.</div>'}
-<form method="post" action="/admin/add" style="display:flex;flex-direction:column;gap:16px;margin:0"><input type="hidden" name="text" value="${esc(text)}"><input type="hidden" name="count" value="${items.length}">
-${items.map((it, i) => card(it, i, focuses, made)).join('')}
-<div style="display:flex;gap:10px"><button class="btn i i-plus">${items.length > 1 ? 'Add these' : 'Add'}</button><a class="btn2" href="/admin">Cancel</a></div></form>
+<form method="post" action="/admin/add" style="display:flex;flex-direction:column;gap:16px;margin:0"><input type="hidden" name="text" value="${esc(text)}"><input type="hidden" name="count" value="${items.length}"><button hidden aria-hidden="true" tabindex="-1"></button>
+${items.map((it, i) => cards[i] ?? card(it, i, focuses, made)).join('')}
+<div style="display:flex;gap:10px"><button class="btn${edits ? '' : ' i i-plus'}">${verb}${items.length > 1 ? ' these' : ''}</button><a class="btn2" href="/admin">Cancel</a></div></form>
 <details><summary style="cursor:pointer;font-size:14px">Change what you wrote</summary><div style="margin-top:10px">${box(text, 'What you wrote')}</div></details><script>${JS}</script>`);
 }
 
@@ -229,10 +253,12 @@ export async function addRoutes({ env, request, method, email, layout }) {
   if (method !== 'POST') return redirect('/admin');
   const f = await request.formData(), text = String(f.get('text') || '').trim().slice(0, 4000);
   const focuses = (await env.DB.prepare('SELECT id, name FROM focuses WHERE done = 0 ORDER BY sort, id').all()).results;
-  if (!f.has('count')) { if (!text) return redirect('/admin'); return checkPage({ text, ...(await sort(env, text, focuses)), focuses, layout, email }); }
+  if (f.has('undo')) { const n = Number(f.get('undo')) || 0; return redirect((await undoChange(env, n)) ? `/admin?changed=${n}` : '/admin?undo=no'); }
+  if (!f.has('count')) { if (!text) return redirect('/admin'); return checkPage({ env, text, ...(await sort(env, text, focuses)), focuses, layout, email }); }
 
   const typed = [], wrong = [];
   for (let i = 0; i < Math.min(Number(f.get('count')) || 0, MAX); i++) {
+    if (f.has(`${i}.ref`)) { const c = readCard(f, i, focuses); if (c) { wrong.push(...c.wrong); typed.push(c); } continue; }
     const type = String(f.get(`${i}.type`) || '');
     if (!Object.hasOwn(TYPES, type)) continue;
     const T = TYPES[type], raw = { type }, v = {};
@@ -248,12 +274,24 @@ export async function addRoutes({ env, request, method, email, layout }) {
     if (!raw.skip && v.starts_on && v.ends_on && v.ends_on < v.starts_on) wrong.push('The end date is before the start date.');
     typed.push({ type, raw, v });
   }
-  if (wrong.length) {
-    // Show it again as it was typed, with the chosen focus still chosen.
-    const items = typed.filter((x) => !x.raw.skip).map(({ raw }) => ({ ...raw, focus: raw.focus && raw.focus.startsWith('new:') ? raw.focus.slice(4) : (focuses.find((x) => String(x.id) === raw.focus) || {}).name }));
-    return checkPage({ text, items, sorted: true, focuses, layout, email, problem: [...new Set(wrong)].join(' ') });
+  // Shows it again as it was typed, with the chosen key task still chosen.
+  const again = (problem, swap) => {
+    const items = typed.map((x, i) => (swap && swap.i === i ? swap.it : x.it || x.raw)).filter((x) => !x.skip).map((raw) => (raw.change ? raw : { ...raw, focus: raw.focus && raw.focus.startsWith('new:') ? raw.focus.slice(4) : (focuses.find((x) => String(x.id) === raw.focus) || {}).name }));
+    return checkPage({ env, text, items, sorted: true, focuses, layout, email, problem });
+  };
+  const other = String(f.get('pick') || '').match(/^(\d+):([a-z_]+-\d+)$/);
+  if (other) {
+    // The cards are numbered as they were on the page, and every one on it was read.
+    const i = Number(other[1]), x = typed[i];
+    if (x && x.it && x.it.cands.some((c) => c.ref === other[2])) {
+      const it = await resolveChange(env, asker(env), { type: x.it.type, change: x.it.words, what: x.it.what, cands: x.it.cands }, focuses, other[2]);
+      if (it) return again('', { i, it });
+    }
+    return again('That one isn’t in Backstage any more.');
   }
-  const made = new Map(), ids = new Map(focuses.map((x) => [String(x.id), x.id])), keep = typed.filter((x) => !x.raw.skip), done = [];
+  for (const x of typed) if (x.it && !x.it.skip && Object.keys(x.set).length) wrong.push(...await clashes(env, x));
+  if (wrong.length) return again([...new Set(wrong)].join(' '));
+  const made = new Map(), ids = new Map(focuses.map((x) => [String(x.id), x.id])), keep = typed.filter((x) => x.raw && !x.raw.skip), done = [], changed = [];
   const focusOf = (s) => (!s ? null : s.startsWith('new:') ? made.get(s.slice(4)) || null : ids.get(s) || null);
   // Focuses first, so new tasks can go in them.
   for (const x of [...keep].sort((a, b) => (b.type === 'focus') - (a.type === 'focus'))) {
@@ -261,5 +299,7 @@ export async function addRoutes({ env, request, method, email, layout }) {
     if (x.type === 'focus') { made.set(x.v.title.toLowerCase(), id); }
     done.push(`${x.type}-${id}`);
   }
-  return redirect('/admin' + (done.length ? '?added=' + done.join(',') : ''));
+  for (const x of typed) if (x.it && !x.it.skip && Object.keys(x.set).length) changed.push(await saveChange(env, x, email));
+  const q = [done.length ? 'added=' + done.join(',') : '', changed.length ? 'changed=' + changed.join(',') : ''].filter(Boolean).join('&');
+  return redirect('/admin' + (q ? '?' + q : ''));
 }

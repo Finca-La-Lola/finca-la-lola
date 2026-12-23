@@ -2,7 +2,7 @@
 export const YESNO = 'bool';
 export const TABLES = {
   rooms: {
-    title: 'Rooms & tents', single: 'room', section: 'finca', order: 'sort, id',
+    title: 'Rooms', single: 'room', section: 'finca', order: 'sort, id',
     intro: 'Every room, bell tent and pitch. Prices before IVA. These feed the website, Beds24 and proposals.',
     list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'price_week', 'price_2weeks', 'photo', 'is_public', 'check_note'],
     fields: [
@@ -17,7 +17,7 @@ export const TABLES = {
     ]
   },
   spaces: {
-    title: 'Spaces', single: 'space', section: 'finca', cards: 'kind',
+    title: 'Facilities', single: 'facility', section: 'finca', cards: 'kind',
     groups: [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['project', 'Projects, not built yet']], order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
     intro: 'Practice spaces for retreats, and the places around the Finca that guests use: pools, the Bodega and the land.',
     list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],

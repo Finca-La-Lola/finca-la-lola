@@ -8,7 +8,7 @@ import { testimonialLinks } from './testimonials.js';
 
 export const KINDS = [['stay', 'Stay (rooms or tents)'], ['rental', 'Whole-Finca rental'], ['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreat'], ['exclusive_hire', 'Exclusive hire'], ['retreat', 'Our own retreat'], ['event', 'Event or festival'], ['day_event', 'Day event'], ['other', 'Other']];
 const STATUS = [['provisional', 'Provisional hold'], ['confirmed', 'Confirmed'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
-const ORG_KINDS = [['retreat business', 'Retreat business or school'], ['platform', 'Platform or listing'], ['agency', 'Agency or travel advisor'], ['supplier', 'Supplier'], ['media', 'Media'], ['collective', 'Collective or band'], ['partner', 'Local partner'], ['other', 'Other']];
+export const ORG_KINDS = [['retreat business', 'Retreat business or school'], ['platform', 'Platform or listing'], ['agency', 'Agency or travel advisor'], ['supplier', 'Supplier'], ['media', 'Media'], ['collective', 'Collective or band'], ['partner', 'Local partner'], ['other', 'Other']];
 const label = (list, k) => (list.find((x) => x[0] === k) || [k, k || ''])[1];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 const eur = (n) => (n || n === 0 ? '€' + Math.round(n).toLocaleString('en-GB') : '');

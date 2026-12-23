@@ -28,7 +28,7 @@ async function tasks(env, a) {
   const ideas = await all(env, 'SELECT id, kind, text, status FROM ideas ORDER BY id DESC LIMIT 200');
   const KINDS = ['marketing', 'platform', 'partner', 'event', 'other'];
   return {
-    tasks: rows.map((t) => clean({ id: t.id, title: t.person_id || t.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(t.title), due_on: day(t.due_on), done: yes(t.done), area: ['admin', 'marketing'].includes(t.area) ? t.area : null, campaign_id: t.campaign_id, key_focus: t.focus ? m(t.focus) : null, urgent: t.urgent ? true : null, needs_something_first: t.waiting ? true : null, has_details_in_backstage: t.more ? true : null })),
+    tasks: rows.map((t) => clean({ id: t.id, title: t.person_id || t.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(t.title), due_on: day(t.due_on), done: yes(t.done), area: ['admin', 'marketing'].includes(t.area) ? t.area : null, campaign_id: t.campaign_id, key_task: t.focus ? m(t.focus) : null, urgent: t.urgent ? true : null, needs_something_first: t.waiting ? true : null, has_details_in_backstage: t.more ? true : null })),
     ideas: ideas.map((i) => clean({ id: i.id, kind: KINDS.includes(i.kind) ? i.kind : null, text: m(i.text), status: i.status })),
   };
 }
@@ -178,6 +178,6 @@ export const READ_TOOLS = [
   { name: 'read_running_costs', title: 'Running Costs', description: 'What the house costs to run in a year, month by month, planned costs and ideas.', props: YEAR, run: runningCosts },
   { name: 'read_finance_totals', title: 'Finance totals', description: 'Monthly and category totals for a year. No single lines, suppliers or invoices.', props: YEAR, run: financeTotals },
   { name: 'read_website_text', title: 'Website text', description: 'The website’s pages, or the draft and published text of one page.', props: { page: { type: 'string', maxLength: 80, description: 'The page’s short name from the list, e.g. home. Leave out to get the list.' } }, run: website },
-  { name: 'read_rooms_and_house_info', title: 'Rooms, spaces, activities & house info', description: 'Rooms and prices, practice spaces, activities, or house info.', props: { what: { type: 'string', enum: ['rooms', 'spaces', 'activities', 'house_info'], description: 'Which one to read.' } }, required: ['what'], run: house },
+  { name: 'read_rooms_and_house_info', title: 'Rooms, facilities, activities & house info', description: 'Rooms and prices, facilities (practice spaces, pools), activities, or house info.', props: { what: { type: 'string', enum: ['rooms', 'spaces', 'activities', 'house_info'], description: 'Which one to read.' } }, required: ['what'], run: house },
   { name: 'read_enquiry_and_booking_counts', title: 'Enquiry & booking counts', description: 'How many enquiries and bookings there are, by status, warmth, type and month, with totals. No names or single records.', props: NONE, run: counts },
 ];
