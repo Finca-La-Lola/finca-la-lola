@@ -1,4 +1,5 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
+import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { UI_CSS, UI_JS, backLink, pill, popup, rowAttrs, rowLink, dmy } from './ui.js';
@@ -116,7 +117,7 @@ function nav(active, email) {
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
 <div class="sec">Marketing</div>${L('/admin/marketing', 'Plan', 'marketing')}${L('/admin/listings', 'Listings & platforms', 'listings')}${L('/admin/listings?kind=press', 'Press & promotion', 'listings_press')}${L('/admin/testimonials', 'Testimonials', 'testimonials')}
 <div class="sec">Finances</div>${L('/admin/finances', 'The year', 'finances')}${L('/admin/finances/running', 'Running Costs', 'finances_running')}${L('/admin/finances/suppliers', 'Suppliers', 'finances_suppliers')}${L('/admin/finances/lines', 'All lines', 'finances_lines')}
-<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}
+<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}${L('/admin/claude', 'Claude', 'claude')}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
@@ -404,6 +405,7 @@ export async function handleAdmin(request, env, url, email) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }
+  if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'marketing') return planRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'finances' || section === 'money') return financesRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
