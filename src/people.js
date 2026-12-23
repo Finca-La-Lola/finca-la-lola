@@ -644,7 +644,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
                 .bind(m.on_date || null, m.direction === 'in' ? 'in' : 'out', Number(m.amount_eur) || 0, m.company || 'OR', m.category || null, m.description || item.subject || null, m.organisation || null, m.paid === false ? 0 : 1, m.notes || null).run()).meta.last_row_id;
               if (m.event) { const ev = await env.DB.prepare('SELECT id FROM events WHERE lower(title_en) = lower(?)').bind(String(m.event)).first(); if (ev) await env.DB.prepare('UPDATE money SET event_id = ? WHERE id = ?').bind(ev.id, mid).run(); }
               await env.DB.prepare("UPDATE files SET kind = 'invoice' WHERE review_item_id = ? AND kind = 'attachment' AND (lower(filename) LIKE '%.pdf' OR lower(filename) LIKE '%factura%' OR lower(filename) LIKE '%invoice%')").bind(item.id).run();
-              await keepOn('money_id', mid); filed.push('Money');
+              await keepOn('money_id', mid); filed.push('Finances');
               if (m.organisation) await ensureOrganisation(env, m.organisation);
             }
             if (d.file_to_document) {

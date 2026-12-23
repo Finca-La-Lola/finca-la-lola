@@ -16,7 +16,7 @@ const fmt = (d) => { if (!d) return ''; const x = new Date(String(d).slice(0, 10
 const eur = (n) => '€' + Math.round(Number(n) || 0).toLocaleString('en-GB');
 const eur2 = (n) => '€' + (Number(n) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // "10,850", "10.850,50", "€7665.30"
-const num = (s) => {
+export const num = (s) => {
   let t = String(s ?? '').replace(/[€£\s]/g, '');
   if (!t) return null;
   if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
@@ -156,7 +156,7 @@ export async function projectsRoutes({ env, request, url, parts, method, email, 
 async function overview(env, url, email, layout) {
   const quotes = await all(env, 'SELECT project_id, net_eur, chosen FROM project_quotes');
   const steps = await all(env, 'SELECT project_id, count(*) AS n, sum(done) AS d FROM project_steps GROUP BY project_id');
-  const spent = await all(env, "SELECT project_id, sum(CASE WHEN direction = 'out' THEN amount_eur ELSE -amount_eur END) AS n FROM money WHERE project_id IS NOT NULL AND paid = 1 GROUP BY project_id");
+  const spent = await all(env, "SELECT project_id, sum(CASE WHEN direction = 'out' THEN 1 ELSE -1 END * (amount_eur - iva_eur)) AS n FROM money WHERE project_id IS NOT NULL AND paid = 1 AND type = 'normal' GROUP BY project_id");
   const rows = (await all(env, "SELECT * FROM projects ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END, id")).map((p) => {
     const qs = quotes.filter((q) => q.project_id === p.id);
     const [lo, hi] = estimate(p, qs);
@@ -217,10 +217,10 @@ async function projectPage(env, id, url, email, layout) {
   const people = await get('SELECT pp.id, pp.part, pp.person_id, p.name, p.email FROM project_people pp JOIN people p ON p.id = pp.person_id WHERE pp.project_id = ? ORDER BY pp.id');
   const notes = await get('SELECT * FROM project_notes WHERE project_id = ? ORDER BY on_date DESC, id DESC');
   const files = await get('SELECT * FROM files WHERE project_id = ? ORDER BY id DESC');
-  const money = await get('SELECT * FROM money WHERE project_id = ? ORDER BY on_date DESC, id DESC');
+  const money = await get("SELECT * FROM money WHERE project_id = ? AND type = 'normal' ORDER BY on_date DESC, id DESC");
   const allPeople = isNew ? [] : await all(env, "SELECT id, name, email FROM people WHERE COALESCE(name, email, '') <> '' ORDER BY lower(COALESCE(name, email))");
   const [lo, hi] = estimate(p, quotes);
-  const signed = (m) => (m.direction === 'out' ? m.amount_eur : -m.amount_eur);
+  const signed = (m) => (m.direction === 'out' ? 1 : -1) * (m.amount_eur - m.iva_eur);
   const spent = money.filter((m) => m.paid).reduce((a, m) => a + signed(m), 0);
   const due = money.filter((m) => !m.paid).reduce((a, m) => a + signed(m), 0);
   const chosen = quotes.find((q) => q.chosen);
@@ -237,7 +237,7 @@ async function projectPage(env, id, url, email, layout) {
 <label>Who does it<input name="who" value="${v('who')}"></label><label>Budget approved (€)<input name="approved_eur" value="${v('approved_eur')}"></label>
 <label>Estimate, low (€ before IVA)<input name="est_low" value="${v('est_low')}"></label><label>Estimate, high (€ before IVA)<input name="est_high" value="${v('est_high')}"></label>
 <label>Starts<input name="start_on" type="date" value="${v('start_on')}"></label><label>Finishes<input name="end_on" type="date" value="${v('end_on')}"></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${isNew ? '' : `<button class="btn-del" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this project with its quotes, files, milestones and notes? Money entries are kept. This cannot be undone.')" style="margin-left:auto">Delete</button>`}</div></form>`;
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit">Save</button>${isNew ? '' : `<button class="btn-del" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this project with its quotes, files, milestones and notes? Lines in Finances are kept. This cannot be undone.')" style="margin-left:auto">Delete</button>`}</div></form>`;
   const back = '<a class="btn2" href="/admin/projects">All projects</a>';
   if (isNew) return layout('New project', 'projects', email, `${CSS}<div class="top"><div><h1>New project</h1><p class="lead">A name is enough to start. Quotes, milestones and notes come once it is saved.</p></div>${back}</div>${form}`);
 
@@ -270,7 +270,7 @@ ${qRow('Document', (q) => files.filter((x) => x.quote_id === q.id).map((x) => `<
 <section class="panel" id="notes"><h2>Decisions and notes</h2><form class="inl" method="post" action="${act}/notes" style="margin:0 0 10px"><input name="text" placeholder="What was decided, or anything to remember" required style="flex:1 1 260px"><button class="btn2" type="submit">Add note</button></form>${notes.map((n) => `<div class="ln"><span style="font-size:13px;color:#4a4a42;white-space:nowrap">${esc(fmt(n.on_date))}</span><span>${esc(n.text)}</span>${del('notes/' + n.id, 'note')}</div>`).join('') || '<p class="lead">None yet.</p>'}</section>
 </div><aside class="b2 col">
 <section class="panel"><h2>Budget</h2><div class="kv"><span>Estimate</span><span>${range(lo, hi)}</span><span>Approved</span><span>${p.approved_eur == null ? 'Not set' : eur(p.approved_eur)}</span><span>Chosen quote</span><span>${chosen && chosen.net_eur != null ? eur(chosen.net_eur) : 'None'}</span><span>Spent</span><b>${eur(spent)}</b><span>Still to pay</span><span>${eur(due)}</span></div>
-<p class="lead" style="font-size:13px">Spent and still to pay come from Money, as entered there.</p><div class="noprint" style="margin-top:10px"><a href="/admin/money?project=${id}">${money.length ? `See ${money.length} money entr${money.length === 1 ? 'y' : 'ies'}` : 'Add a cost in Money'}</a></div></section>
+<p class="lead" style="font-size:13px">Spent and still to pay come from Finances, before IVA.</p><div class="noprint" style="margin-top:10px"><a href="${money.length ? '/admin/finances/lines' : '/admin/finances/new'}?project=${id}">${money.length ? `See ${money.length} line${money.length === 1 ? '' : 's'} in Finances` : 'Add a cost in Finances'}</a></div></section>
 <section class="panel" id="people"><h2>People</h2>${url.searchParams.get('who') ? '<div class="note">Pick someone from the list as you type. If they are missing, add them in People first.</div>' : ''}${people.map((x) => `<div class="ln"><span><a href="/admin/people/${x.person_id}"><b>${esc(x.name || x.email)}</b></a>${x.part ? ' · ' + esc(x.part) : ''}</span>${del('people/' + x.id, 'person from the project')}</div>`).join('') || '<p class="lead">Nobody linked yet.</p>'}
 <form class="inl" method="post" action="${act}/people"><input name="person" list="pplist" placeholder="Start typing a name" required autocomplete="off" style="flex:1 1 160px;min-width:0"><datalist id="pplist">${allPeople.map((x) => `<option value="${esc(x.name || x.email)} #${x.id}">`).join('')}</datalist><input name="part" placeholder="What they do on it" style="flex:1 1 160px;min-width:0"><button class="btn2" type="submit">Add</button></form></section>
 <section class="panel" id="files"><h2>Files and photos</h2>${files.filter((x) => !x.quote_id).map((x) => `<div class="ln"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'File')}</a></div>`).join('') || '<p class="lead">None yet.</p>'}
