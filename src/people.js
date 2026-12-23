@@ -4,14 +4,39 @@ import { esc, html, json, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
-export const ROLES = [['guest', 'Guest'], ['retreat_leader', 'Retreat leader'], ['teacher', 'Teacher'], ['supplier', 'Supplier'], ['partner', 'Partner'], ['agency', 'Agency or platform'], ['press', 'Press'], ['local', 'Local'], ['artist', 'Artist or musician'], ['co_creator', 'Co-creator'], ['friend', 'Friend of La Lola']];
+// Relationship: who someone is to La Lola (stored in people.roles; several allowed).
+export const ROLES = [['team', 'La Lola team'], ['retreat_leader', 'Retreat leader'], ['collaborator', 'Collaborator'], ['supplier', 'Supplier'], ['promoter', 'Promoter or partner'], ['agency', 'Agency'], ['press', 'Press'], ['guest', 'Guest'], ['friend', 'Friend of La Lola']];
+// What someone can do for an event or retreat (people.skills, stored as labels).
+export const SKILLS = ['Chef and food', 'Yoga', 'Tai chi', 'Qigong', 'Kung fu', 'Dance', 'Bodywork and massage', 'Music', 'DJ', 'Sound healing', 'Breathwork', 'Meditation', 'Circles and ceremony', 'Art and decor', 'Ceramics', 'Workshops', 'Permaculture', 'Retreat hosting', 'Event organising', 'Photo and video', 'Marketing and promotion', 'Web and tech', 'Translation and admin', 'Building and gardens', 'Cleaning and housekeeping', 'Equipment hire', 'Market stall'];
+export const AREAS = ['Local', 'Spain (town not known)', 'Rest of Spain', 'UK', 'Rest of Europe', 'USA', 'Further'];
+const PARTS = ['Guest', 'Teacher', 'Chef', 'Artist or musician', 'Workshop', 'Organiser', 'Volunteer', 'Supplier', 'Promotion'];
+const LOCAL_PLACES = /archidona|antequera|m[aá]laga|benalm[aá]dena|marbella|granada|nerja|fuengirola|torremolinos|ronda|loja|estepona|axarqu[ií]a|v[eé]lez|alhaur[ií]n|c[oó]mpeta|[oó]rgiva|alpujarra/i;
+const EUROPE = /italy|france|germany|belgium|netherlands|holland|portugal|ireland|switzerland|austria|denmark|sweden|norway|finland|poland|lithuania|latvia|estonia|czech|slovakia|hungary|greece|romania|bulgaria|croatia|slovenia|luxembourg/i;
+export function areaOf(based, country) {
+  const b = String(based || ''), c = String(country || '');
+  if (LOCAL_PLACES.test(b)) return 'Local';
+  if (/thailand/i.test(c)) return 'Further';
+  if (/^spain$|españa/i.test(c.trim())) return b.replace(/\?/g, '').trim() ? 'Rest of Spain' : 'Spain (town not known)';
+  if (/\buk\b|united kingdom|england|scotland|wales/i.test(c)) return 'UK';
+  if (/usa|united states|\bus\b|america/i.test(c)) return 'USA';
+  if (EUROPE.test(c)) return 'Rest of Europe';
+  return c.trim() ? 'Further' : null;
+}
+// Older names for relationships, from earlier imports and lists.
+const ROLE_ALIASES = { teacher: 'collaborator', artist: 'collaborator', co_creator: 'collaborator', 'co-creator': 'collaborator', 'artist or musician': 'collaborator', partner: 'promoter', 'promoter or partner': 'promoter', 'retreat leader': 'retreat_leader', 'la lola team': 'team', 'agency or platform': 'agency', 'friend of la lola': 'friend', local: '' };
+export const normRoles = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).map((x) => (x in ROLE_ALIASES ? ROLE_ALIASES[x] : x)).filter(Boolean).join(', ');
+const skillList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => SKILLS.find((k) => k.toLowerCase() === x.toLowerCase()) || x);
+const mergeSkills = (a, b) => [...new Set([...skillList(a), ...skillList(b)])].join(', ');
+const igUrl = (h) => { const x = String(h || '').trim(); if (!x) return ''; if (/^https?:/.test(x)) return x; return 'https://instagram.com/' + x.replace(/^@/, '').split(/[\s,]/)[0]; };
+const webUrl = (w) => { const x = String(w || '').trim(); if (!x) return ''; return /^https?:/.test(x) ? x : 'https://' + x; };
+const telUrl = (t) => 'tel:' + String(t || '').replace(/\(0\)/, '').replace(/[^+\d]/g, '');
 export const STREAMS = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreats'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event tickets'], ['other', 'Other']];
 const STATUS = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked'], ['lost', 'Lost'], ['closed', 'Closed']];
 const CATS = [['open_loop', 'Needs a reply or action'], ['enquiry', 'Enquiry'], ['person', 'Person to keep'], ['idea', 'Marketing idea'], ['platform', 'Platform or listing'], ['money_admin', 'Money or admin'], ['ignore', 'Ignore']];
 const IDEA_KINDS = [['marketing', 'Marketing'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
 const label = (list, k) => (list.find((x) => x[0] === k) || [k, k || ''])[1];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
-const list = (s) => String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const list = (s) => [...new Set(String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))];
 const mergeList = (a, b) => [...new Set([...list(a), ...list(b)])].join(', ');
 const day = (s) => String(s || '').slice(0, 10);
 const link = (ref) => (/^https?:\/\//.test(ref || '') ? `<a href="${esc(ref)}" target="_blank" rel="noopener">Open the email</a>` : esc(ref || ''));
@@ -26,15 +51,18 @@ export async function upsertPerson(env, p) {
   if (found) {
     await env.DB.prepare(`UPDATE people SET name = COALESCE(NULLIF(name,''), ?), phone = COALESCE(NULLIF(phone,''), ?), organisation = COALESCE(NULLIF(organisation,''), ?),
       country = COALESCE(NULLIF(country,''), ?), based_in = COALESCE(NULLIF(based_in,''), ?), lang = COALESCE(NULLIF(lang,''), ?), roles = ?, interests = ?,
+      skills = ?, area = COALESCE(NULLIF(area,''), ?), instagram = COALESCE(NULLIF(instagram,''), ?), website = COALESCE(NULLIF(website,''), ?), rates = COALESCE(NULLIF(rates,''), ?), member_of = ?,
       consent_marketing = MAX(consent_marketing, ?), consent_text = COALESCE(consent_text, ?), consent_at = COALESCE(consent_at, ?),
       last_contact_at = MAX(COALESCE(last_contact_at, ''), ?), updated_at = datetime('now') WHERE id = ?`)
-      .bind(p.name || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList(found.roles, p.roles), mergeList(found.interests, p.interests),
+      .bind(p.name || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList(normRoles(found.roles), normRoles(p.roles)), mergeList(found.interests, p.interests),
+        mergeSkills(found.skills, p.skills) || null, p.area || areaOf(p.based_in || found.based_in, p.country || found.country), p.instagram || null, p.website || null, p.rates || null, mergeSkills(found.member_of, p.member_of) || null,
         p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now, found.id).run();
     return found.id;
   }
-  const r = await env.DB.prepare(`INSERT INTO people (name, email, phone, organisation, country, based_in, lang, roles, interests, source, consent_marketing, consent_text, consent_at, last_contact_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(p.name || null, em || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList('', p.roles), mergeList('', p.interests), p.source || 'added by hand',
+  const r = await env.DB.prepare(`INSERT INTO people (name, email, phone, organisation, country, based_in, lang, roles, interests, skills, area, instagram, website, rates, member_of, source, consent_marketing, consent_text, consent_at, last_contact_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.name || null, em || null, p.phone || null, p.organisation || null, p.country || null, p.based_in || null, p.lang || null, mergeList('', normRoles(p.roles)), mergeList('', p.interests),
+      mergeSkills('', p.skills) || null, p.area || areaOf(p.based_in, p.country), p.instagram || null, p.website || null, p.rates || null, mergeSkills('', p.member_of) || null, p.source || 'added by hand',
       p.consent ? 1 : 0, p.consent ? (p.consent_text || null) : null, p.consent ? now : null, p.when || now).run();
   return r.meta.last_row_id;
 }
@@ -181,6 +209,16 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       await env.DB.prepare('DELETE FROM people WHERE id = ?').bind(id).run();
       return redirect('/admin/people?deleted=1');
     }
+    if (method === 'POST' && id && parts[3] === 'event' && parts[4] && parts[5] === 'delete') {
+      await env.DB.prepare('DELETE FROM person_events WHERE id = ? AND person_id = ?').bind(Number(parts[4]), id).run();
+      return redirect(`/admin/people/${id}#events`);
+    }
+    if (method === 'POST' && id && parts[3] === 'event') {
+      const f = await request.formData();
+      const nm = String(f.get('event_name') || '').trim();
+      if (nm) await env.DB.prepare('INSERT INTO person_events (person_id, event_name, year, part, notes) VALUES (?, ?, ?, ?, ?)').bind(id, nm, String(f.get('year') || '').trim() || null, f.get('part') || null, String(f.get('notes') || '').trim() || null).run();
+      return redirect(`/admin/people/${id}#events`);
+    }
     if (method === 'POST' && id && parts[3] === 'task') {
       const f = await request.formData();
       if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on, person_id) VALUES (?, ?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null, id).run();
@@ -189,7 +227,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
     if (method === 'POST' && id) {
       const f = await request.formData();
       const g = (k) => String(f.get(k) || '').trim() || null;
-      const roles = f.getAll('roles').join(', ');
+      const roles = normRoles(f.getAll('roles').join(', '));
+      const skills = f.getAll('skills').join(', ') || null;
       const consent = f.get('consent_marketing') ? 1 : 0;
       let pid = id;
       if (id === 'new') {
@@ -205,6 +244,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('based_in'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
           consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
         .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
+      await env.DB.prepare('UPDATE people SET skills = ?, area = ?, instagram = ?, website = ?, rates = ?, member_of = ? WHERE id = ?')
+        .bind(skills, g('area') || areaOf(g('based_in'), g('country')), g('instagram'), g('website'), g('rates'), g('member_of'), pid).run();
       if (g('organisation')) await ensureOrganisation(env, g('organisation'));
       if (f.has('with_person_id')) {
         const w = Number(f.get('with_person_id')) || null;
@@ -232,13 +273,20 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       const porg = p.organisation ? await env.DB.prepare('SELECT id FROM organisations WHERE lower(name) = lower(?)').bind(String(p.organisation).trim()).first() : null;
       const tl = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM timeline WHERE person_id = ? ORDER BY happened_at DESC, id DESC').bind(id).all()).results;
       const tk = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM tasks WHERE person_id = ? ORDER BY done, COALESCE(due_on, "9999")').bind(id).all()).results;
-      const myRoles = list(p.roles);
+      const myRoles = list(normRoles(p.roles));
+      const mySkills = skillList(p.skills);
+      const pev = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM person_events WHERE person_id = ? ORDER BY COALESCE(year, "0000") DESC, id DESC').bind(id).all()).results;
+      const evNames = [...new Set([...(await env.DB.prepare('SELECT title_en AS t FROM events ORDER BY starts_on DESC').all()).results.map((x) => x.t), ...(await env.DB.prepare('SELECT DISTINCT event_name AS t FROM person_events').all()).results.map((x) => x.t)])].filter(Boolean);
       const detailsForm = `<form class="edit" method="post" action="/admin/people/${id}">
 <label>Name<input name="name" value="${esc(p.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
 <label>Phone<input name="phone" value="${esc(p.phone || '')}"></label><label>Organisation<input name="organisation" value="${esc(p.organisation || '')}"></label>
 <label>Country<input name="country" value="${esc(p.country || '')}" placeholder="Spain, UK, USA…"></label><label>Based in (town or area)<input name="based_in" value="${esc(p.based_in || '')}" placeholder="Archidona, Málaga, London…"></label><label>Language<select name="lang"><option value=""></option>${opts([['en', 'English'], ['es', 'Spanish'], ['other', 'Other']], p.lang)}</select></label>
-<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${ROLES.map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${myRoles.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
-<label class="wide">Interests (comma list, e.g. holistic holidays, venue hire, festivals)<input name="interests" value="${esc(p.interests || '')}"></label>
+<label>Area<select name="area"><option value="">Work it out from where they're based</option>${AREAS.map((a) => `<option${a === p.area ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
+<label>Instagram<input name="instagram" value="${esc(p.instagram || '')}" placeholder="handle, e.g. dakini__cuisine"></label><label>Website<input name="website" value="${esc(p.website || '')}" placeholder="example.com"></label>
+<label>Rates<input name="rates" value="${esc(p.rates || '')}" placeholder="e.g. €35 per person per day, or €300 a session"></label><label>Member of (groups or collectives)<input name="member_of" value="${esc(p.member_of || '')}" placeholder="The Cosmic Boat"></label>
+<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">What they can do</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${SKILLS.map((k) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="skills" value="${esc(k)}"${mySkills.includes(k) ? ' checked' : ''}> ${esc(k)}</label>`).join('')}</div></div>
+<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Relationship</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px">${ROLES.map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${myRoles.includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
+<label class="wide">Details and interests (comma list, e.g. women's circles, holistic holidays, festivals)<input name="interests" value="${esc(p.interests || '')}"></label>
 <div class="wide" style="background:#F1EFDC;border-radius:10px;padding:12px 14px"><label style="flex-direction:row;align-items:center"><input type="checkbox" name="consent_marketing"${p.consent_marketing ? ' checked' : ''}> Happy to get our newsletter and news</label><span style="font-size:13px;color:#4a4a42">${p.consent_marketing ? 'Since ' + esc(day(p.consent_at)) + (p.consent_text ? ': ' + esc(p.consent_text) : '') : 'Only tick this if they said yes (a sign-up, or they asked to be kept in the loop).'}</span><input type="hidden" name="consent_text" value=""></div>
 <label>Travels with (partner or companion)<select name="with_person_id"><option value="">No one</option>${everyoneW.map((x) => `<option value="${x.id}"${x.id === p.with_person_id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
@@ -248,7 +296,10 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       return layout(p.name || 'New person', 'people', email, `${THREAD_CSS}
 <div class="top"><div><h1>${esc(p.name || p.email || 'New person')}</h1><p class="lead">${porg ? `<a href="/admin/organisations/${porg.id}">${esc(p.organisation)}</a>${myRoles[0] ? ' · ' : ''}` : esc(p.organisation ? p.organisation + (myRoles[0] ? ' · ' : '') : '')}${esc(myRoles[0] ? label(ROLES, myRoles[0]) : '')}${pwith ? ` · travels with <a href="/admin/people/${pwith.id}">${esc(pwith.name || pwith.email)}</a>` : ''}${p.source ? ' · came from ' + esc(p.source) : ''}</p></div><a class="btn2" href="/admin/people">All people</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('cant') ? '<div class="note">They have enquiries, so they can\'t be deleted. Close or move the enquiries first.</div>' : ''}${url.searchParams.get('exists') ? '<div class="note">This email is already in People, so here is their record.</div>' : ''}
-${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<span>${esc(p.phone)}</span>` : ''}${p.country || p.based_in ? `<span>📍 ${esc([p.based_in, p.country].filter(Boolean).join(', '))}</span>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
+${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<a href="${esc(telUrl(p.phone))}">📞 ${esc(p.phone)}</a>` : ''}${p.country || p.based_in || p.area ? `<span>📍 ${esc([p.based_in, p.country].filter(Boolean).join(', '))}${p.area ? ` <span class="chip hid">${esc(p.area)}</span>` : ''}</span>` : ''}${p.instagram ? String(p.instagram).split(',').map((h) => h.trim()).filter(Boolean).map((h) => `<a class="btn2" style="padding:4px 10px" href="${esc(igUrl(h))}" target="_blank" rel="noopener">Instagram @${esc(h.replace(/^@/, ''))}</a>`).join('') : ''}${p.website ? `<a class="btn2" style="padding:4px 10px" href="${esc(webUrl(p.website))}" target="_blank" rel="noopener">Website</a>` : ''}${mySkills.length ? `<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px">${mySkills.map((k) => `<a class="chip pub" style="text-decoration:none" href="/admin/people?skill=${encodeURIComponent(k)}">${esc(k)}</a>`).join('')}</div>` : ''}${p.rates ? `<div style="flex-basis:100%"><b>Rates:</b> ${esc(p.rates)}</div>` : ''}${p.member_of ? `<div style="flex-basis:100%"><b>Member of:</b> ${String(p.member_of).split(',').map((m) => m.trim()).filter(Boolean).map((m) => `<a href="/admin/people?member=${encodeURIComponent(m)}">${esc(m)}</a>`).join(', ')}</div>` : ''}${p.interests ? `<div style="flex-basis:100%;font-size:13px;color:#4a4a42">${esc(p.interests)}</div>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
+<section class="panel" id="events"><h2 style="margin:0 0 8px">Events with us</h2>
+${pev.map((e) => `<form method="post" action="/admin/people/${id}/event/${e.id}/delete" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8;font-size:14px;flex-wrap:wrap"><a href="/admin/people?event=${encodeURIComponent(e.event_name)}"><b>${esc(e.event_name)}</b></a>${e.year ? `<span>${esc(e.year)}</span>` : ''}${e.part ? `<span class="chip hid">${esc(e.part)}</span>` : ''}${e.notes ? `<span style="color:#4a4a42">${esc(e.notes)}</span>` : ''}<button class="btn2" type="submit" style="padding:2px 8px;margin-left:auto" onclick="return confirm('Remove this event from their record?')">Remove</button></form>`).join('') || '<p class="lead" style="margin:0 0 6px">None recorded yet.</p>'}
+<form method="post" action="/admin/people/${id}/event" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input name="event_name" list="evnames" placeholder="Event, e.g. The Cosmic Dance" style="flex:1 1 220px" required><datalist id="evnames">${evNames.map((t) => `<option value="${esc(t)}">`).join('')}</datalist><input name="year" placeholder="Year" style="width:80px"><select name="part">${PARTS.map((x) => `<option>${esc(x)}</option>`).join('')}</select><input name="notes" placeholder="Notes (optional)" style="flex:1 1 160px"><button class="btn2" type="submit">Add</button></form></section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
@@ -260,29 +311,41 @@ ${pfiles.length ? docsHtml(pfiles, '/admin/people/' + id) : ''}
 <form method="post" action="/admin/people/${id}/task" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input name="title" placeholder="New task, e.g. send proposal" style="flex:1 1 260px"><input name="due_on" type="date"><button class="btn2" type="submit">Add task</button></form></section>
 <section class="panel" id="timeline"><h2 style="margin:0 0 8px">Timeline</h2>
 <form method="post" action="/admin/people/${id}/note" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><select name="kind">${opts([['note', 'Note'], ['call', 'Call'], ['email', 'Email'], ['booking', 'Booking']], 'note')}</select><input name="happened_at" type="date" value="${new Date().toISOString().slice(0, 10)}"><input name="summary" placeholder="What happened" style="flex:1 1 300px"><button class="btn2" type="submit">Add</button></form>
-${tl.map((t) => `<div style="display:grid;grid-template-columns:110px 70px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid #e6e0c8;font-size:14px"><span>${esc(day(t.happened_at))}</span><span class="chip hid" style="justify-self:start">${esc(t.kind || '')}</span><span>${esc(t.summary || '')}${t.source_ref ? ' · ' + link(t.source_ref) : ''}</span></div>`).join('') || '<p class="lead">Nothing yet.</p>'}</section><section class="panel" id="details"><details${url.searchParams.get('saved') ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">Change contact details, roles and notes</summary><div style="margin-top:12px">${detailsForm}</div></details></section>`}`);
+${tl.map((t) => `<div style="display:grid;grid-template-columns:110px 70px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid #e6e0c8;font-size:14px"><span>${esc(day(t.happened_at))}</span><span class="chip hid" style="justify-self:start">${esc(t.kind || '')}</span><span>${esc(t.summary || '')}${t.source_ref ? ' · ' + link(t.source_ref) : ''}</span></div>`).join('') || '<p class="lead">Nothing yet.</p>'}</section><section class="panel" id="details"><details${url.searchParams.get('saved') ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">Change contact details, what they do and notes</summary><div style="margin-top:12px">${detailsForm}</div></details></section>`}`);
     }
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
     const role = url.searchParams.get('role') || '';
     let { results } = await env.DB.prepare(`SELECT p.*, (SELECT count(*) FROM enquiries e WHERE e.person_id = p.id AND e.status NOT IN ('booked','lost','closed')) AS open_enq FROM people p ORDER BY COALESCE(p.last_contact_at, p.created_at) DESC`).all();
     const all = results;
-    if (role) results = results.filter((p) => list(p.roles).includes(role));
+    if (role) results = results.filter((p) => list(normRoles(p.roles)).includes(role));
+    const skill = url.searchParams.get('skill') || '', areaF = url.searchParams.get('area') || '', evF = url.searchParams.get('event') || '', member = url.searchParams.get('member') || '';
+    if (skill) results = results.filter((p) => skillList(p.skills).includes(skill));
+    if (areaF) results = results.filter((p) => (p.area || areaOf(p.based_in, p.country)) === areaF);
+    if (member) results = results.filter((p) => skillList(p.member_of).map((x) => x.toLowerCase()).includes(member.toLowerCase()));
+    const evRows = (await env.DB.prepare('SELECT person_id, event_name, year, part FROM person_events').all()).results;
+    const evBy = {}; for (const r of evRows) (evBy[r.person_id] ||= []).push(r);
+    const evAll = [...new Set(evRows.map((r) => r.event_name))].sort();
+    if (evF) results = results.filter((p) => (evBy[p.id] || []).some((r) => r.event_name === evF));
     const ctry = url.searchParams.get('country') || '';
     const countries = [...new Set(all.map((p) => p.country).filter(Boolean))].sort();
     if (ctry) results = results.filter((p) => p.country === ctry);
-    if (q) results = results.filter((p) => [p.name, p.email, p.organisation, p.notes, p.interests, p.based_in, p.country].join(' ').toLowerCase().includes(q));
+    if (q) results = results.filter((p) => [p.name, p.email, p.phone, p.organisation, p.notes, p.interests, p.skills, p.based_in, p.country, p.instagram, p.member_of, p.rates].join(' ').toLowerCase().includes(q));
     if (url.searchParams.get('csv') === '1') {
       const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-      const csv = ['name,email,phone,organisation,country,based_in,roles,interests,newsletter_ok,consent_since,source,last_contact'].concat(results.map((p) => [p.name, p.email, p.phone, p.organisation, p.country, p.based_in, p.roles, p.interests, p.consent_marketing ? 'yes' : 'no', day(p.consent_at), p.source, day(p.last_contact_at)].map(cell).join(','))).join('\n');
+      const csv = ['name,email,phone,organisation,relationship,can_do,area,based_in,country,instagram,website,rates,member_of,events,details,newsletter_ok,consent_since,source,last_contact'].concat(results.map((p) => [p.name, p.email, p.phone, p.organisation, list(normRoles(p.roles)).map((r) => label(ROLES, r)).join(', '), p.skills, p.area || areaOf(p.based_in, p.country), p.based_in, p.country, p.instagram, p.website, p.rates, p.member_of, (evBy[p.id] || []).map((r) => r.event_name + (r.year ? ' ' + r.year : '') + (r.part ? ' (' + r.part + ')' : '')).join('; '), p.interests, p.consent_marketing ? 'yes' : 'no', day(p.consent_at), p.source, day(p.last_contact_at)].map(cell).join(','))).join('\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="finca-la-lola-people.csv"' } });
     }
-    const n = (r) => all.filter((p) => list(p.roles).includes(r)).length;
+    const n = (r) => all.filter((p) => list(normRoles(p.roles)).includes(r)).length;
+    const qs = new URLSearchParams([...url.searchParams].filter(([k]) => k !== 'csv' && k !== 'saved' && k !== 'deleted')).toString();
+    const filtered = !!(role || skill || areaF || evF || member || ctry || q);
+    const mails = [...new Set(results.map((p) => p.email).filter(Boolean))];
     return layout('People', 'people', email, `
-<div class="top"><div><h1>People</h1><p class="lead">Everyone we know: guests, retreat leaders, teachers, suppliers, partners. One record each, with their enquiries and a timeline.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${role ? '&role=' + role : ''}${ctry ? '&country=' + encodeURIComponent(ctry) : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
+<div class="top"><div><h1>People</h1><p class="lead">Everyone we know, one record each. Filter by what they can do and where they are to plan an event, or by relationship to plan a campaign.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn2" href="/admin/people?csv=1${qs ? '&' + esc(qs) : ''}">Download (CSV)</a><a class="btn" href="/admin/people/new">Add a person</a></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('deleted') ? '<div class="note" style="background:#dfe7d8">Deleted.</div>' : ''}
-${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 'Happy to get news'], [n('retreat_leader'), 'Retreat leaders'], [n('guest'), 'Guests'], [all.filter((p) => p.open_enq).length, 'With an open enquiry']])}
-<form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Everyone</option>${opts(ROLES, role)}</select><select name="country"><option value="">Any country</option>${countries.map((c) => `<option${c === ctry ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn2" type="submit">Show</button></form>
-<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Email</th><th>Based</th><th>Roles</th><th>Open enquiries</th><th>News</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${esc(p.email || '')}</td><td style="font-size:13px">${esc([p.based_in, p.country].filter(Boolean).join(', '))}</td><td>${list(p.roles).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td>${p.open_enq || ''}</td><td>${p.consent_marketing ? '✓' : ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="7">No one here yet.</td></tr>'}</tbody></table></div>`);
+${keys([[all.length, 'People'], [all.filter((p) => p.consent_marketing).length, 'Happy to get news'], [n('retreat_leader'), 'Retreat leaders'], [n('collaborator'), 'Collaborators'], [n('guest'), 'Guests'], [all.filter((p) => p.open_enq).length, 'With an open enquiry']])}
+<form class="panel" method="get" action="/admin/people" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input name="q" value="${esc(q)}" placeholder="Search names, emails, notes" style="flex:1 1 260px"><select name="role"><option value="">Any relationship</option>${opts(ROLES, role)}</select><select name="skill"><option value="">Can do anything</option>${SKILLS.map((k) => `<option${k === skill ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select><select name="area"><option value="">Any area</option>${AREAS.map((a) => `<option${a === areaF ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>${evAll.length ? `<select name="event"><option value="">Any event</option>${evAll.map((e) => `<option${e === evF ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>` : ''}${member ? `<input type="hidden" name="member" value="${esc(member)}"><span class="chip hid">Member of ${esc(member)}</span>` : ''}<select name="country"><option value="">Any country</option>${countries.map((c) => `<option${c === ctry ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="btn2" type="submit">Show</button>${filtered ? '<a href="/admin/people" style="font-size:13px">Clear</a>' : ''}</form>
+${filtered ? `<p class="lead" style="margin:0 0 10px">${results.length} ${results.length === 1 ? 'person matches' : 'people match'}.</p>${mails.length ? `<details class="panel"><summary><b>Email addresses for this list (${mails.length})</b></summary><p class="lead" style="font-size:14px">Copy into Bcc for a group email. For a newsletter-style send, only use people who said yes to news.</p><textarea readonly rows="4" style="width:100%">${esc(mails.join(', '))}</textarea></details>` : ''}` : ''}
+<div class="panel tablebox"><table><thead><tr><th>Name</th><th>Relationship</th><th>Can do</th><th>Area</th><th>Contact</th><th>Events</th><th>Open enquiries</th><th>Last contact</th></tr></thead><tbody>${results.map((p) => `<tr><td><a href="/admin/people/${p.id}"><b>${esc(p.name || '(no name)')}</b></a>${p.organisation ? '<br><span style="font-size:13px">' + esc(p.organisation) + '</span>' : ''}${p.check_note ? ' <span class="chip check">To check</span>' : ''}</td><td>${list(normRoles(p.roles)).map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join(' ')}</td><td style="font-size:13px">${esc(skillList(p.skills).join(', '))}</td><td style="font-size:13px">${esc(p.area || areaOf(p.based_in, p.country) || '')}${p.based_in ? '<br>' + esc(p.based_in) : ''}</td><td style="font-size:13px">${p.email ? esc(p.email) : ''}${p.phone ? '<br>' + esc(p.phone) : ''}${p.instagram ? '<br>@' + esc(String(p.instagram).split(',')[0].trim().replace(/^@/, '')) : ''}</td><td style="font-size:13px">${esc((evBy[p.id] || []).map((r) => r.event_name + (r.year ? ' ' + r.year : '')).join(', '))}</td><td>${p.open_enq || ''}</td><td>${esc(day(p.last_contact_at))}</td></tr>`).join('') || '<tr><td colspan="8">No one here yet.</td></tr>'}</tbody></table></div>`);
   }
 
   // ---------- Enquiries ----------
@@ -458,7 +521,7 @@ ${ex.cands.length ? `<label style="font-size:13px;font-weight:600;display:flex;f
 <div class="edit"><label class="wide">Summary (becomes the note, the enquiry message or the idea)<textarea name="summary" rows="2">${v('summary')}</textarea></label>
 <label>Name<input name="name" value="${v('name', x.from_name)}"></label><label>Email<input name="email" value="${v('email', x.from_email)}"></label>
 <label>Phone<input name="phone" value="${v('phone')}"></label><label>Organisation<input name="organisation" value="${v('organisation')}"></label>
-<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Roles</div><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ROLES.filter(([k]) => k !== 'friend').map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${list(s.roles).includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
+<div class="wide"><div style="font-size:13px;font-weight:600;margin-bottom:6px">Relationship</div><div style="display:flex;flex-wrap:wrap;gap:6px 16px">${ROLES.filter(([k]) => k !== 'friend').map(([k, l]) => `<label style="flex-direction:row;align-items:center;font-weight:400"><input type="checkbox" name="roles" value="${k}"${list(normRoles(s.roles)).includes(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>
 <label class="wide">Interests<input name="interests" value="${v('interests')}"></label>
 <label>If an enquiry: what for<select name="stream"><option value=""></option>${opts(STREAMS, s.stream)}</select></label><label>Enquiry status<select name="status">${opts(STATUS, s.status || 'new')}</select></label>
 <label>Dates<input name="dates" value="${v('dates')}"></label><label>How many people<input name="people" value="${v('people')}"></label>
@@ -507,8 +570,37 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
               // Someone travelling with a person we know (often a partner without their own email).
               const other = d.with_email ? await env.DB.prepare('SELECT id FROM people WHERE lower(email) = lower(?)').bind(String(d.with_email)).first() : null;
               let np = await env.DB.prepare("SELECT id FROM people WHERE lower(name) = lower(?) AND COALESCE(email,'') = '' AND (with_person_id IS NULL OR with_person_id = ?) ORDER BY id LIMIT 1").bind(String(d.name || ''), other ? other.id : -1).first();
-              if (!np) np = { id: (await env.DB.prepare("INSERT INTO people (name, roles, interests, source, notes) VALUES (?, ?, ?, 'added by hand', ?)").bind(d.name || null, d.roles || null, d.interests || null, d.notes || null).run()).meta.last_row_id };
+              if (!np) np = { id: (await env.DB.prepare("INSERT INTO people (name, roles, interests, source, notes) VALUES (?, ?, ?, 'added by hand', ?)").bind(d.name || null, normRoles(d.roles) || null, d.interests || null, d.notes || null).run()).meta.last_row_id };
               if (other) { await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(other.id, np.id).run(); await env.DB.prepare('UPDATE people SET with_person_id = ? WHERE id = ?').bind(np.id, other.id).run(); }
+              ok++; continue;
+            }
+            if (String(d.action || '').toLowerCase() === 'upsert_person') {
+              // A person from the People sheet: matched by email, else by name among people with no email; fills and updates every field given.
+              const em = cleanEmail(d.email);
+              let pp = em ? await env.DB.prepare('SELECT * FROM people WHERE lower(email) = ?').bind(em).first() : null;
+              if (!pp && d.name) pp = await env.DB.prepare("SELECT * FROM people WHERE lower(trim(name)) = lower(trim(?)) AND COALESCE(email,'') = '' ORDER BY id LIMIT 1").bind(String(d.name)).first();
+              const pid = pp ? pp.id : (await env.DB.prepare("INSERT INTO people (name, email, source) VALUES (?, ?, 'people sheet')").bind(d.name || null, em || null).run()).meta.last_row_id;
+              const v = (k) => (d[k] == null || String(d[k]).trim() === '' ? null : String(d[k]).trim());
+              await env.DB.prepare(`UPDATE people SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), organisation = COALESCE(?, organisation),
+                roles = ?, skills = COALESCE(?, skills), area = COALESCE(?, area), based_in = COALESCE(?, based_in), country = COALESCE(?, country), instagram = COALESCE(?, instagram),
+                website = COALESCE(?, website), rates = COALESCE(?, rates), member_of = COALESCE(?, member_of), interests = COALESCE(?, interests),
+                notes = CASE WHEN ? IS NULL THEN notes WHEN COALESCE(notes,'') = '' THEN ? WHEN instr(notes, ?) > 0 THEN notes ELSE notes || char(10) || ? END,
+                check_note = COALESCE(?, check_note), updated_at = datetime('now') WHERE id = ?`)
+                .bind(v('name'), em || null, v('phone'), v('organisation'), mergeList(normRoles(pp ? pp.roles : ''), normRoles(d.relationship || d.roles)), v('skills') ? mergeSkills(pp ? pp.skills : '', d.skills) : null,
+                  v('area') || (pp && pp.area ? null : areaOf(d.based_in, d.country)), v('based_in'), v('country'), v('instagram'), v('website'), v('rates'), v('member_of'), v('details'),
+                  v('notes'), v('notes'), v('notes'), v('notes'), v('check_note'), pid).run();
+              if (v('organisation')) await ensureOrganisation(env, v('organisation'));
+              for (const ev of (Array.isArray(d.events) ? d.events : [])) {
+                if (!ev || !ev.event_name) continue;
+                const dup = await env.DB.prepare('SELECT id FROM person_events WHERE person_id = ? AND event_name = ? AND COALESCE(year,"") = ? AND COALESCE(part,"") = ?').bind(pid, ev.event_name, ev.year || '', ev.part || '').first();
+                if (!dup) await env.DB.prepare('INSERT INTO person_events (person_id, event_name, year, part, notes) VALUES (?, ?, ?, ?, ?)').bind(pid, ev.event_name, ev.year || null, ev.part || null, ev.notes || null).run();
+              }
+              if (d.found) await addTimeline(env, { person_id: pid, kind: 'note', summary: 'From the inbox sweep: ' + String(d.found).slice(0, 600) });
+              ok++; continue;
+            }
+            if (String(d.action || '').toLowerCase() === 'add_listing') {
+              const ex = await env.DB.prepare('SELECT id FROM listings WHERE lower(platform) = lower(?)').bind(String(d.platform || '')).first();
+              if (!ex && d.platform) await env.DB.prepare('INSERT INTO listings (platform, url, status, match_words, notes) VALUES (?, ?, ?, ?, ?)').bind(d.platform, d.url || null, d.status || 'considering', d.match_words || null, d.notes || null).run();
               ok++; continue;
             }
             if (String(d.action || '').toLowerCase() === 'set_org') {
