@@ -1,4 +1,6 @@
 // Organisations and Bookings.
+import { BRIEF_CSS } from './brief.js';
+import { firstName, letterBox, lettersFor } from './letters.js';
 import { backLink, pill, popup, rowAttrs, rowLink, reach, webLink } from './ui.js';
 import { typeIcon, withBadge } from './icons.js';
 import { esc, html, redirect } from './lib.js';
@@ -144,7 +146,7 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
         const e = await env.DB.prepare('SELECT * FROM enquiries WHERE id = ?').bind(url.searchParams.get('enquiry')).first();
         if (e) b = { ...b, campaign_id: e.campaign_id, enquiry_id: e.id, person_id: e.person_id, kind: ['venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental', 'stay', 'event', 'day_event'].includes(e.stream) ? e.stream : 'other', title: e.topic || e.name, guests: parseInt(e.people) || null, value_eur: e.value_eur, notes: e.dates ? 'Dates asked for: ' + e.dates : '', source: e.source === 'website' ? 'Direct' : e.source };
       }
-      const p = b.person_id ? await env.DB.prepare('SELECT id, name, email, organisation FROM people WHERE id = ?').bind(b.person_id).first() : null;
+      const p = b.person_id ? await env.DB.prepare('SELECT id, name, email, organisation, lang FROM people WHERE id = ?').bind(b.person_id).first() : null;
       const n = nights(b.start_date, b.end_date);
       return layout('Booking', 'bookings', email, `
 ${backLink('/admin/bookings', 'All bookings')}
@@ -162,7 +164,7 @@ ${p ? '' : '<label>Guest or organiser name<input name="name"></label><label>Thei
 <label>Organisation<input name="organisation" value="${esc(b.organisation || (p && p.organisation) || '')}"></label><label>Reference<input name="ref" value="${esc(b.ref || '')}"></label>
 <label>Value (€, before IVA)<input name="value_eur" value="${esc(b.value_eur ?? '')}"></label><label>Paid so far (€)<input name="paid_eur" value="${esc(b.paid_eur ?? '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(b.notes || '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>${id === 'new' ? '' : await testimonialLinks(env, 'booking_id', id)}`);
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>${id === 'new' ? '' : `<style>${BRIEF_CSS}</style>${letterBox(await lettersFor(env, ['booking', 'other'], { 'first name': firstName(p && p.name), dates: b.start_date ? fmt(b.start_date) + (b.end_date && b.end_date !== b.start_date ? ' to ' + fmt(b.end_date) : '') : '', 'arrival date': b.start_date ? fmt(b.start_date) : '', people: b.guests, price: b.value_eur ? eur(b.value_eur) : '' }, !!p && p.lang === 'es'), p && p.email)}`}${id === 'new' ? '' : await testimonialLinks(env, 'booking_id', id)}`);
     }
     const year = url.searchParams.get('year') || String(new Date().getFullYear());
     const st = url.searchParams.get('status') || '';

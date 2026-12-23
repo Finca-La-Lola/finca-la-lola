@@ -4,6 +4,9 @@ import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { ICON_CSS } from './icons.js';
+import { BRIEF_CSS } from './brief.js';
+import { campaignRoutes } from './campaigns.js';
+import { templateRoutes } from './letters.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
@@ -31,9 +34,8 @@ a{color:${G}}
 .side .brand{font-family:'Cinzel Decorative',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
 .side .brand small{font-family:Figtree,sans-serif;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${LY}}
 .side .grp{display:flex;flex-direction:column}.side .grp[open]{padding-bottom:6px}.side .sec{font-size:16px;font-weight:600;padding:9px 10px;color:#F1EFDC;border-radius:8px;cursor:pointer;display:flex;align-items:center;list-style:none}.side .sec::-webkit-details-marker{display:none}.side .sec:hover{background:#96363e}.side .sec a{color:inherit;text-decoration:none}.side .sec::after{content:'';margin-left:auto;width:7px;height:7px;border:solid #F1EFDC;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s;opacity:.8}.side .grp[open]>.sec::after{transform:rotate(45deg)}.side .grp[open] .flag{display:none}
-.side .sub{display:block;font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 14px}.side .i::before{margin-right:.6em;opacity:.85}
+.side .sub{display:block;font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 26px}.side .i::before{margin-right:.6em;opacity:.85}
 .side .on{background:#7a2a31;font-weight:600}
-.side .soon{opacity:.55;font-size:15px;padding:7px 10px 7px 22px}
 .side .who{margin-top:auto;position:sticky;bottom:0;background:${R};padding:16px 4px 18px;border-top:1px solid rgba(241,239,220,.22);display:flex;flex-direction:column;gap:10px}
 .side .me{display:flex;align-items:center;gap:10px}
 .side .me i{flex:none;width:38px;height:38px;border-radius:50%;background:${LY};color:${R};font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}
@@ -109,11 +111,12 @@ function firstName(email) {
 function nav(active, email) {
   const L = (href, label, key, pic, out) => `<a class="sub i i-${pic} ${key && active === key ? 'on' : ''}" href="${href}"${out ? ' target="_blank"' : ''}>${label}</a>`;
   const waiting = nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : '';
+  const PIC = { Dashboard: 'home', Website: 'web', Marketing: 'plan', Enquiries: 'enquiry', Bookings: 'booking', People: 'people', Events: 'event', 'Finca La Lola': 'house', Projects: 'project', Finances: 'euro', Admin: 'settings' };
   // [heading, its pages, its own page]. Only the section you're in starts open.
   const sections = [
     ['Dashboard', [['/admin/tasks', 'Tasks', 'tasks', 'task']], 'home'],
     ['Website', [['/live/home', 'View live site', '', 'web', true], ['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
-    ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/newsletters', 'Newsletters', 'newsletters', 'mail'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
+    ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/campaigns', 'Email campaigns', 'campaigns', 'send'], ['/admin/newsletters', 'Newsletters', 'newsletters', 'mail'], ['/admin/templates', 'Template emails', 'templates', 'copy'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
     ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
     ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
     ['People', [['/admin/people', 'Everyone', 'people', 'person'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
@@ -124,7 +127,7 @@ function nav(active, email) {
     ['Admin', [['/admin/documents', 'Documents', 'documents', 'file'], ['/admin/claude', 'Claude', 'claude', 'claude']]],
   ].map(([name, pages, own, flag = '']) => {
     const open = active === own || pages.some((p) => p[2] === active);
-    return `<details class="grp" name="menu"${open ? ' open' : ''}><summary class="sec${own && active === own ? ' on' : ''}">${own ? `<a class="i i-home" href="/admin">${name}</a>` : `<span>${name}</span>`}${flag ? `<span class="flag">${flag}</span>` : ''}</summary>${pages.map((p) => L(...p)).join('')}</details>`;
+    return `<details class="grp" name="menu"${open ? ' open' : ''}><summary class="sec${own && active === own ? ' on' : ''}">${own ? `<a class="i i-${PIC[name]}" href="/admin">${name}</a>` : `<span class="i i-${PIC[name]}">${name}</span>`}${flag ? `<span class="flag">${flag}</span>` : ''}</summary>${pages.map((p) => L(...p)).join('')}</details>`;
   }).join('\n');
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
@@ -411,6 +414,7 @@ export async function handleAdmin(request, env, url, email) {
   if (section === 'add') return addRoutes({ env, request, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+  if (section === 'campaigns' || section === 'templates') return (section === 'templates' ? templateRoutes : campaignRoutes)({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'newsletters') return newsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'marketing') return planRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'finances' || section === 'money') return financesRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
