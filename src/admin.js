@@ -1,8 +1,9 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
+import { eventsPage, saveEventStatus } from './events.js';
 import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
-import { UI_CSS, UI_JS, backLink, pill, popup, rowAttrs, rowLink, dmy } from './ui.js';
+import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
 import { bookingsRoutes } from './bookings.js';
@@ -131,14 +132,13 @@ function layout(title, active, email, content, extraHead = '', full = false) {
   return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div><script>${UI_JS}</script></body></html>`);
 }
 
-const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private' };
+const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private', idea: 'Idea', planned: 'Planned', confirmed: 'Confirmed', 'on hold': 'On hold', past: 'Past', cancelled: 'Cancelled' };
 
 function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
   if (name === 'check_note') return v ? `<span class="chip check" title="${esc(v)}">To check</span>` : '';
   if (name === 'photo') return v ? `<span style="display:inline-block;width:64px;height:44px;border-radius:6px;background:url('/media/${encodeURI(v)}') center/cover"></span>` : '<span class="chip hid">No photo</span>';
   if (name === 'price_night' || name === 'price_week' || name === 'price_2weeks') return v === null || v === undefined || v === '' ? '' : '€' + esc(Number(v) ? Number(v).toLocaleString('en-GB') : v);
-  if (name === 'status' && v) return pill({ confirmed: 'good', planning: 'wait', cancelled: 'act', past: 'info' }[v] || 'off', String(v).charAt(0).toUpperCase() + String(v).slice(1));
   if (name === 'kind') return esc(KIND[v] || v || '');
   if (typeof v === 'string' && v.length > 70) return esc(v.slice(0, 70)) + '…';
   return esc(v ?? '');
@@ -442,11 +442,12 @@ export async function handleAdmin(request, env, url, email) {
   }
   if (TABLES[section]) {
     const id = parts[2];
-    if (!id) return listPage(env, section, email, url);
+    if (!id) return section === 'events' ? eventsPage(env, email, url, layout) : listPage(env, section, email, url);
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
       if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id)]); return redirect('/admin/' + section); }
       const fd = await request.formData();
+      if (section === 'events' && fd.get('quick') && id !== 'new') return saveEventStatus(env, id, fd);
       const newId = await saveRecord(env, section, id, fd);
       if (fd.get('__back')) return redirect(`/admin/${section}?saved=${newId}`);
       return redirect(`/admin/${section}/${newId}?saved=1`);
