@@ -26,6 +26,21 @@ export async function campaignForTag(env, tag) {
 }
 export const campaignOptions = async (env, now) => `<option value=""></option>${(await all(env, 'SELECT id, name, year FROM campaigns ORDER BY year DESC, COALESCE(starts_on, \'9999\'), id')).map((c) => `<option value="${c.id}"${c.id === now ? ' selected' : ''}>${esc(c.name)} (${c.year})</option>`).join('')}`;
 
+// Kinds of booking and enquiry that count as a retreat group hiring the Finca, and as a whole-house rental.
+const HIRE = "('venue_hire', 'flexible_retreat', 'exclusive_hire')";
+const LANES = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreat'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event']];
+
+// The targets for a year, with anything unexpected taken out. Null if there is nothing usable.
+function cleanTargets(t) {
+  if (!t || typeof t !== 'object') return null;
+  const n = (v, max = 100000) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(0, Math.round(Number(v) * 10) / 10)) : 0), L = (v) => (Array.isArray(v) ? v.slice(0, 30) : []).filter(Boolean), q = t.enquiries || {};
+  return {
+    targets: L(t.targets).map((x) => ({ name: text(x.name, 200) || 'New target', counts: x.counts === 'house' ? 'house' : 'retreats', from: date(x.from), to: date(x.to), target: n(x.target), by: date(x.by), note: text(x.note, 1000) })),
+    enquiries: { rate: n(q.rate, 1000), start: n(q.start), from: date(q.from), by: date(q.by), note: text(q.note, 4000) },
+    sources: L(t.sources).map((x) => ({ name: text(x.name, 200) || 'New source', expected: n(x.expected), what: text(x.what, 1000), basis: text(x.basis, 1000), match: text(x.match, 500) })),
+  };
+}
+
 const costRow = (r) => ({ id: r.id, campaign_id: r.source_id, name: r.name, months: JSON.parse(r.months), state: r.state });
 
 // ---------- This week in marketing: on the dashboard and at the top of the plan ----------
@@ -36,18 +51,24 @@ export async function marketingPanel(env, back = '/admin') {
   const posts = await all(env, "SELECT id, idea, status FROM marketing_posts WHERE week_on = ? AND status <> 'posted' ORDER BY id", wk);
   const next = jobs.length ? null : await one(env, "SELECT title, due_on FROM tasks WHERE area = 'marketing' AND done = 0 AND due_on > ? ORDER BY due_on, id LIMIT 1", end);
   // People we wrote to last, between five days and six weeks ago, who have not answered.
-  const chase = await all(env, `SELECT e.id, COALESCE(p.name, e.name, e.email) AS name, m.sent_at FROM enquiries e LEFT JOIN people p ON p.id = e.person_id
+  const chase = await all(env, `SELECT e.id, COALESCE(p.name, e.name, e.email) AS name, e.stream, e.dates, e.people, e.channel, e.source, m.sent_at, m.subject, substr(m.body, 1, 600) AS body FROM enquiries e LEFT JOIN people p ON p.id = e.person_id
     JOIN messages m ON m.id = (SELECT x.id FROM messages x WHERE x.enquiry_id = e.id ORDER BY x.sent_at DESC, x.id DESC LIMIT 1)
-    WHERE e.status IN ('new', 'replied', 'proposal') AND (e.campaign_id IS NOT NULL OR e.stream IN ('venue_hire', 'flexible_retreat', 'exclusive_hire'))
+    WHERE e.status IN ('new', 'replied', 'proposal') AND (e.campaign_id IS NOT NULL OR e.stream IN ${HIRE})
     AND m.direction = 'out' AND substr(m.sent_at, 1, 10) BETWEEN ? AND ? ORDER BY m.sent_at LIMIT 8`, addDays(t, -42), addDays(t, -5));
   if (!jobs.length && !week && !posts.length && !chase.length && !next) return '';
   const line = (main, side, late) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e6e0c8"><span>${main}</span><span style="font-size:13px;white-space:nowrap;${late ? 'color:#A73E46;font-weight:600' : ''}">${side}</span></div>`;
   const job = (j) => line(`<form method="post" action="/admin/tasks/${j.id}" style="display:flex;gap:8px;align-items:flex-start;margin:0"><input type="hidden" name="back" value="${esc(back)}"><button class="btn2" name="done" value="1" style="padding:2px 9px;font-size:13px">Done</button><span>${esc(j.title)}${j.who ? ` <span style="font-size:13px;color:#4a4a42">(${esc(j.who)})</span>` : ''}</span></form>`, j.due_on < t ? 'Late: ' + nice(j.due_on) : j.due_on === t ? 'Today' : nice(j.due_on), j.due_on < t);
+  const about = (e) => {
+    const asked = [(LANES.find(([k]) => k === e.stream) || [])[1], e.dates, e.people && (/^\d+$/.test(e.people) ? e.people + ' people' : e.people), (e.channel || e.source) && 'came through ' + (e.channel || e.source)].filter(Boolean).join(', ');
+    // The start of our last email, without the greeting.
+    const said = String(e.body || '').replace(/^\s*(hi|hello|hey|dear|hola|good (morning|afternoon|evening))\b[^\n,!]{0,40}[,!\n]\s*/i, '').replace(/\s+/g, ' ').trim();
+    return `<br><span style="font-size:13px;color:#4a4a42">${esc(asked)}${e.subject || said ? `${asked ? '.<br>' : ''}Last sent: ${esc([e.subject, said.length > 110 ? said.slice(0, 108).trim() + '…' : said].filter(Boolean).join('. '))}` : ''}</span>`;
+  };
   const late = jobs.filter((j) => j.due_on < t), due = jobs.filter((j) => j.due_on >= t);
   const col = (title, inner) => `<div><h3 style="margin:0 0 6px;font-size:16px">${title}</h3>${inner}</div>`;
   return `<section class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 6px">This week in marketing</h2>${back === '/admin' ? '<a href="/admin/marketing" style="font-size:13px">See the plan</a>' : ''}</div>
 ${week && (week.main_job || week.social_focus) ? `<p style="margin:0 0 12px">${week.main_job ? `<b>Main job:</b> ${esc(week.main_job)}` : ''}${week.main_job && week.social_focus ? '<br>' : ''}${week.social_focus ? `<b>Social focus:</b> ${esc(week.social_focus)}` : ''}</p>` : ''}
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 28px">${late.length ? col(`Late (${late.length})`, late.map(job).join('')) : ''}${col('Due this week', due.map(job).join('') || `<p class="lead" style="margin:0">Nothing due.${next ? ` Next: ${esc(next.title)}, ${nice(next.due_on)}.` : ''}</p>`)}${posts.length ? col('Posts to finish', posts.map((p) => line(`<a href="/admin/marketing?year=${wk.slice(0, 4)}#posts">${esc(p.idea || 'Post')}</a>`, p.status === 'approved' ? 'Ready to post' : 'Draft')).join('')) : ''}${chase.length ? col('Who to chase', chase.map((e) => line(`<a href="/admin/enquiries/${e.id}">${esc(e.name || 'Enquiry')}</a>`, 'Wrote ' + nice(e.sent_at.slice(0, 10)))).join('')) : ''}</div></section>`;
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 28px">${late.length ? col(`Late (${late.length})`, late.map(job).join('')) : ''}${col('Due this week', due.map(job).join('') || `<p class="lead" style="margin:0">Nothing due.${next ? ` Next: ${esc(next.title)}, ${nice(next.due_on)}.` : ''}</p>`)}${posts.length ? col('Posts to finish', posts.map((p) => line(`<a href="/admin/marketing?year=${wk.slice(0, 4)}#posts">${esc(p.idea || 'Post')}</a>`, p.status === 'approved' ? 'Ready to post' : 'Draft')).join('')) : ''}${chase.length ? col('Who to chase', chase.map((e) => line(`<a href="/admin/enquiries/${e.id}">${esc(e.name || 'Enquiry')}</a>${about(e)}`, 'Wrote ' + nice(e.sent_at.slice(0, 10)))).join('')) : ''}</div></section>`;
 }
 
 // ---------- Saving ----------
@@ -60,6 +81,12 @@ async function save(env, d) {
       : env.DB.prepare(`INSERT INTO ${table} (${c.join(', ')}) VALUES (${c.map(() => '?').join(', ')}) RETURNING *`).bind(...b).first();
   };
   if (k === 'plan') { await env.DB.prepare('INSERT INTO marketing_plans (year, aim, notes) VALUES (?, ?, ?) ON CONFLICT (year) DO UPDATE SET aim = excluded.aim, notes = excluded.notes').bind(Number(d.year), text(d.aim), text(d.notes, 20000)).run(); return { ok: 1 }; }
+  if (k === 'targets') {
+    const t = cleanTargets(d.targets);
+    if (!t || !(Number(d.year) > 2000)) return null;
+    await env.DB.prepare('INSERT INTO marketing_plans (year, targets) VALUES (?, ?) ON CONFLICT (year) DO UPDATE SET targets = excluded.targets').bind(Number(d.year), JSON.stringify(t)).run();
+    return { ok: 1 };
+  }
   if (k === 'week') {
     if (!isDate(d.week_on) || monday(d.week_on) !== d.week_on) return null;
     await env.DB.prepare('INSERT INTO marketing_weeks (week_on, main_job, social_focus) VALUES (?, ?, ?) ON CONFLICT (week_on) DO UPDATE SET main_job = excluded.main_job, social_focus = excluded.social_focus').bind(d.week_on, text(d.main_job), text(d.social_focus)).run();
@@ -107,6 +134,39 @@ async function remove(env, d) {
   return { ok: 1 };
 }
 
+// Changes to wording or jobs that are already in the plan. Each one names the wording it expects to find, so anything
+// Jordan has edited since is left as it is and reported back.
+async function applyChanges(env, y, list) {
+  const camps = await all(env, 'SELECT id, name, aim, audience, offer, notes FROM campaigns WHERE year = ?', y);
+  const plan = await one(env, 'SELECT year AS id, aim, notes FROM marketing_plans WHERE year = ?', y);
+  const jobs = await all(env, "SELECT id, title, due_on, who, campaign_id FROM tasks WHERE area = 'marketing' AND done = 0 AND (campaign_id IS NULL OR campaign_id IN (SELECT id FROM campaigns WHERE year = ?))", y);
+  const byName = (n) => camps.find((c) => c.name.toLowerCase() === String(n || '').toLowerCase()), touched = new Set(), gone = new Set(), kept = [];
+  let n = 0;
+  for (const c of list) {
+    if (!c || typeof c !== 'object') continue;
+    if (c.in === 'job') {
+      const same = (j, x) => j.title === x.title && (x.due_on === undefined || j.due_on === x.due_on) && (x.who === undefined || (j.who || '') === x.who);
+      const j = jobs.find((x) => !gone.has(x) && same(x, c.was || {}));
+      if (!j) continue;
+      if (c.remove) gone.add(j); else { if (text(c.to.title)) j.title = text(c.to.title, 1000); if (date(c.to.due_on)) j.due_on = c.to.due_on; if (c.to.who !== undefined) j.who = text(c.to.who, 200); if (c.to.campaign) j.campaign_id = (byName(c.to.campaign) || { id: j.campaign_id }).id; touched.add(j); }
+      n++; continue;
+    }
+    const row = c.in === 'plan' ? plan : byName(c.name), f = c.field;
+    if (!row || !['aim', 'audience', 'offer', 'notes'].includes(f) || !row[f]) continue;
+    const now = String(row[f] || ''), to = String(c.to || ''), from = [].concat(c.from).find((x) => x && now.split(x).length === 2);
+    if (to && now.includes(to)) continue;
+    if (from) { row[f] = now.replace(from, () => to); touched.add(row); n++; } else if (to) kept.push(c.in === 'plan' ? (f === 'aim' ? 'the aim' : 'the notes') : `${row.name} (${f})`);
+  }
+  const g = (k) => `json_extract(j.value, '$.${k}')`, js = (rows) => JSON.stringify(rows.filter((x) => touched.has(x))), q = [];
+  const upd = (table, cols, key = 'id') => `UPDATE ${table} SET ${cols.map((k) => `${k} = (SELECT ${g(k)} FROM json_each(?1) j WHERE ${g('id')} = ${table}.${key})`).join(', ')} WHERE ${key} IN (SELECT ${g('id')} FROM json_each(?1) j)`;
+  if (camps.some((x) => touched.has(x))) q.push(env.DB.prepare(upd('campaigns', ['aim', 'audience', 'offer', 'notes'])).bind(js(camps)));
+  if (plan && touched.has(plan)) q.push(env.DB.prepare('UPDATE marketing_plans SET aim = ?, notes = ? WHERE year = ?').bind(plan.aim, plan.notes, y));
+  if (jobs.some((x) => touched.has(x))) q.push(env.DB.prepare(upd('tasks', ['title', 'due_on', 'who', 'campaign_id'])).bind(js(jobs)));
+  if (gone.size) q.push(env.DB.prepare("DELETE FROM tasks WHERE area = 'marketing' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...gone].map((x) => x.id))));
+  if (q.length) await env.DB.batch(q);
+  return { changed: n, kept: [...new Set(kept)] };
+}
+
 // Loads a prepared plan. Anything already here (same name, week, or job and date) is left alone, so it is safe to load twice.
 async function load(env, d) {
   const y = Number(d && d.year);
@@ -116,14 +176,17 @@ async function load(env, d) {
   for (const w of L('weeks')) if (!isDate(w.week_on) || monday(w.week_on) !== w.week_on) throw new Error(`The week of ${w.week_on} does not start on a Monday.`);
   for (const p of L('posts')) if (!isDate(p.week_on)) throw new Error('A post has no week.');
   for (const j of L('jobs')) if (!text(j.title) || (j.due_on && !isDate(j.due_on))) throw new Error(`The job "${j.title || 'with no title'}" could not be read.`);
+  // An update to a plan names a campaign from the main file, so it can't go in on its own.
+  if (d.needs && !(await one(env, 'SELECT 1 FROM campaigns WHERE year = ? AND lower(name) = lower(?)', y, String(d.needs)))) throw new Error(`That is an update to the ${y} plan. Load the main plan file first, then this one.`);
   const g = (k) => `json_extract(j.value, '$.${k}')`;
   const camps = d.campaigns.map((c) => ({ name: text(c.name, 200), purpose: PURPOSES.includes(c.purpose) ? c.purpose : null, audience: text(c.audience), offer: text(c.offer), aim: text(c.aim), starts_on: date(c.starts_on), ends_on: date(c.ends_on), status: CSTATUS.includes(c.status) ? c.status : 'planned', tag: slug(c.tag), notes: text(c.notes, 20000) }));
   const F = Object.keys(camps[0] || { name: 1 });
   const res = await env.DB.batch([
     env.DB.prepare(`INSERT INTO campaigns (year, ${F.join(', ')}) SELECT ?, ${F.map(g).join(', ')} FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.year = ? AND lower(c.name) = lower(${g('name')}))`).bind(y, JSON.stringify(camps), y),
-    env.DB.prepare('INSERT OR IGNORE INTO marketing_plans (year, aim, notes) VALUES (?, ?, ?)').bind(y, text(d.aim), text(d.notes, 20000)),
+    env.DB.prepare('INSERT INTO marketing_plans (year, aim, notes, targets) VALUES (?, ?, ?, ?) ON CONFLICT (year) DO UPDATE SET aim = COALESCE(aim, excluded.aim), notes = COALESCE(notes, excluded.notes), targets = COALESCE(targets, excluded.targets)').bind(y, text(d.aim), text(d.notes, 20000), d.targets ? JSON.stringify(cleanTargets(d.targets)) : null),
     env.DB.prepare(`INSERT OR IGNORE INTO marketing_weeks (week_on, main_job, social_focus) SELECT ${g('week_on')}, ${g('main_job')}, ${g('social_focus')} FROM json_each(?) j`).bind(JSON.stringify(L('weeks'))),
   ]);
+  const ch = await applyChanges(env, y, L('changes'));
   const ids = new Map((await all(env, 'SELECT id, name FROM campaigns WHERE year = ?', y)).map((c) => [c.name.toLowerCase(), c.id]));
   const cid = (n) => ids.get(String(n || '').trim().toLowerCase()) || null;
   const jobs = L('jobs').map((j) => ({ title: text(j.title, 1000), due_on: date(j.due_on), who: text(j.who, 200), cid: cid(j.campaign) }));
@@ -137,7 +200,7 @@ async function load(env, d) {
     env.DB.prepare(`UPDATE running_costs SET source = 'campaign', source_id = (SELECT ${g('cid')} FROM json_each(?1) j WHERE lower(${g('name')}) = lower(running_costs.name)), bundle = (SELECT ${g('bundle')} FROM json_each(?1) j WHERE lower(${g('name')}) = lower(running_costs.name)) WHERE year = ?2 AND source IS NULL AND lower(name) IN (SELECT lower(${g('name')}) FROM json_each(?1) j)`).bind(js, y),
     env.DB.prepare(`INSERT INTO running_costs (year, section, name, months, state, bundle, why, source, source_id) SELECT ?, 'Marketing', ${g('name')}, ${g('months')}, ${g('state')}, ${g('bundle')}, ${g('why')}, 'campaign', ${g('cid')} FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM running_costs r WHERE r.year = ? AND lower(r.name) = lower(${g('name')}))`).bind(y, js, y),
   ]);
-  return { year: y, campaigns: res[0].meta.changes, weeks: res[2].meta.changes, jobs: more[0].meta.changes, posts: more[1].meta.changes, costs: more[3].meta.changes, taken: more[2].meta.changes };
+  return { year: y, campaigns: res[0].meta.changes, weeks: res[2].meta.changes, jobs: more[0].meta.changes, posts: more[1].meta.changes, costs: more[3].meta.changes, taken: more[2].meta.changes, ...ch };
 }
 
 // ---------- The page ----------
@@ -146,7 +209,7 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
     if (parts[2] === 'load') {
       const f = await request.formData(), file = f.get('file'), y = Number(f.get('year')) || new Date().getFullYear();
       let d; try { d = JSON.parse(await file.text()); } catch (e) { return redirect(`/admin/marketing?year=${y}&err=${encodeURIComponent('That file could not be read. It should be the plan file, ending in .json.')}`); }
-      try { const r = await load(env, d); return redirect(`/admin/marketing?year=${r.year}&loaded=${encodeURIComponent([r.campaigns, r.weeks, r.jobs, r.posts, r.costs + r.taken].join(','))}`); } catch (e) { return redirect(`/admin/marketing?year=${y}&err=${encodeURIComponent(/^(That|The|A) /.test(e.message) ? e.message : 'The plan could not be loaded.')}`); }
+      try { const r = await load(env, d); return redirect(`/admin/marketing?year=${r.year}&loaded=${encodeURIComponent([r.campaigns, r.weeks, r.jobs, r.posts, r.costs + r.taken].join(','))}${r.changed ? '&changed=' + r.changed : ''}${r.kept.length ? '&kept=' + encodeURIComponent(r.kept.join('; ')) : ''}`); } catch (e) { return redirect(`/admin/marketing?year=${y}&err=${encodeURIComponent(/^(That|The|A) /.test(e.message) ? e.message : 'The plan could not be loaded.')}`); }
     }
     let d; try { d = await request.json(); } catch (e) { return json({ error: 'Not understood' }, 400); }
     const r = parts[2] === 'delete' ? await remove(env, d) : parts[2] === 'save' ? await save(env, d) : null;
@@ -155,9 +218,11 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   if (parts[2]) return html('Not found', 404);
   const now = new Date(), qy = url.searchParams.get('year');
   const y = /^20\d\d$/.test(qy || '') ? Number(qy) : now.getUTCFullYear() + (now.getUTCMonth() === 11 ? 1 : 0);
-  const a = monday(`${y}-01-01`), z = `${y}-12-31`;
   const campaigns = await all(env, "SELECT * FROM campaigns WHERE year = ? ORDER BY COALESCE(starts_on, '9999'), id", y);
-  const plan = await one(env, 'SELECT aim, notes FROM marketing_plans WHERE year = ?', y);
+  // A plan can start before its year does: the calendar begins with its earliest campaign or job, up to six months back.
+  const early = await one(env, "SELECT min(d) AS d FROM (SELECT starts_on AS d FROM campaigns WHERE year = ?1 UNION ALL SELECT t.due_on FROM tasks t JOIN campaigns c ON c.id = t.campaign_id WHERE c.year = ?1 AND t.area = 'marketing')", y);
+  const jan = monday(`${y}-01-01`), z = `${y}-12-31`, a = early && early.d && early.d < jan ? monday(early.d < addDays(jan, -182) ? addDays(jan, -182) : early.d) : jan;
+  const plan = await one(env, 'SELECT aim, notes, targets FROM marketing_plans WHERE year = ?', y);
   const weeks = await all(env, 'SELECT * FROM marketing_weeks WHERE week_on BETWEEN ? AND ? ORDER BY week_on', a, z);
   const posts = await all(env, 'SELECT id, week_on, campaign_id, idea, caption, photo, places, status FROM marketing_posts WHERE week_on BETWEEN ? AND ? ORDER BY week_on, id', a, z);
   const jobs = await all(env, "SELECT t.id, t.title, t.due_on, t.campaign_id, t.who, t.done FROM tasks t LEFT JOIN campaigns c ON c.id = t.campaign_id WHERE t.area = 'marketing' AND (c.year = ?1 OR (t.due_on BETWEEN ?2 AND ?3 AND c.id IS NULL) OR (t.due_on IS NULL AND c.id IS NULL)) ORDER BY COALESCE(t.due_on, '9999'), t.id", y, a, z);
@@ -168,8 +233,13 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   const bk = await count("SELECT COALESCE(b.campaign_id, e.campaign_id) AS cid, count(*) AS n, sum(COALESCE(b.value_eur, 0)) AS v FROM bookings b LEFT JOIN enquiries e ON e.id = b.enquiry_id JOIN campaigns c ON c.id = COALESCE(b.campaign_id, e.campaign_id) WHERE b.status IN ('confirmed', 'completed') AND c.year = ? GROUP BY 1");
   const spent = await count("SELECT m.campaign_id AS cid, sum(m.amount_eur - m.iva_eur) AS n FROM money m JOIN campaigns c ON c.id = m.campaign_id WHERE m.type = 'normal' AND m.direction = 'out' AND c.year = ? GROUP BY 1");
   for (const c of campaigns) c.r = { enquiries: (enq.get(c.id) || {}).n || 0, proposals: (enq.get(c.id) || {}).p || 0, bookings: (bk.get(c.id) || {}).n || 0, value: (bk.get(c.id) || {}).v || 0, spent: (spent.get(c.id) || {}).n || 0 };
+  // For the targets: bookings by date and type, and retreat enquiries by day and where they came from. No names of people who asked.
+  const books = await all(env, `SELECT id, COALESCE(title, 'Booking') AS title, kind, start_date, end_date, status, substr(created_at, 1, 10) AS made FROM bookings WHERE status <> 'cancelled' AND kind IN ('venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental') AND start_date BETWEEN ? AND ? ORDER BY start_date`, `${y - 1}-01-01`, `${y + 1}-12-31`);
+  const enqs = await all(env, `SELECT substr(COALESCE(received_on, created_at), 1, 10) AS d, lower(COALESCE(channel, '') || ' ' || COALESCE(campaign_source, '') || ' ' || COALESCE(source, '')) AS s FROM enquiries WHERE stream IN ${HIRE} AND substr(COALESCE(received_on, created_at), 1, 10) >= ? ORDER BY 1`, `${y - 2}-01-01`);
+  let targets = null; try { targets = cleanTargets(JSON.parse((plan && plan.targets) || 'null')); } catch (e) { targets = null; }
+  targets = targets || { targets: [], enquiries: { rate: 15, start: 0, from: today(), by: `${y}-06-30`, note: null }, sources: [] };
   const years = [...new Set([...(await all(env, 'SELECT DISTINCT year FROM campaigns')).map((r) => r.year), now.getUTCFullYear(), now.getUTCFullYear() + 1, y])].sort();
-  const data = JSON.stringify({ year: y, today: today(), first: a, last: monday(z), plan: { aim: (plan && plan.aim) || '', notes: (plan && plan.notes) || '' }, campaigns, weeks, posts, jobs, costs, loose }).replace(/</g, '\\u003c');
+  const data = JSON.stringify({ year: y, today: today(), first: a, last: monday(z), plan: { aim: (plan && plan.aim) || '', notes: (plan && plan.notes) || '' }, targets, books, enqs, campaigns, weeks, posts, jobs, costs, loose }).replace(/</g, '\\u003c');
   const empty = !campaigns.length && !weeks.length && !jobs.length;
   const up = `<form method="post" action="/admin/marketing/load" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><input type="hidden" name="year" value="${y}"><input type="file" name="file" accept=".json,application/json" required style="max-width:100%" aria-label="Plan file"><button class="btn2" type="submit">Load it</button></form>`;
   const ld = (url.searchParams.get('loaded') || '').split(',').map(Number), err = url.searchParams.get('err');
@@ -177,10 +247,11 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   return layout('Marketing plan', 'marketing', email, `${CSS}
 <div class="top"><div><h1>Marketing plan</h1><p class="lead">Campaigns, what happens each week, posts and costs. Change anything here and it saves itself.</p></div>
 <form class="yr" method="get" action="/admin/marketing">${years[i - 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i - 1]}" aria-label="Year before">‹</a>` : ''}<select name="year" aria-label="Year" onchange="this.form.submit()">${years.map((v) => `<option${v === y ? ' selected' : ''}>${v}</option>`).join('')}</select>${years[i + 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i + 1]}" aria-label="Year after">›</a>` : ''}</form></div>
-${err ? `<div class="note" style="background:#f3d6d8">${esc(err)} Nothing has gone in.</div>` : ''}${ld.length === 5 && ld.every(Number.isFinite) ? `<div class="note" style="background:#dfe7d8">${ld.some(Boolean) ? `Loaded: ${ld[0]} campaigns, ${ld[1]} weeks, ${ld[2]} jobs, ${ld[3]} posts and ${ld[4]} costs.` : 'Nothing new to load.'} Anything already here was left alone.</div>` : ''}
+${err ? `<div class="note" style="background:#f3d6d8">${esc(err)} Nothing has gone in.</div>` : ''}${ld.length === 5 && ld.every(Number.isFinite) ? `<div class="note" style="background:#dfe7d8">${ld.some(Boolean) || url.searchParams.get('changed') ? `Loaded: ${ld[0]} campaigns, ${ld[1]} weeks, ${ld[2]} jobs, ${ld[3]} posts and ${ld[4]} costs.` : 'Nothing new to load.'} Anything already here was left alone.${Number(url.searchParams.get('changed')) ? ` ${Number(url.searchParams.get('changed'))} corrections made to wording and jobs.` : ''}${url.searchParams.get('kept') ? ` These have been edited, so their wording was not changed: ${esc(url.searchParams.get('kept'))}.` : ''}</div>` : ''}
 ${await marketingPanel(env, `/admin/marketing?year=${y}`)}
 ${empty ? `<section class="panel"><h2>Start the ${y} plan</h2><p style="margin:0 0 12px">Load the plan file from the Marketing chat, or start with a campaign below.</p>${up}</section>` : ''}
-<nav class="pl-t" aria-label="Plan">${[['campaigns', 'Campaigns'], ['calendar', 'Calendar'], ['posts', 'Posts'], ['notes', 'Aim and notes']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}<span id="pl-s" aria-live="polite">Saved</span></nav>
+<div id="tg-top"></div>
+<nav class="pl-t" aria-label="Plan">${[['campaigns', 'Campaigns'], ['calendar', 'Calendar'], ['targets', 'Targets'], ['posts', 'Posts'], ['notes', 'Aim and notes']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}<span id="pl-s" aria-live="polite">Saved</span></nav>
 <div id="pl"></div>
 ${empty ? '' : `<details><summary style="cursor:pointer;font-size:14px">Load a plan file</summary><div style="margin-top:10px">${up}</div></details>`}
 <dialog id="pl-pick"><div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><input type="search" placeholder="Search photos: pool, Domo, food" aria-label="Search photos" style="flex:1"><button class="btn2" type="button" data-close>Close</button></div><div class="g"></div></dialog>
@@ -201,15 +272,19 @@ const CSS = `<style>
 .wk{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px}.wk.now{border:2px solid #A73E46}.wk .d b{font-size:18px;display:block}.wf{display:grid;grid-template-columns:1fr 1fr;gap:14px}.wf>div>.t{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:4px}.wf textarea{width:100%;min-height:58px;resize:vertical;font-size:15px}.wf .mv{padding:0}.wf .mv button{width:26px;height:24px}
 .cs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.cs span{display:inline-flex;align-items:center;font-size:13px;background:#f4efd8;border-radius:999px;padding:3px 11px 3px 8px}.mg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:10px 0}.mg input{width:100%;min-width:0;padding:7px;text-align:right}.bad{border-color:#A73E46!important;background:#f3d6d8!important}
 .ph{width:110px;height:82px;border-radius:8px;background:#e6dcc0 center/cover}.th{width:44px;height:34px;border-radius:5px;background:#e6dcc0 center/cover;display:inline-block}
+#tg-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin-bottom:14px}#tg-top:empty{display:none}#tg-top button{font:inherit;text-align:left;color:#191919;background:#FBFAF0;border:1px solid #ddd8bd;border-radius:12px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:3px}#tg-top button:hover{border-color:#A73E46}#tg-top b{font-size:22px}
+.pg{display:block;height:6px;border-radius:3px;background:#e6dcc0;overflow:hidden;margin:5px 0 3px}.pg i{display:block;height:100%;background:#3B4E3E;border-radius:3px}
+.yr-s{overflow-x:auto}.yr-g{min-width:760px;display:grid;grid-template-columns:190px minmax(0,1fr);row-gap:4px;align-items:center}.yr-m{display:grid}.yr-m button{font:inherit;font-size:14px;border:1px solid transparent;border-radius:8px;background:none;color:#191919;padding:6px 2px;cursor:pointer;text-align:center;line-height:1.2}.yr-m button small{display:block;font-size:11px;color:#4a4a42;min-height:14px}.yr-m button:hover{background:#f4efd8}.yr-m button.on{background:#3B4E3E;color:#fff}.yr-m button.on small{color:#fff}
+.yr-n{font:inherit;font-size:13px;text-align:left;border:0;background:none;color:#191919;cursor:pointer;padding:3px 8px 3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yr-n:hover{text-decoration:underline}.yr-b{position:relative;height:22px;background-size:var(--c) 100%;background-image:linear-gradient(90deg,#e6e0c8 1px,transparent 1px)}.yr-b i{position:absolute;top:4px;height:14px;border-radius:4px;min-width:6px}.yr-b u{position:absolute;top:0;bottom:0;width:2px;background:#A73E46}
 #pl-pick{width:min(900px,94vw);max-height:86vh;border:0;border-radius:14px;padding:18px}#pl-pick::backdrop{background:rgba(25,25,25,.5)}#pl-pick .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}#pl-pick .g button{aspect-ratio:4/3;border:0;border-radius:8px;background:#e6dcc0 center/cover;cursor:pointer}
-@media(max-width:700px){.wk{grid-template-columns:1fr;gap:8px}.wf{grid-template-columns:1fr}.mg{grid-template-columns:repeat(3,minmax(0,1fr))}.ir .mv{flex-direction:column}}
+@media(max-width:700px){.yr-g{grid-template-columns:130px minmax(0,1fr);min-width:700px}.yr-n{position:sticky;left:0;background:#FBFAF0;z-index:2}.wk{grid-template-columns:1fr;gap:8px}.wf{grid-template-columns:1fr}.mg{grid-template-columns:repeat(3,minmax(0,1fr))}.ir .mv{flex-direction:column}}
 </style>`;
 
 // Runs in the browser. No backticks or dollar-braces in here: it sits inside a template string.
 const CLIENT = String.raw`(function(){
 var D=JSON.parse(document.getElementById('pl-data').textContent),box=document.getElementById('pl');
 var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],C=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
-var LIST={campaign:D.campaigns,post:D.posts,job:D.jobs,cost:D.costs},open={},tab='campaigns',extra=0,weekMap={};
+var LIST={campaign:D.campaigns,post:D.posts,job:D.jobs,cost:D.costs},open={},tab='campaigns',extra=0,month=null,T=D.targets,weekMap={};
 D.weeks.forEach(function(w){weekMap[w.week_on]=w});
 function E(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 function add(d,n){var x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
@@ -243,7 +318,7 @@ function costRow(c){return '<div class="ir" data-kind="cost" data-id="'+c.id+'">
 
 function campHead(c){return '<div><h2><i class="dot" style="background:'+hue(c)+'"></i>'+E(c.name)+'</h2><div class="sm" style="margin-top:4px">'+(c.starts_on?nice(c.starts_on)+(c.ends_on?' to '+nice(c.ends_on):''):'No dates yet')+(c.audience?'. '+E(c.audience):'')+'</div>'+(c.aim?'<div style="margin-top:6px;font-size:15px"><b>Aim:</b> '+E(c.aim)+'</div>':'')+'</div><span>'+chip(lab(ST,c.status),c.status==='idea'?'check':c.status==='done'?'hid':'pub')+'</span>'}
 function of(k,c){return LIST[k].filter(function(x){return x.campaign_id===c.id})}
-function link(c,src){return 'https://www.fincalalola.com/retreats?utm_source='+src+'&utm_campaign='+encodeURIComponent(c.tag)}
+function link(c,src){return 'https://www.fincalalola.com/'+({stays:'rent',events:'events'}[c.purpose]||'retreats')+'?utm_source='+src+'&utm_campaign='+encodeURIComponent(c.tag)}
 function res(c){var pl=sum(of('cost',c).filter(function(x){return x.state==='planned'}).map(function(x){return sum(x.months)}));return '<div class="res"><div><b>'+c.r.enquiries+'</b><span>Enquiries</span></div><div><b>'+c.r.proposals+'</b><span>Proposals</span></div><div><b>'+c.r.bookings+'</b><span>Bookings'+(c.r.value?', '+eur(c.r.value):'')+'</span></div><div><b>'+eur(c.r.spent)+'</b><span>Spent of '+eur(pl)+' planned</span></div></div>'}
 function campCard(c){var j=of('job',c),p=of('post',c),k=of('cost',c);
 return '<section class="panel" data-kind="campaign" data-id="'+c.id+'">'+det('campaign'+c.id,'cp',campHead(c),res(c)
@@ -259,23 +334,71 @@ function has(w){var e=add(w,6),x=weekMap[w];return !!(x&&(x.main_job||x.social_f
 function weeks(){var f=null,l=null,w,out=[];for(w=D.first;w<=D.last;w=add(w,7))if(has(w)){f=f||w;l=w}
 var now=mon(D.today);if(!f){f=now>=D.first&&now<=D.last?now:D.first;l=add(f,21)}l=add(l,7*extra);if(l>D.last)l=D.last;for(w=f;w<=l;w=add(w,7))out.push(w);return out}
 function wfield(w,k,l){return '<div><div class="t"><span>'+l+'</span><span class="mv"><button type="button" data-sw="-7" data-f="'+k+'" title="Swap with the week before" aria-label="Move '+l+' a week earlier">↑</button><button type="button" data-sw="7" data-f="'+k+'" title="Swap with the week after" aria-label="Move '+l+' a week later">↓</button></span></div><textarea data-wk="'+k+'" aria-label="'+l+', week of '+nice(w,1)+'">'+E((weekMap[w]||{})[k])+'</textarea></div>'}
-function calendar(){var ws=weeks(),now=mon(D.today),nod=D.jobs.filter(function(j){return !j.due_on&&!j.done});
-return ws.map(function(w){var e=add(w,6),cs=D.campaigns.filter(function(c){return c.starts_on&&c.starts_on<=e&&(c.ends_on||c.starts_on)>=w}),j=D.jobs.filter(function(x){return x.due_on&&x.due_on>=w&&x.due_on<=e}),p=D.posts.filter(function(x){return x.week_on===w});
+// The year at the top of the calendar: months across, a bar for each campaign.
+function ym(d){return d.slice(0,7)}
+function months(){var a=ym(D.first),out=[],y=Number(a.slice(0,4)),m=Number(a.slice(5));if(D.first.slice(0,4)!==String(D.year)&&!D.campaigns.concat(D.jobs).some(function(x){var d=x.starts_on||x.due_on;return d&&d<D.year+'-01-01'})){y=D.year;m=1}
+while(y<D.year||y===D.year&&m<=12){out.push(y+'-'+(m<10?'0':'')+m);if(++m>12){m=1;y++}}return out}
+function mdays(k){return new Date(Date.UTC(Number(k.slice(0,4)),Number(k.slice(5)),0)).getUTCDate()}
+function mname(k,l){return new Date(k+'-15T12:00:00Z').toLocaleDateString('en-GB',{month:l?'long':'short',timeZone:'UTC'})}
+function inMonth(w,k){return ym(w)===k||ym(add(w,6))===k}
+function pickMonth(ms){if(month)return;var t=ym(D.today);if(ms.indexOf(t)>=0){month=t;return}month=ms.filter(function(k){for(var w=mon(k+'-01');ym(w)<=k;w=add(w,7))if(inMonth(w,k)&&has(w))return true;return false})[0]||ms[0]}
+function strip(ms){function pos(d){var k=ym(d),i=ms.indexOf(k);if(i<0)return k<ms[0]?0:100;return (i+(Number(d.slice(8))-1)/mdays(k))/ms.length*100}
+var cs=D.campaigns.filter(function(c){return c.starts_on}),t=ms.indexOf(ym(D.today))>=0?'<u style="left:'+pos(D.today)+'%" title="Today"></u>':'';
+return '<section class="panel"><div class="sh" style="margin:0 0 8px"><h3>'+D.year+' at a glance</h3><button class="btn2" type="button" data-month="all" aria-pressed="'+(month==='all')+'">'+(month==='all'?'Showing every week':'Show every week')+'</button></div><div class="yr-s"><div class="yr-g"><span class="sm">Pick a month to see its weeks</span><div class="yr-m" style="grid-template-columns:repeat('+ms.length+',1fr)">'+ms.map(function(k){var n=D.jobs.filter(function(j){return !j.done&&j.due_on&&ym(j.due_on)===k}).length;return '<button type="button" data-month="'+k+'" aria-pressed="'+(k===month)+'"'+(k===month?' class="on"':'')+' aria-label="'+mname(k,1)+' '+k.slice(0,4)+', '+n+' jobs to do">'+mname(k)+'<small>'+(n?n+(n===1?' job':' jobs'):'')+'</small></button>'}).join('')+'</div>'
++cs.map(function(c){var a=pos(c.starts_on),b=pos(add(c.ends_on&&c.ends_on>=c.starts_on?c.ends_on:c.starts_on,1));return '<button type="button" class="yr-n" data-go="'+c.id+'" title="Open '+E(c.name)+'">'+dot(c)+E(c.name)+'</button><div class="yr-b" style="--c:'+100/ms.length+'%"><i style="left:'+a+'%;width:'+Math.max(0,b-a)+'%;background:'+hue(c)+'" title="'+E(c.name)+': '+nice(c.starts_on)+(c.ends_on?' to '+nice(c.ends_on):'')+'"></i>'+t+'</div>'}).join('')+'</div></div></section>'}
+function calendar(){var ms=months();pickMonth(ms);var ws=weeks(),now=mon(D.today),nod=D.jobs.filter(function(j){return !j.due_on&&!j.done});
+if(month!=='all'){ws=[];for(var x=mon(month+'-01');ym(x)<=month;x=add(x,7))if(x>=D.first&&x<=D.last)ws.push(x)}
+return strip(ms)+(month==='all'?'':'<h2 style="margin:6px 0 0">'+mname(month,1)+' '+month.slice(0,4)+'</h2>')+ws.map(function(w){var e=add(w,6),cs=D.campaigns.filter(function(c){return c.starts_on&&c.starts_on<=e&&(c.ends_on||c.starts_on)>=w}),j=D.jobs.filter(function(x){return x.due_on&&x.due_on>=w&&x.due_on<=e}),p=D.posts.filter(function(x){return x.week_on===w});
 return '<section class="panel wk'+(w===now?' now':'')+'" data-w="'+w+'"><div class="d"><b>'+nice(w,1)+'</b><span class="sm">to '+nice(e,1)+'</span>'+(w===now?'<br><span class="chip pub">This week</span>':'')+'</div><div>'+(cs.length?'<div class="cs">'+cs.map(function(c){return '<span>'+dot(c)+E(c.name)+(c.starts_on>=w?' starts':(c.ends_on||'')<=e&&c.ends_on?' ends':'')+'</span>'}).join('')+'</div>':'')
 +'<div class="wf">'+wfield(w,'main_job','Main job')+wfield(w,'social_focus','Social focus')+'</div><div style="margin-top:10px">'+j.map(function(x){return jobRow(x)}).join('')+p.map(function(x){return postRow(x)}).join('')+'</div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn2" type="button" data-new="job" style="padding:5px 11px;font-size:13px">Add a job</button><button class="btn2" type="button" data-new="post" style="padding:5px 11px;font-size:13px">Add a post</button></div></div></section>'}).join('')
-+(ws[ws.length-1]<D.last?'<div><button class="btn2" type="button" data-more>Show four more weeks</button></div>':'')+(nod.length?'<section class="panel"><h2>Jobs with no date</h2>'+nod.map(function(x){return jobRow(x)}).join('')+'</section>':'')}
++(month==='all'&&ws[ws.length-1]<D.last?'<div><button class="btn2" type="button" data-more>Show four more weeks</button></div>':'')+(nod.length?'<section class="panel"><h2>Jobs with no date</h2>'+nod.map(function(x){return jobRow(x)}).join('')+'</section>':'')}
 function posts(){var by={};D.posts.forEach(function(p){(by[p.week_on]=by[p.week_on]||[]).push(p)});var k=Object.keys(by).sort();
 return '<section class="panel"><div class="top" style="align-items:center"><div><h2 style="margin:0">Posts</h2><p class="lead" style="margin:4px 0 0">Nothing goes out by itself. Mark a post Posted once you have put it up.</p></div><button class="btn" type="button" data-new="post">Add a post</button></div>'+(k.map(function(w){var f=(weekMap[w]||{}).social_focus;return '<div class="sh"><h3>Week of '+nice(w,1)+(f?' <span class="sm" style="font-weight:400">'+E(f)+'</span>':'')+'</h3></div>'+by[w].map(function(p){return postRow(p,'p')}).join('')}).join('')||'<p class="lead">No posts yet. Each week in the Calendar already has a focus to work from.</p>')+'</section>'}
+// Targets: what to book, how many enquiries that takes, and where they should come from. Everything typed here is saved together.
+function days(a,b){return Math.round((new Date(b+'T12:00:00Z')-new Date(a+'T12:00:00Z'))/864e5)}
+function num(n){return String(Math.round(n*10)/10)}
+function hits(t){return D.books.filter(function(b){return (t.counts==='house')===(b.kind==='rental')&&t.from&&t.to&&b.start_date>=t.from&&b.start_date<=t.to})}
+function amount(t,l){return t.counts==='house'?sum(l.map(function(b){return b.end_date?Math.max(0,days(b.start_date,b.end_date))/7:0})):l.length}
+function tally(t){var h=hits(t),ok=h.filter(function(b){return b.status!=='provisional'}),n=Math.round(amount(t,ok)*10)/10,p=Math.round((amount(t,h)-n)*10)/10;return {all:h,booked:n,held:Math.max(0,p),left:Math.max(0,Math.round((t.target-n)*10)/10)}}
+function unit(t,n){return t.counts==='house'?(n===1?'week':'weeks'):(n===1?'retreat':'retreats')}
+function sums(){var q=T.enquiries,rt=T.targets.filter(function(t){return t.counts!=='house'}),left=sum(rt.map(function(t){return Math.ceil(tally(t).left)})),seen={},since=0;
+rt.forEach(function(t){tally(t).all.forEach(function(b){if(b.status!=='provisional'&&!seen[b.id]&&q.from&&b.made>=q.from){seen[b.id]=1;since++}})});
+var got=D.enqs.filter(function(x){return q.from&&x.d>=q.from}),want=left+since,need=Math.ceil(want*q.rate),have=q.start+got.length,find=Math.max(0,need-have),s=q.from&&q.from>D.today?q.from:D.today,wk=q.by?days(s,q.by)/7:0;
+return {left:left,since:since,want:want,got:got,need:need,have:have,find:find,weeks:wk,week:wk>0?find/Math.max(1,wk):0,alt:function(r){return Math.max(0,Math.ceil(want*r)-have)}}}
+function pace(s){return !s.find?'Enough enquiries, if the rate holds':s.weeks<=0?s.find+' still to find, and the date has passed':s.find+' to find by '+nice(T.enquiries.by)+', about '+num(s.week)+' a week'}
+function bySource(){var got=sums().got,rest=0,n=T.sources.map(function(){return 0}),words=T.sources.map(function(x){return String(x.match||'').toLowerCase().split(',').map(function(w){return w.trim()}).filter(Boolean)}),other=words.map(function(w){return !w.length}).indexOf(true);
+got.forEach(function(g){var i=words.findIndex(function(w){return w.some(function(k){return g.s.indexOf(k)>=0})});if(i<0)i=other;if(i<0)rest++;else n[i]++});return {n:n,rest:rest}}
+function bar(a,b){return '<span class="pg"><i style="width:'+(b?Math.min(100,a/b*100):0)+'%"></i></span>'}
+function tHead(t){var y=tally(t);return '<span>'+E(t.name)+'<br><span class="sm">'+(t.from&&t.to?nice(t.from)+' to '+nice(t.to):'No dates yet')+'. '+(y.left?num(y.left)+' to book'+(t.by?' by '+nice(t.by,1):''):'All booked')+(y.held?', '+num(y.held)+' on hold':'')+'</span></span><span><b>'+num(y.booked)+' of '+num(t.target)+'</b> <span class="sm">'+unit(t,t.target)+'</span></span>'}
+function sHead(x,i,r){return '<span>'+E(x.name)+(x.what?'<br><span class="sm">'+E(x.what)+'</span>':'')+'</span><span><b>'+r.n[i]+' of '+num(x.expected)+'</b> <span class="sm">received</span></span>'}
+function tf(l,k,v,cls,x){return '<label class="'+(cls||'')+'">'+l+'<input data-t="'+k+'" value="'+E(v)+'"'+(x||'')+'></label>'}
+function counted(t){var h=hits(t);return h.length?'Counted: '+h.map(function(b){return '<a href="/admin/bookings/'+b.id+'">'+E(b.title)+'</a>, '+nice(b.start_date)+(b.status==='provisional'?' (on hold)':'')}).join('; '):'No bookings counted yet.'}
+function needs(){var s=sums(),q=T.enquiries;return '<div class="res"><div><b>'+s.need+'</b><span>Enquiries needed</span></div><div><b>'+s.have+'</b><span>We have ('+num(q.start)+' to start, '+s.got.length+' new)</span></div><div><b>'+s.find+'</b><span>Still to find</span></div><div><b>'+(s.weeks>0?num(s.week):'–')+'</b><span>A week, until '+(q.by?nice(q.by):'a date is set')+'</span></div></div><p style="margin:0 0 6px">'+s.want+' new '+(s.want===1?'retreat':'retreats')+' to win, at one booking for every '+num(q.rate)+' enquiries. If it takes 20 each, '+s.alt(20)+' to find. If it takes 10, '+s.alt(10)+'.</p><p class="sm" style="margin:0">'+(s.got.length<15?'Our own rate shows here after 15 new enquiries. So far: '+s.got.length+'.':s.since?'Our own rate so far: one booking for every '+num(s.got.length/s.since)+' new enquiries.':'Our own rate so far: '+s.got.length+' new enquiries and no booking yet.')+' Retreat enquiries in Backstage from the 18 months before the start date: '+D.enqs.filter(function(x){return q.from&&x.d<q.from&&x.d>=add(q.from,-548)}).length+'.</p>'}
+function targets(){var q=T.enquiries,r=bySource(),rm='<div><button class="btn-del" type="button" data-tdel>Remove</button></div>';
+return '<section class="panel"><div class="sh" style="margin:0 0 6px"><h2 style="margin:0">What we want to book</h2><button class="btn2" type="button" data-tnew="targets">Add a target</button></div><p class="sm" style="margin:0 0 8px">Booked comes from Bookings, by start date and type. Retreats are venue hire, Flexible Retreats and exclusive hire. Whole house counts nights as weeks of seven.</p>'
++(T.targets.map(function(t,i){return '<div data-tl="targets" data-i="'+i+'" style="border-top:1px solid #e6e0c8">'+det('tg'+i,'it',tHead(t),'<div class="ed"><div class="f">'+tf('Name','name',t.name)+'<label>Counts<select data-t="counts">'+o([['retreats','Retreats'],['house','Whole house, in weeks']],t.counts)+'</select></label>'+tf('Target','target',t.target,'',' inputmode="decimal"')+tf('From','from',t.from,'',' type="date"')+tf('To','to',t.to,'',' type="date"')+tf('Book by','by',t.by,'',' type="date"')+tf('Note','note',t.note,'w')+'</div><p class="sm" data-counted>'+counted(t)+'</p>'+rm+'</div>')+'</div>'}).join('')||'<p class="sm">No targets yet.</p>')+'</section>'
++'<section class="panel"><h2 style="margin:0 0 6px">How many enquiries that takes</h2><div id="tg-need">'+needs()+'</div><div class="f" data-tl="enquiries">'+tf('Enquiries for each booking','rate',q.rate,'',' inputmode="decimal"')+tf('Enquiries we start with','start',q.start,'',' inputmode="decimal"')+tf('Count new ones from','from',q.from,'',' type="date"')+tf('Find them by','by',q.by,'',' type="date"')+'<label class="w">Notes, such as the averages used<textarea data-t="note" style="min-height:110px">'+E(q.note)+'</textarea></label></div></section>'
++'<section class="panel"><div class="sh" style="margin:0 0 6px"><h2 style="margin:0">Where they should come from</h2><button class="btn2" type="button" data-tnew="sources">Add a source</button></div><p class="sm" id="tg-src" style="margin:0 0 8px">'+srcLine()+'</p>'+(T.sources.map(function(x,i){return '<div data-tl="sources" data-i="'+i+'" style="border-top:1px solid #e6e0c8">'+det('ts'+i,'it',sHead(x,i,r),'<div class="ed"><div class="f">'+tf('Name','name',x.name)+tf('Enquiries expected','expected',x.expected,'',' inputmode="decimal"')+tf('What we do','what',x.what,'w')+tf('Based on','basis',x.basis,'w')+tf('Counts enquiries that came through','match',x.match,'w',' placeholder="e.g. Venue Retreat, RetreatHub. Leave empty to count all the others"')+'</div>'+rm+'</div>')+'</div>'}).join('')||'<p class="sm">No sources yet.</p>')+'</section>'}
+function srcLine(){var r=bySource(),e=sum(T.sources.map(function(x){return x.expected})),f=sums();return num(e)+' expected, '+sum(r.n)+' received since '+(T.enquiries.from?nice(T.enquiries.from,1):'the start')+'.'+(r.rest?' '+r.rest+' came from somewhere not listed here.':'')+(e<f.need-T.enquiries.start?' That is '+num(f.need-T.enquiries.start-e)+' short of what we need.':'')}
+function topBar(){var el=document.getElementById('tg-top');if(!T.targets.length){el.innerHTML='';return}var s=sums();
+el.innerHTML=T.targets.map(function(t){var y=tally(t);return '<button type="button" data-tab="targets"><span class="sm">'+E(t.name)+'</span><span><b>'+num(y.booked)+' of '+num(t.target)+'</b> '+(t.counts==='house'?'weeks ':'')+'booked</span>'+bar(y.booked,t.target)+'<span class="sm">'+(y.left?num(y.left)+' to book'+(t.by?' by '+nice(t.by,1):''):'All booked')+'</span></button>'}).join('')+'<button type="button" data-tab="targets"><span class="sm">Retreat enquiries</span><span><b>'+s.have+' of '+s.need+'</b> needed</span>'+bar(s.have,s.need)+'<span class="sm">'+pace(s)+'</span></button>'}
+// Refreshes the sums without redrawing the box being typed in.
+function outs(){topBar();if(tab!=='targets')return;var r=bySource();document.getElementById('tg-need').innerHTML=needs();document.getElementById('tg-src').textContent=srcLine();
+box.querySelectorAll('[data-tl=targets]').forEach(function(el){var t=T.targets[el.dataset.i];el.querySelector('summary').innerHTML=tHead(t);el.querySelector('[data-counted]').innerHTML=counted(t)});
+box.querySelectorAll('[data-tl=sources]').forEach(function(el){el.querySelector('summary').innerHTML=sHead(T.sources[el.dataset.i],Number(el.dataset.i),r)})}
+function typed(t){var w=t.closest('[data-tl]'),k=t.dataset.t,x=w.dataset.tl==='enquiries'?T.enquiries:T[w.dataset.tl][w.dataset.i],v=t.value;
+if(['target','rate','start','expected'].indexOf(k)>=0){v=parse(v);t.classList.toggle('bad',v===null);if(v===null)return}x[k]=t.type==='date'?v||null:v;outs();save('targets:'+D.year)}
+
 function notes(){return '<section class="panel" data-plan><div class="f"><label class="w">The aim for '+D.year+'<textarea data-pk="aim">'+E(D.plan.aim)+'</textarea></label><label class="w">Notes: terms, budget rules, numbers to watch<textarea data-pk="notes" style="min-height:420px">'+E(D.plan.notes)+'</textarea></label></div></section>'}
-function draw(){document.querySelectorAll('[data-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab)});
+function draw(){topBar();document.querySelectorAll('.pl-t [data-tab]').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab);b.setAttribute('aria-pressed',b.dataset.tab===tab)});
 if(tab==='campaigns'){var pl=sum(D.costs.filter(function(c){return c.state==='planned'}).map(function(c){return sum(c.months)})),id=sum(D.costs.filter(function(c){return c.state==='idea'}).map(function(c){return sum(c.months)}));
 box.innerHTML='<div class="top" style="align-items:center"><div>'+(D.plan.aim?'<p style="margin:0;max-width:70ch">'+E(D.plan.aim)+'</p>':'')+'<p class="sm" style="margin:6px 0 0">Campaign costs planned: <b>'+eur(pl)+'</b>'+(id?', plus ideas worth '+eur(id):'')+', before IVA</p></div><button class="btn" type="button" data-new="campaign">Add a campaign</button></div>'+(D.campaigns.map(campCard).join('')||'<section class="panel"><p class="lead" style="margin:0">No campaigns yet.</p></section>')}
-else box.innerHTML=tab==='calendar'?calendar():tab==='posts'?posts():notes()}
+else box.innerHTML=tab==='calendar'?calendar():tab==='targets'?targets():tab==='posts'?posts():notes()}
 
 // Saving. Saves to one thing go one after another, so an older save can never land on top of a newer one.
 var timers={},pending={},busy={},failed={};
 function call(path,b,keep){return fetch('/admin/marketing/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:!!keep}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error);return j})})}
-function body(key){var a=key.split(':'),x=a[0]==='week'?weekMap[a[1]]:a[0]==='plan'?D.plan:get(a[0],a[1]);if(!x)return null;x=Object.assign({},x,{kind:a[0]});if(a[0]==='campaign'||a[0]==='plan')x.year=D.year;delete x.r;return x}
+function body(key){var a=key.split(':'),x=a[0]==='week'?weekMap[a[1]]:a[0]==='plan'?D.plan:a[0]==='targets'?{targets:T}:get(a[0],a[1]);if(!x)return null;x=Object.assign({},x,{kind:a[0]});if(a[0]==='campaign'||a[0]==='plan'||a[0]==='targets')x.year=D.year;delete x.r;return x}
 function state(){var f=Object.keys(failed).length,w=Object.keys(pending).length+Object.keys(busy).length;document.getElementById('pl-s').innerHTML=f?'Not saved. <button type="button" data-retry>Try again</button>':w?'Saving…':'Saved'}
 function save(key,now){pending[key]=1;clearTimeout(timers[key]);timers[key]=setTimeout(function(){send(key)},now?0:600);state()}
 function send(key,keep){if(!keep&&busy[key])return;var b=body(key);delete pending[key];if(!b){state();return}busy[key]=1;call('save',b,keep).then(function(){delete failed[key]},function(){failed[key]=1}).then(function(){delete busy[key];if(pending[key])send(key);state()})}
@@ -288,6 +411,7 @@ function where(){return tab==='campaigns'?'c':tab==='posts'?'p':''}
 function heads(ow){var s=ow.el.querySelector('summary');s.innerHTML=ow.kind==='job'?jobHead(ow.x,where()):ow.kind==='post'?postHead(ow.x,where()):ow.kind==='cost'?costHead(ow.x):campHead(ow.x)}
 document.addEventListener('toggle',function(e){if(e.target.dataset&&e.target.dataset.o)open[e.target.dataset.o]=e.target.open},true);
 box.addEventListener('input',function(e){var t=e.target,w,ow;
+if(t.dataset.t)return typed(t);
 if(t.dataset.wk){w=t.closest('[data-w]').dataset.w;weekMap[w]=weekMap[w]||{week_on:w,main_job:'',social_focus:''};weekMap[w][t.dataset.wk]=t.value;return save('week:'+w)}
 if(t.dataset.pk){D.plan[t.dataset.pk]=t.value;return save('plan:'+D.year)}
 ow=owner(t);if(!ow||!ow.x)return;
@@ -303,10 +427,14 @@ if(ow.kind==='campaign'&&t.dataset.k!=='status')D.campaigns.sort(function(a,b){r
 if(t.type==='date'&&ow.kind==='campaign'||t.type!=='date'&&t.dataset.k!=='campaign_id'&&t.dataset.k!=='state')heads(ow);else draw()}});
 function copyText(s,b){navigator.clipboard.writeText(s).then(function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o},1400)},function(){prompt('Copy this:',s)})}
 document.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;var d=t.dataset,ow,x,w;
-if(d.tab){tab=d.tab;history.replaceState(null,'','#'+tab);return draw()}
+if(d.tab){tab=d.tab;history.replaceState(null,'','#'+tab);draw();if(!t.closest('.pl-t'))document.querySelector('.pl-t').scrollIntoView();return}
 if(d.retry!=null){Object.keys(failed).forEach(function(k){delete failed[k];save(k,1)});return}
 if(!box.contains(t))return;
 if(d.copy)return copyText(d.copy,t);
+if(d.month){month=d.month;extra=0;draw();var mb=box.querySelector('[data-month="'+month+'"]');if(mb)mb.focus();return}
+if(d.go){open['campaign'+d.go]=1;tab='campaigns';history.replaceState(null,'','#campaigns');draw();box.querySelector('[data-kind=campaign][data-id="'+d.go+'"]').scrollIntoView();return}
+if(d.tnew){var nl=T[d.tnew];nl.push(d.tnew==='targets'?{name:'New target',counts:'retreats',from:D.year+'-01-01',to:D.year+'-12-31',target:1,by:null,note:''}:{name:'New source',expected:0,what:'',basis:'',match:''});open[(d.tnew==='targets'?'tg':'ts')+(nl.length-1)]=1;save('targets:'+D.year,1);return draw()}
+if(d.tdel!=null){var tw=t.closest('[data-tl]'),tl=tw.dataset.tl,ti=Number(tw.dataset.i);if(!confirm('Remove "'+T[tl][ti].name+'"?'))return;T[tl].splice(ti,1);Object.keys(open).forEach(function(k){if(k.indexOf(tl==='targets'?'tg':'ts')===0)delete open[k]});save('targets:'+D.year,1);return draw()}
 if(d.more!=null){extra+=4;return draw()}
 if(d.mv){x=get(d.kind,d.id);var f=d.kind==='job'?'due_on':'week_on';x[f]=add(x[f],Number(d.mv));save(d.kind+':'+d.id,1);return draw()}
 if(d.sw){w=t.closest('[data-w]').dataset.w;var to=add(w,Number(d.sw));if(to<D.first||to>D.last)return;[w,to].forEach(function(k){weekMap[k]=weekMap[k]||{week_on:k,main_job:'',social_focus:''}});x=weekMap[w][d.f];weekMap[w][d.f]=weekMap[to][d.f];weekMap[to][d.f]=x;save('week:'+w,1);save('week:'+to,1);return draw()}
@@ -326,7 +454,7 @@ var dlg=document.getElementById('pl-pick'),target=null;
 function pick(p){target=p;var g=dlg.querySelector('.g'),s=dlg.querySelector('input');s.value='';g.textContent='Loading photos…';dlg.showModal();fetch('/api/admin/media').then(function(r){return r.json()}).then(function(d){g.textContent=d.items.length?'':'No photos yet. Add some in the Photo library first.';d.items.forEach(function(m){var b=document.createElement('button');b.type='button';b.title=m.caption_en||m.r2_key;b.setAttribute('aria-label',b.title);b.dataset.s=((m.caption_en||'')+' '+(m.tags||'')+' '+m.r2_key).toLowerCase();b.style.backgroundImage='url('+'/media/'+encodeURI(m.r2_key).replace(/[()]/g,escape)+')';b.onclick=function(){target.photo=m.r2_key;save('post:'+target.id,1);dlg.close();draw()};g.appendChild(b)})},function(){g.textContent='The photos could not be loaded.'})}
 dlg.querySelector('input').addEventListener('input',function(){var v=this.value.toLowerCase();[].forEach.call(dlg.querySelectorAll('.g button'),function(b){b.style.display=b.dataset.s.indexOf(v)<0?'none':''})});
 dlg.addEventListener('click',function(e){if(e.target===dlg||e.target.closest('[data-close]'))dlg.close()});
-var h=location.hash.slice(1);if(['campaigns','calendar','posts','notes'].indexOf(h)>=0)tab=h;
-addEventListener('hashchange',function(){var h=location.hash.slice(1);if(['campaigns','calendar','posts','notes'].indexOf(h)>=0){tab=h;draw()}});
+var h=location.hash.slice(1);if(['campaigns','calendar','targets','posts','notes'].indexOf(h)>=0)tab=h;
+addEventListener('hashchange',function(){var h=location.hash.slice(1);if(['campaigns','calendar','targets','posts','notes'].indexOf(h)>=0){tab=h;draw()}});
 draw();
 })();`;
