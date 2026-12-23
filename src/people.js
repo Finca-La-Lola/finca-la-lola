@@ -3,6 +3,7 @@
 import { esc, html, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { campaignOptions } from './plan.js';
+import { confirmRoute } from './confirm.js';
 import { WARMTH, shortName, heatPill, statusPill, saveQuick, saveChances, enquiriesPage, oneEnquiry, card } from './enquiries.js';
 import { BRIEF_CSS, briefRoute, eventBadge, loadDetails } from './brief.js';
 import { backLink, popup, reach, rowAttrs, rowLink, dmy } from './ui.js';
@@ -405,6 +406,7 @@ ${results.map((p) => popup({ id: p.id, title: p.name || p.email || '(no name)', 
   }
 
   if (section === 'enquiries') {
+    if (id && parts[3] === 'confirm') return confirmRoute({ env, request, url, id, from: 'enquiries', method, email, layout, css: BRIEF_CSS });
     if (method === 'POST' && id === 'details') return loadDetails(env, await request.formData(), email, layout, (r) => r.title || shortName(r));
     if (id && ((method === 'GET' && parts[3] === 'card') || (method === 'POST' && ['fill', 'write'].includes(parts[3])))) {
       const r = await oneEnquiry(env, id);
@@ -424,11 +426,12 @@ ${results.map((p) => popup({ id: p.id, title: p.name || p.email || '(no name)', 
         if (pid) await addTimeline(env, { person_id: pid, enquiry_id: eid, kind: 'note', summary: 'Enquiry added by hand: ' + (g('topic') || '') });
       }
       // Only what is on the form is saved. The full page has just some of these.
-      const cols = { stream: g('stream') || 'other', status: g('status') || 'new', value_eur: Number(f.get('value_eur')) || null, campaign_id: Number(g('campaign_id')) || null, warmth: WARMTH.some(([k]) => k === g('warmth')) ? g('warmth') : null };
+      const cols = { stream: g('stream') || 'other', status: g('status') === 'booked' ? 'new' : g('status') || 'new', value_eur: Number(f.get('value_eur')) || null, campaign_id: Number(g('campaign_id')) || null, warmth: WARMTH.some(([k]) => k === g('warmth')) ? g('warmth') : null };
       for (const k of ['topic', 'dates', 'people', 'next_step', 'next_step_on', 'notes', 'lost_reason', 'channel', 'tags', 'budget', 'catering', 'title']) cols[k] = g(k);
       if (g('received_on')) cols.received_on = g('received_on');
       const set = Object.entries(cols).filter(([k]) => f.has(k));
       if (set.length) await env.DB.prepare(`UPDATE enquiries SET ${set.map(([k]) => k + ' = ?').join(', ')} WHERE id = ?`).bind(...set.map(([, v]) => v), eid).run();
+      if (g('status') === 'booked') return redirect(`/admin/enquiries/${eid}/confirm`);
       return redirect(f.get('__back') ? '/admin/enquiries?saved=1' : `/admin/enquiries/${eid}?saved=1`);
     }
     if (id) {
@@ -463,7 +466,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${heatPill(heat)}${['booked', 'closed'].includes(heat) ? '' : statusPill(r.status)}<span>${esc(r.title || shortName(r))}</span></div>
 <section class="panel">${await card(env, full, true)}</section>
 <section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(dmy(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.campaign_tag ? ' · from a link tagged ' + esc(r.campaign_tag) + (r.campaign_source ? ' (' + esc(r.campaign_source) + ')' : '') : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(dmy(r.next_step_on)) : '') + '</b>' : ''}</div></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a><a class="btn2" href="/admin/bookings/new?enquiry=${id}">Make it a booking</a></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a>${r.status === 'booked' ? '' : `<a class="btn2" href="/admin/enquiries/${id}/confirm">Make it a booking</a>`}</div></div>
 ${r.channel || r.tags ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13px">${r.channel ? `<span class="chip pub">via ${esc(r.channel)}</span>` : ''}${String(r.tags || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => `<a class="chip hid" href="/admin/enquiries?status=all&tag=${encodeURIComponent(x)}" style="text-decoration:none">${esc(x)}</a>`).join('')}</div>` : ''}
 ${others.length ? `<div style="font-size:13px;margin-top:10px">Their other enquiries: ${others.map((o) => `<a href="/admin/enquiries/${o.id}">${esc(label(STREAMS, o.stream))} (${dmy(o.came)}, ${esc(label(STATUS, o.status))})</a>`).join(' · ')}</div>` : ''}
 <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Change the subject, notes and where it came from</summary><div style="margin-top:12px">${edit}</div></details></section>

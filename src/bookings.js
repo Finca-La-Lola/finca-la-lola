@@ -1,4 +1,5 @@
 // Organisations and Bookings.
+import { agreedPanel, cash, confirmRoute, owing } from './confirm.js';
 import { clashList, clashNote, clashPill, inTheWay, pairs, spanOf, taken } from './clash.js';
 import { BRIEF_CSS } from './brief.js';
 import { firstName, letterBox, lettersFor } from './letters.js';
@@ -123,6 +124,8 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
 
   // ---------- Bookings ----------
   if (section === 'bookings') {
+    if (id && id !== 'new' && parts[3] === 'confirm') return confirmRoute({ env, request, url, id, from: 'bookings', method, email, layout, css: BRIEF_CSS });
+    if (id === 'new' && method === 'GET' && Number(url.searchParams.get('enquiry'))) return redirect(`/admin/enquiries/${Number(url.searchParams.get('enquiry'))}/confirm`);
     if (method === 'POST' && id) {
       const f = await request.formData(); const g = (k) => String(f.get(k) || '').trim() || null;
       if (f.get('delete') && id !== 'new') { await env.DB.prepare('UPDATE testimonials SET booking_id = NULL WHERE booking_id = ?').bind(id).run(); await env.DB.prepare('DELETE FROM bookings WHERE id = ?').bind(id).run(); return redirect('/admin/bookings'); }
@@ -141,12 +144,8 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
       return redirect(f.get('__back') ? '/admin/bookings?saved=1' : `/admin/bookings/${bid}?saved=1`);
     }
     if (id) {
-      let b = id === 'new' ? { status: 'confirmed', kind: 'stay' } : await env.DB.prepare('SELECT * FROM bookings WHERE id = ?').bind(id).first();
+      const b = id === 'new' ? { status: 'confirmed', kind: 'stay' } : await env.DB.prepare('SELECT * FROM bookings WHERE id = ?').bind(id).first();
       if (!b) return html('Not found', 404);
-      if (id === 'new' && url.searchParams.get('enquiry')) {
-        const e = await env.DB.prepare('SELECT * FROM enquiries WHERE id = ?').bind(url.searchParams.get('enquiry')).first();
-        if (e) b = { ...b, campaign_id: e.campaign_id, enquiry_id: e.id, person_id: e.person_id, kind: ['venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental', 'stay', 'event', 'day_event'].includes(e.stream) ? e.stream : 'other', title: e.topic || e.name, guests: parseInt(e.people) || null, value_eur: e.value_eur, notes: e.dates ? 'Dates asked for: ' + e.dates : '', source: e.source === 'website' ? 'Direct' : e.source };
-      }
       const p = b.person_id ? await env.DB.prepare('SELECT id, name, email, organisation, lang FROM people WHERE id = ?').bind(b.person_id).first() : null;
       const n = nights(b.start_date, b.end_date), way = b.start_date && !['cancelled', 'completed'].includes(b.status) ? inTheWay(await taken(env), { type: 'booking', id: b.id, kind: b.kind, names: [b.title, b.organisation, p && p.name].join(' '), enquiry: b.enquiry_id, ...spanOf(b.start_date, b.end_date) }) : [];
       return layout('Booking', 'bookings', email, `
@@ -154,7 +153,8 @@ ${backLink('/admin/bookings', 'All bookings')}
 <div class="top"><div><h1>${esc(b.title || 'New booking')}</h1><p class="lead">${typeIcon(b.kind)}${esc(label(KINDS, b.kind))}${b.start_date ? ' · ' + esc(fmt(b.start_date)) + (b.end_date ? ' to ' + esc(fmt(b.end_date)) : '') + (n ? ` (${n} night${n === 1 ? '' : 's'})` : '') : ''}${p ? ` · <a href="/admin/people/${p.id}">${esc(p.name || p.email)}</a>` : ''}${b.enquiry_id ? ` · <a href="/admin/enquiries/${b.enquiry_id}">the enquiry</a>` : ''}</p></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${clashNote(way)}
-${id === 'new' ? '' : keys([[chip(b.status), 'Status'], [b.guests || '–', 'Guests'], [eur(b.value_eur) || '–', 'Value (before IVA)'], [eur(b.paid_eur) || '–', 'Paid'], [b.value_eur ? eur((b.value_eur || 0) - (b.paid_eur || 0)) : '–', 'Still to pay']])}
+${id === 'new' ? '' : keys([[chip(b.status), 'Status'], [b.guests || '–', 'Guests'], [eur(b.value_eur) || '–', 'Value (before IVA)'], [eur(b.paid_eur) || '–', 'Paid'], [b.value_eur ? cash(owing(b)) : '–', 'Still to pay, with IVA']])}
+${id === 'new' ? '' : `<style>${BRIEF_CSS}</style>${agreedPanel(b)}`}
 <form class="edit panel" method="post" action="/admin/bookings/${id}">
 <input type="hidden" name="person_id" value="${esc(b.person_id || '')}"><input type="hidden" name="enquiry_id" value="${esc(b.enquiry_id || '')}">
 <label>What<select name="kind">${opts(KINDS, b.kind)}</select></label><label>Status<select name="status">${opts(STATUS, b.status)}</select></label>
@@ -166,7 +166,7 @@ ${p ? '' : '<label>Guest or organiser name<input name="name"></label><label>Thei
 <label>Organisation<input name="organisation" value="${esc(b.organisation || (p && p.organisation) || '')}"></label><label>Reference<input name="ref" value="${esc(b.ref || '')}"></label>
 <label>Value (€, before IVA)<input name="value_eur" value="${esc(b.value_eur ?? '')}"></label><label>Paid so far (€)<input name="paid_eur" value="${esc(b.paid_eur ?? '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(b.notes || '')}</textarea></label>
-<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>${id === 'new' ? '' : `<style>${BRIEF_CSS}</style>${letterBox(await lettersFor(env, ['booking', 'other'], { 'first name': firstName(p && p.name), dates: b.start_date ? fmt(b.start_date) + (b.end_date && b.end_date !== b.start_date ? ' to ' + fmt(b.end_date) : '') : '', 'arrival date': b.start_date ? fmt(b.start_date) : '', people: b.guests, price: b.value_eur ? eur(b.value_eur) : '' }, !!p && p.lang === 'es'), p && p.email)}`}${id === 'new' ? '' : await testimonialLinks(env, 'booking_id', id)}`);
+<div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn-del i i-bin" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this booking?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>${id === 'new' ? '' : `${letterBox(await lettersFor(env, ['booking', 'other'], { 'first name': firstName(p && p.name), dates: b.start_date ? fmt(b.start_date) + (b.end_date && b.end_date !== b.start_date ? ' to ' + fmt(b.end_date) : '') : '', 'arrival date': b.start_date ? fmt(b.start_date) : '', people: b.guests, price: b.value_eur ? eur(b.value_eur) : '' }, !!p && p.lang === 'es'), p && p.email)}`}${id === 'new' ? '' : await testimonialLinks(env, 'booking_id', id)}`);
     }
     const year = url.searchParams.get('year') || String(new Date().getFullYear());
     const st = url.searchParams.get('status') || '';
@@ -187,7 +187,7 @@ ${clashList(clashes)}
 ${keys([[live.length, 'Bookings (not cancelled)'], [live.reduce((a, b) => a + nights(b.start_date, b.end_date), 0), 'Nights'], [eur(live.reduce((a, b) => a + (Number(b.value_eur) || 0), 0)) || '€0', 'Value (before IVA)'], [rows.filter((b) => b.status === 'cancelled').length, 'Cancelled']])}
 <div class="pfilters">${[...years, 'all'].map((y) => `<a class="${y === year ? 'on' : ''}" href="/admin/bookings?year=${y}${st ? '&status=' + st : ''}" style="text-decoration:none">${y === 'all' ? 'All years' : y}</a>`).join('')} &nbsp; ${[['', 'Any status'], ...STATUS].map(([k, l]) => `<a class="${k === st ? 'on' : ''}" href="/admin/bookings?year=${year}${k ? '&status=' + k : ''}" style="text-decoration:none">${esc(l)}</a>`).join('')}</div>
 ${Object.keys(months).sort().map((k) => `<section class="panel"><h2 style="margin:0 0 8px">${esc(mName(k))}</h2><div class="tablebox"><table class="list"><thead><tr><th>What</th><th>Who</th><th>Dates</th><th>Guests</th><th>Through</th><th>Value</th><th>Status</th></tr></thead><tbody>${months[k].map((b) => `<tr${rowAttrs(b.id)}${b.status === 'cancelled' ? ' style="opacity:.6"' : ''}><td>${withBadge(b.kind, `${rowLink(b.id, `/admin/bookings/${b.id}`, b.title || label(KINDS, b.kind))}<span class="sub">${esc(label(KINDS, b.kind))}</span>`)}</td><td class="wide">${b.pname ? `<b>${esc(b.pname)}</b>` : ''}${b.organisation ? `<span class="sub">${esc(b.organisation)}</span>` : ''}</td><td class="num">${esc(fmt(b.start_date))}${b.end_date ? `<span class="sub">to ${esc(fmt(b.end_date))}</span>` : ''}</td><td>${esc(b.guests ?? '')}</td><td>${esc(b.source || '')}</td><td class="num">${eur(b.value_eur)}</td><td>${chip(b.status)}${hit.has(b.id) ? ' ' + clashPill() : ''}</td></tr>`).join('')}</tbody></table></div></section>`).join('') || '<div class="panel"><p class="lead" style="margin:0">No bookings for this year yet. Add one, or import a list (Import a list › Straight into Bookings).</p></div>'}
-${rows.map((b) => { const n = nights(b.start_date, b.end_date), left = (b.value_eur || 0) - (b.paid_eur || 0); return popup({ id: b.id, icon: typeIcon(b.kind), title: b.title || label(KINDS, b.kind), sub: label(KINDS, b.kind), pills: chip(b.status), href: `/admin/bookings/${b.id}`, open: 'Open the booking', notes: b.notes, rows: [['Who', [b.person_id ? `<a href="/admin/people/${b.person_id}">${esc(b.pname || 'See the person')}</a>` : '', esc(b.organisation || '')].filter(Boolean).join(' · ')], ['How to reach them', reach({ email: b.pemail, phone: b.pphone })], ['Dates', b.start_date ? esc(fmt(b.start_date) + (b.end_date ? ' to ' + fmt(b.end_date) : '')) : ''], ['Nights', n || ''], ['Guests', b.guests], ['Booked through', esc(b.source || '')], ['Reference', esc(b.ref || '')], ['Value, before IVA', eur(b.value_eur)], ['Paid', eur(b.paid_eur)], ['Still to pay', b.value_eur && b.status !== 'cancelled' ? eur(left) : ''], ['Enquiry', b.enquiry_id ? `<a href="/admin/enquiries/${b.enquiry_id}">See the enquiry</a>` : '']] }); }).join('')}`);
+${rows.map((b) => { const n = nights(b.start_date, b.end_date), left = owing(b); return popup({ id: b.id, icon: typeIcon(b.kind), title: b.title || label(KINDS, b.kind), sub: label(KINDS, b.kind), pills: chip(b.status), href: `/admin/bookings/${b.id}`, open: 'Open the booking', notes: b.notes, rows: [['Who', [b.person_id ? `<a href="/admin/people/${b.person_id}">${esc(b.pname || 'See the person')}</a>` : '', esc(b.organisation || '')].filter(Boolean).join(' · ')], ['How to reach them', reach({ email: b.pemail, phone: b.pphone })], ['Dates', b.start_date ? esc(fmt(b.start_date) + (b.end_date ? ' to ' + fmt(b.end_date) : '')) : ''], ['Nights', n || ''], ['Guests', b.guests], ['Booked through', esc(b.source || '')], ['Reference', esc(b.ref || '')], ['Value, before IVA', eur(b.value_eur)], ['Paid', eur(b.paid_eur)], ['Still to pay, with IVA', b.value_eur && b.status !== 'cancelled' ? cash(left) : ''], ['Enquiry', b.enquiry_id ? `<a href="/admin/enquiries/${b.enquiry_id}">See the enquiry</a>` : '']] }); }).join('')}`);
   }
   return null;
 }
