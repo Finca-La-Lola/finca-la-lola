@@ -7,7 +7,7 @@ const day = (s) => String(s || '').slice(0, 10);
 const kb = (n) => (!n ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', csv: 'text/csv', ics: 'text/calendar' };
 export const mimeFor = (name, given) => (given && given !== 'application/octet-stream' ? given : MIME[String(name || '').split('.').pop().toLowerCase()] || 'application/octet-stream');
-const safeName = (n) => String(n || 'file').replace(/[^\p{L}\p{N}._ -]+/gu, '').replace(/\s+/g, '-').slice(-90) || 'file';
+export const safeName = (n) => String(n || 'file').replace(/[^\p{L}\p{N}._ -]+/gu, '').replace(/\s+/g, '-').slice(-90) || 'file';
 
 // Guess a document's kind from its name.
 export function guessKind(name) {
