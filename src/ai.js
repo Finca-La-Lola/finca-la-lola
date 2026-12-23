@@ -13,3 +13,12 @@ export const asker = (env) => async (text, max, use = (x) => x) => {
   }
   return null;
 };
+
+// ---------- Rules for anything written for guests ----------
+export const RULES = 'Plain, warm and practical, in short sentences. No sales talk, no em dashes, no exclamation marks. Avoid the words soulful, sacred, boutique, sanctuary, transformational and package. Never add a fact, date, price, teacher, discount or offer that you were not given.';
+export const NEVER = /air.?con|aire acondicionado|yoga barn/i;
+// A number that wasn't in what the AI was given is a made-up date or price, so that version is not used.
+export const madeUp = (out, given) => { const ok = new Set(String(given).match(/\d+/g) || []); return (String(out).match(/\d+/g) || []).some((n) => !ok.has(n)); };
+export const noDash = (s) => String(s || '').replace(/\s*—\s*/g, ', ').trim();
+// An email as { subject, body }, or null when nothing usable came back.
+export const writeLetter = (env, prompt, given) => asker(env)(prompt, 1600, (j) => (j && typeof j.subject === 'string' && typeof j.body === 'string' && j.body.length > 60 && !madeUp(j.subject + j.body, given) && !NEVER.test(j.subject + j.body) ? { subject: noDash(j.subject).slice(0, 200), body: noDash(j.body).slice(0, 8000) } : null));

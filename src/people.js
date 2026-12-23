@@ -247,6 +247,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         pid = r.meta.last_row_id;
       }
       const cur = await env.DB.prepare('SELECT consent_marketing FROM people WHERE id = ?').bind(pid).first();
+      // Ticking it again is them changing their mind after asking to stop.
+      if (consent && cur && !cur.consent_marketing) await env.DB.prepare('UPDATE people SET no_news = 0 WHERE id = ?').bind(pid).run();
       await env.DB.prepare(`UPDATE people SET name = ?, email = ?, phone = ?, organisation = ?, country = ?, based_in = ?, lang = ?, roles = ?, interests = ?, notes = ?, check_note = ?,
         consent_marketing = ?, consent_text = CASE WHEN ? = 1 AND COALESCE(consent_text,'') = '' THEN ? ELSE consent_text END, consent_at = CASE WHEN ? = 1 AND ? = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE consent_at END,
         updated_at = datetime('now') WHERE id = ?`)
