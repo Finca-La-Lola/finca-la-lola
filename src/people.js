@@ -41,7 +41,7 @@ const telUrl = (t) => 'tel:' + String(t || '').replace(/\(0\)/, '').replace(/[^+
 export const STREAMS = [['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreats'], ['exclusive_hire', 'Exclusive hire'], ['holistic_holiday', 'Holistic Holidays'], ['stay', 'A stay'], ['rental', 'Whole-Finca rental'], ['event', 'Event or party'], ['day_event', 'Day event tickets'], ['other', 'Other']];
 export const STATUS = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked'], ['lost', 'Lost'], ['closed', 'Closed']];
 const CATS = [['open_loop', 'Needs a reply or action'], ['enquiry', 'Enquiry'], ['person', 'Person to keep'], ['idea', 'Marketing idea'], ['platform', 'Platform or listing'], ['money_admin', 'Money or admin'], ['ignore', 'Ignore']];
-const IDEA_KINDS = [['marketing', 'Marketing'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
+const IDEA_KINDS = [['marketing', 'Marketing'], ['post', 'Social media post'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
 const label = (list, k) => (list.find((x) => x[0] === k) || [k, k || ''])[1];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 const list = (s) => [...new Set(String(s || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))];

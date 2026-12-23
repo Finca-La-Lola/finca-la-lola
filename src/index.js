@@ -122,8 +122,8 @@ export default {
       const pid = await upsertPerson(env, { name, email, phone: f('phone', 60), lang: es ? 'es' : 'en', source: 'website form', interests: stream === 'other' ? '' : stream.replace('_', ' '),
         consent: !!b.friend, consent_text: 'Ticked "Also make me a Friend of La Lola" on the contact form.', roles: b.friend ? 'friend' : '' });
       if (b.friend) await env.DB.prepare('UPDATE people SET no_news = 0 WHERE id = ?').bind(pid).run();
-      const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, campaign_id, campaign_tag, campaign_source, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
-        .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream, await campaignForTag(env, tag), tag, link(b.utm_source, 40)).run();
+      const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, campaign_id, campaign_tag, campaign_source, campaign_content, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
+        .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream, await campaignForTag(env, tag), tag, link(b.utm_source, 40), link(b.utm_content, 40)).run();
       await addTimeline(env, { person_id: pid, enquiry_id: er.meta.last_row_id, kind: 'form', summary: 'Enquiry from the website: ' + topic });
       await env.DB.prepare("INSERT INTO messages (person_id, enquiry_id, thread_key, direction, sent_at, from_name, from_email, subject, body, source) VALUES (?, ?, ?, 'in', datetime('now'), ?, ?, ?, ?, 'website form')")
         .bind(pid, er.meta.last_row_id, 'enquiry-' + er.meta.last_row_id, name, email, topic || 'Website enquiry', message).run();

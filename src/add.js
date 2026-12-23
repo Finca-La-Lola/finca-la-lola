@@ -15,7 +15,7 @@ import { isDate, canChange, CHANGE_TYPES, resolveChange, changeCard, readCard, c
 const MAX = 10;
 const today = () => new Date().toISOString().slice(0, 10);
 const insert = async (env, table, v) => { const k = Object.keys(v); return (await env.DB.prepare(`INSERT INTO ${table} (${k.join(', ')}) VALUES (${k.map(() => '?').join(', ')})`).bind(...Object.values(v)).run()).meta.last_row_id; };
-const IDEAS = [['marketing', 'Marketing'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
+const IDEAS = [['marketing', 'Marketing'], ['post', 'Social media post'], ['platform', 'Platform or listing'], ['partner', 'Partner'], ['event', 'Event'], ['finance', 'Money or admin'], ['other', 'Other']];
 const EV_KINDS = Object.entries(EVENT_KINDS), EV_STATUS = EVENT_STATUS.map(([k, l]) => [k, l]).filter(([k]) => ['idea', 'planned', 'confirmed'].includes(k));
 
 // Someone already in People by email, or by name when only one person has it. Otherwise a new person.
