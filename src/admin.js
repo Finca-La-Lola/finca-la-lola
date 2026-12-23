@@ -25,13 +25,14 @@ body{margin:0;background:${BG};color:#191919;font-family:Figtree,sans-serif}
 a{color:${G}}
 .shell{display:flex;flex-wrap:wrap;min-height:100vh}
 .side{flex:0 0 250px;background:${R};color:#F1EFDC;padding:24px 14px 0;display:flex;flex-direction:column;gap:2px}
+@media (max-width:799px){.side{flex:1 0 100%}}
 @media (min-width:800px){.shell{flex-wrap:nowrap}.side{position:sticky;top:0;height:100vh;overflow-y:auto}}
 .side .brand{font-family:'Cinzel Decorative',serif;font-size:24px;color:#F1EFDC;text-decoration:none;padding:0 10px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;line-height:1.1}
 .side .brand small{font-family:Figtree,sans-serif;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${LY}}
 .side .editsite{margin:4px 0 8px;background:#F0A33A;color:#191919;font-weight:700;font-size:15px;text-decoration:none;border-radius:999px;padding:10px 14px;text-align:center}
 .side .editsite:hover{background:#f4b65c}
-.side .sec{font-size:15px;font-weight:600;padding:9px 10px 3px;color:#F1EFDC;text-decoration:none;border-radius:8px}
-.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 14px}.side .i::before{margin-right:.6em;opacity:.85}
+.side .grp{display:flex;flex-direction:column}.side .grp[open]{padding-bottom:6px}.side .sec{font-size:16px;font-weight:600;padding:9px 10px;color:#F1EFDC;border-radius:8px;cursor:pointer;display:flex;align-items:center;list-style:none}.side .sec::-webkit-details-marker{display:none}.side .sec:hover{background:#96363e}.side .sec a{color:inherit;text-decoration:none}.side .sec::after{content:'';margin-left:auto;width:7px;height:7px;border:solid #F1EFDC;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s;opacity:.8}.side .grp[open]>.sec::after{transform:rotate(45deg)}.side .grp[open] .flag{display:none}
+.side .sub{display:block;font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 14px}.side .i::before{margin-right:.6em;opacity:.85}
 .side .on{background:#7a2a31;font-weight:600}
 .side .soon{opacity:.55;font-size:15px;padding:7px 10px 7px 22px}
 .side .who{margin-top:auto;position:sticky;bottom:0;background:${R};padding:16px 4px 18px;border-top:1px solid rgba(241,239,220,.22);display:flex;flex-direction:column;gap:10px}
@@ -101,26 +102,35 @@ label.tick{flex-direction:row!important;align-items:center;gap:10px!important}
 `;
 
 function firstName(email) {
-  const f = String(email || '').split('@')[0].split(/[._-]/)[0];
+  // Jordan signs in with the shared info@ address.
+  const f = String(email || '').split('@')[0].split(/[._-]/)[0].replace(/^info$/i, 'jordan');
   return f ? f.charAt(0).toUpperCase() + f.slice(1) : 'You';
 }
 
 function nav(active, email) {
   const L = (href, label, key, pic) => `<a class="sub i i-${pic} ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  const waiting = nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : '';
+  // [heading, its pages, its own page]. Only the section you're in starts open.
+  const sections = [
+    ['Dashboard', [['/admin/tasks', 'Tasks', 'tasks', 'task']], 'home'],
+    ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
+    ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
+    ['Events', [['/admin/events', 'All events', 'events', 'event']]],
+    ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
+    ['People', [['/admin/people', 'Everyone', 'people', 'person'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
+    ['Website', [['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
+    ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
+    ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
+    ['Finances', [['/admin/finances', 'The year', 'finances', 'year'], ['/admin/finances/running', 'Running Costs', 'finances_running', 'running'], ['/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier'], ['/admin/finances/lines', 'All lines', 'finances_lines', 'lines']]],
+    ['Admin', [['/admin/documents', 'Documents', 'documents', 'file'], ['/admin/claude', 'Claude', 'claude', 'claude']]],
+  ].map(([name, pages, own, flag = '']) => {
+    const open = active === own || pages.some((p) => p[2] === active);
+    return `<details class="grp" name="menu"${open ? ' open' : ''}><summary class="sec${own && active === own ? ' on' : ''}">${own ? `<a class="i i-home" href="/admin">${name}</a>` : `<span>${name}</span>`}${flag ? `<span class="flag">${flag}</span>` : ''}</summary>${pages.map((p) => L(...p)).join('')}</details>`;
+  }).join('\n');
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
 <a class="editsite" href="/admin/website">Edit the website</a>
-<a class="sec i i-home ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
-<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms & tents', 'rooms', 'bed')}${L('/admin/spaces', 'Spaces', 'spaces', 'space')}${L('/admin/activities', 'Activities', 'activities', 'activity')}${L('/admin/facts', 'House info', 'facts', 'info')}
-<div class="sec">Projects</div>${L('/admin/projects', 'All projects', 'projects', 'project')}
-<div class="sec">Events</div>${L('/admin/events', 'All events', 'events', 'event')}
-<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings', 'booking')}${L('/admin/calendar', 'Calendar', 'calendar', 'calendar')}
-<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people', 'person')}${L('/admin/organisations', 'Organisations', 'organisations', 'org')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency')}${L('/admin/friends', 'Friends of La Lola', 'friends', 'heart')}
-<div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website', 'edit')}${L('/admin/media', 'Photo library', 'media', 'photo')}
-<div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review', 'review')}${L('/admin/tasks', 'Tasks', 'tasks', 'task')}${L('/admin/ideas', 'Ideas', 'ideas', 'idea')}${L('/admin/import', 'Import a list', 'import', 'upload')}
-<div class="sec">Marketing</div>${L('/admin/marketing', 'Plan', 'marketing', 'plan')}${L('/admin/listings', 'Listings & platforms', 'listings', 'listing')}${L('/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press')}${L('/admin/testimonials', 'Testimonials', 'testimonials', 'quote')}
-<div class="sec">Finances</div>${L('/admin/finances', 'The year', 'finances', 'year')}${L('/admin/finances/running', 'Running Costs', 'finances_running', 'running')}${L('/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier')}${L('/admin/finances/lines', 'All lines', 'finances_lines', 'lines')}
-<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents', 'file')}${L('/admin/claude', 'Claude', 'claude', 'claude')}
+${sections}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
@@ -308,7 +318,7 @@ async function home(env, email, url) {
 <div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn i i-edit" href="/admin/website">Edit the website</a></div>
 ${waiting}
 <h2 style="margin:8px 0 10px">The Finca & the website</h2>
-<section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms, tents and pitches</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
+<section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
 <section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
 <div class="tablebox"><table class="list"><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
 ${checks.map((c) => `<tr class="row" onclick="location.href='/admin/${c.table}/${c.id}'"><td>${esc(c.area)}</td><td style="font-weight:600">${esc(c.label)}</td><td>${esc(c.check_note)}</td></tr>`).join('')}

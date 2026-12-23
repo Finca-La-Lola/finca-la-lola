@@ -5,8 +5,8 @@ import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
 import { storeFile, deleteFilesWhere } from './correspondence.js';
 
-const STATUS = [['idea', 'Idea'], ['quoting', 'Getting quotes'], ['approved', 'Approved'], ['underway', 'Underway'], ['paused', 'Paused'], ['done', 'Done'], ['dropped', 'Dropped']];
-const PRIORITY = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+export const STATUS = [['idea', 'Idea'], ['quoting', 'Getting quotes'], ['approved', 'Approved'], ['underway', 'Underway'], ['paused', 'Paused'], ['done', 'Done'], ['dropped', 'Dropped']];
+export const PRIORITY = [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
 const NEED = [['needed', 'Needed'], ['funds', 'If funds allow'], ['later', 'Later']];
 const ACTIVE = ['quoting', 'approved', 'underway'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

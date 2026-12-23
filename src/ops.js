@@ -35,7 +35,7 @@ ${box('Listings', '/admin/listings', listings.map((l) => row(`/admin/listings/${
 </div></section>`;
 }
 
-const LSTATUS = [['live', 'Live'], ['applied', 'Applied or setting up'], ['approached', 'Approached'], ['to_try', 'To try'], ['paused', 'Paused'], ['expired', 'Expired'], ['blocked', 'Blocked'], ['declined', 'Decided against']];
+export const LSTATUS = [['live', 'Live'], ['applied', 'Applied or setting up'], ['approached', 'Approached'], ['to_try', 'To try'], ['paused', 'Paused'], ['expired', 'Expired'], ['blocked', 'Blocked'], ['declined', 'Decided against']];
 const PERIODS = [['', ''], ['year', 'A year'], ['month', 'A month'], ['one-off', 'One-off'], ['commission', 'Commission'], ['free', 'Free']];
 
 export async function opsRoutes({ env, request, url, parts, method, email, layout }) {
