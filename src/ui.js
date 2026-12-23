@@ -23,7 +23,7 @@ export const rowLink = (id, href, text) => `<a class="rowlink" data-pop="${esc(i
 export const popup = ({ id, icon = '', title, sub = '', pills = '', rows = [], notes = '', body = '', href, open = 'Open the full page' }) => {
   const shown = rows.filter(([, v]) => v || v === 0);
   return `<template id="pop-${esc(id)}"><div class="hd"><div><h2 id="pop-h">${esc(title)}</h2>${sub ? `<p class="lead">${icon}${esc(sub)}</p>` : ''}${pills ? `<div class="go" style="margin-top:8px">${pills}</div>` : ''}</div><form method="dialog"><button class="btn2">Close</button></form></div>
-<div class="bd">${shown.length ? `<dl>${shown.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}${body}${notes ? `<div><h3>Notes</h3><div class="txt">${esc(notes)}</div></div>` : ''}<div class="go"><a class="btn" href="${esc(href)}">${esc(open)}</a><button class="btn2" type="button" data-close>Close</button></div></div></template>`;
+<div class="bd">${shown.length ? `<dl>${shown.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}${body}${notes ? `<div><h3>Notes</h3><div class="txt">${esc(notes)}</div></div>` : ''}${href ? `<div class="go"><a class="btn" href="${esc(href)}">${esc(open)}</a><button class="btn2" type="button" data-close>Close</button></div>` : ''}</div></template>`;
 };
 
 export const UI_CSS = `
@@ -85,7 +85,7 @@ if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.datas
 if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){f.focus();f.scrollIntoView({block:'center'})}}return true}
 document.addEventListener('click',function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;
 var b=e.target.closest('[data-pop]');if(!b)return;
-if(b.tagName==='TR'){if(e.target.closest('a,select,option,input,button,form,label,summary')||String(getSelection()))return;var k=b.querySelector('.rowlink');if(k)k.focus({preventScroll:true})}
+if(b.tagName==='TR'||b.classList.contains('tk')){if(e.target.closest('a:not(.rowlink),select,option,input,button,form,label,summary')||String(getSelection()))return;var k=b.querySelector('.rowlink');if(k)k.focus({preventScroll:true})}
 if(show(b.dataset.pop,b.dataset.focus))e.preventDefault()});
 // Saves without leaving the place on the page, then draws the page again so totals are right.
 // The second request checks the answer came from Backstage and not from a sign-in page.
@@ -93,6 +93,13 @@ function save(f,again){var said=f.querySelector('[role=status]')||document.query
 if(again)said.textContent='Saving…';
 fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;if(again)try{sessionStorage.setItem('pop',L.pathname+' '+again)}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
 document.addEventListener('change',function(e){var f=e.target.form;if(f&&f.hasAttribute('data-auto'))save(f)});
-document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-quick')){e.preventDefault();save(e.target,dlg&&dlg.dataset.id)}});
+document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-quick')){e.preventDefault();save(e.target,dlg&&dlg.open&&dlg.dataset.id)}});
+// Email copy: put it on the clipboard, or open it in the person's own email program. Nothing is sent.
+document.addEventListener('click',function(e){var b=e.target.closest('[data-copy],[data-mail]');if(!b)return;var f=b.closest('form'),v=function(n){return f.elements[n].value},said=f.querySelector('[role=status]'),t=f.elements.email_body;
+var go=function(ok){if(b.hasAttribute('data-mail')){var u='mailto:'+encodeURIComponent(v('email_to')).replace(/%40/g,'@')+'?subject='+encodeURIComponent(v('email_subject')),full=u+'&body='+encodeURIComponent(v('email_body').replace(/\n/g,'\r\n')),fits=full.length<1900;said.textContent=fits?'':ok?'It is long, so paste it into the email: it has been copied.':'It is long, so copy it from here into the email.';L.href=fits?full:u}else said.textContent=ok?'Copied.':'Select the text and copy it.';if(!ok)t.select()};
+if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(function(){go(true)},function(){go(false)});else go(false)});
+// Lists that fold remember whether they were open.
+document.querySelectorAll('details[data-keep]').forEach(function(d){try{var k='open '+d.dataset.keep,w=sessionStorage.getItem(k);if(w)d.open=w==='1';d.addEventListener('toggle',function(){try{sessionStorage.setItem(k,d.open?'1':'0')}catch(x){}})}catch(x){}});
 try{var s=(sessionStorage.getItem('pop')||'').split(' ');sessionStorage.removeItem('pop');if(s[0]===L.pathname&&show(s[1])){var o=dlg.querySelector('[role=status]');if(o)o.textContent='Saved.'}}catch(x){}
+var q=new URLSearchParams(L.search).get('open');if(q&&show(q))history.replaceState(null,'',L.pathname);
 })();`;
