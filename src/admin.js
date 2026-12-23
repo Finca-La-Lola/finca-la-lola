@@ -7,6 +7,7 @@ import { bookingsRoutes } from './bookings.js';
 import { opsRoutes, waitingPanel } from './ops.js';
 import { projectsRoutes } from './projects.js';
 import { financesRoutes } from './finances.js';
+import { adminPanel } from './tasks.js';
 import { planRoutes, marketingPanel } from './plan.js';
 import { testimonialRoutes } from './testimonials.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
@@ -300,7 +301,7 @@ async function home(env, email, url) {
   }
   const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
-  const waiting = await marketingPanel(env) + await waitingPanel(env);
+  const waiting = await adminPanel(env) + await marketingPanel(env) + await waitingPanel(env);
   return layout('Dashboard', 'home', email, `
 <div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
 ${waiting}

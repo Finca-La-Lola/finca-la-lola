@@ -4,6 +4,7 @@ import { esc, html, json, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { campaignOptions } from './plan.js';
 import { WARMTH, HEAT_CSS, dmy, shortName, heatOf, heatPill, statusPill, chancesOf, predicted, saveQuick, saveChances, enquiriesPage } from './enquiries.js';
+import { taskRoutes } from './tasks.js';
 import { testimonialLinks } from './testimonials.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
@@ -737,28 +738,7 @@ ${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mod
   }
 
   // ---------- Tasks ----------
-  if (section === 'tasks') {
-    if (method === 'POST' && id) {
-      const f = await request.formData();
-      await env.DB.prepare('UPDATE tasks SET done = ? WHERE id = ?').bind(f.get('done') === '1' ? 1 : 0, id).run();
-      const back = String(f.get('back') || '/admin/tasks');
-      return redirect(back === '/admin' || back.startsWith('/admin/') ? back : '/admin/tasks');
-    }
-    if (method === 'POST') {
-      const f = await request.formData();
-      if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on) VALUES (?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null).run();
-      return redirect('/admin/tasks');
-    }
-    const { results } = await env.DB.prepare('SELECT t.*, p.name AS pname, c.name AS cname, c.year AS cyear FROM tasks t LEFT JOIN people p ON p.id = t.person_id LEFT JOIN campaigns c ON c.id = t.campaign_id ORDER BY t.done, COALESCE(t.due_on, "9999"), t.id DESC LIMIT 300').all();
-    const today = new Date().toISOString().slice(0, 10);
-    const { results: steps } = await env.DB.prepare("SELECT e.id, e.next_step, e.next_step_on, e.stream, e.person_id, COALESCE(p.name, e.name) AS pname FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE COALESCE(e.next_step,'') <> '' AND e.status NOT IN ('booked','lost','closed') ORDER BY COALESCE(e.next_step_on, '9999')").all();
-    return layout('Tasks', 'tasks', email, `
-<div class="top"><div><h1>Tasks</h1><p class="lead">Replies and next steps from enquiries, the inbox sweep and forwarded emails.</p></div></div>
-${keys([[results.filter((t) => !t.done).length + steps.length, 'To do'], [results.filter((t) => !t.done && t.due_on && t.due_on < today).length, 'Overdue']])}
-<form class="panel" method="post" action="/admin/tasks" style="display:flex;gap:10px;flex-wrap:wrap"><input name="title" placeholder="New task" style="flex:1 1 300px"><input name="due_on" type="date"><button class="btn2" type="submit">Add</button></form>
-${steps.length ? `<section class="panel"><h2 style="margin:0 0 8px">Next steps on open enquiries</h2>${steps.map((e) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/enquiries/${e.id}">${esc(e.next_step)}</a> · ${esc(e.pname || '')} · ${esc(label(STREAMS, e.stream))}${e.next_step_on ? ` · <b style="color:${e.next_step_on < today ? '#A73E46' : 'inherit'}">by ${esc(e.next_step_on)}</b>` : ''}</div>`).join('')}</section>` : ''}
-<div class="panel"><h2 style="margin:0 0 8px">Other tasks</h2>${results.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.who ? ' (' + esc(t.who) + ')' : ''}${t.pname ? ' · <a href="/admin/people/' + t.person_id + '">' + esc(t.pname) + '</a>' : ''}${t.area === 'marketing' ? ` · <a href="/admin/marketing${t.cyear || t.due_on ? '?year=' + (t.cyear || t.due_on.slice(0, 4)) : ''}">${esc(t.cname || 'Marketing plan')}</a>` : ''}${t.due_on ? ` · <b style="color:${!t.done && t.due_on < today ? '#A73E46' : 'inherit'}">by ${esc(t.due_on)}</b>` : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}</div>`);
-  }
+  if (section === 'tasks') return taskRoutes({ env, request, url, parts, method, email, layout });
 
   // ---------- Ideas ----------
   if (section === 'ideas') {
