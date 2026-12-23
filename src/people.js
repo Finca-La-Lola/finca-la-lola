@@ -3,7 +3,7 @@
 import { esc, html, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
 import { campaignOptions } from './plan.js';
-import { confirmRoute } from './confirm.js';
+import { AGREED_CSS, confirmRoute } from './confirm.js';
 import { WARMTH, shortName, heatPill, statusPill, saveQuick, saveChances, enquiriesPage, oneEnquiry, card } from './enquiries.js';
 import { BRIEF_CSS, briefRoute, eventBadge, loadDetails } from './brief.js';
 import { backLink, popup, reach, rowAttrs, rowLink, dmy } from './ui.js';
@@ -459,7 +459,7 @@ ${id === 'new' ? `${id === 'new' && !p ? '<label>Name<input name="name"></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button></div></form>`;
       if (id === 'new') return layout('Enquiry', 'enquiries', email, `${backLink('/admin/enquiries', 'All enquiries')}<div class="top"><div><h1>New enquiry</h1>${p ? `<p class="lead">For <a href="/admin/people/${p.id}">${esc(p.name || p.email)}</a></p>` : ''}</div></div><div class="panel">${edit}</div>`);
       const full = await oneEnquiry(env, id), heat = full.heat;
-      return layout('Enquiry', 'enquiries', email, `${THREAD_CSS}<style>${BRIEF_CSS}h1 .badge{font-size:20px;width:46px;height:46px}</style>
+      return layout('Enquiry', 'enquiries', email, `${THREAD_CSS}<style>${BRIEF_CSS}${AGREED_CSS}h1 .badge{font-size:20px;width:46px;height:46px}</style>
 ${backLink('/admin/enquiries', 'All enquiries')}
 <div class="top"><div><h1 style="display:flex;gap:12px;align-items:center">${eventBadge(full.x)}<span>${esc((p && (p.name || p.email)) || r.name || 'Enquiry')}</span></h1><p class="lead">${esc(label(STREAMS, r.stream))}${p ? ` · <a href="/admin/people/${p.id}">See the person</a>` : ''}${p && p.organisation ? ' · ' + esc(p.organisation) : ''}${(p && p.email) || r.email ? ' · <a href="mailto:' + esc((p && p.email) || r.email) + '?subject=' + encodeURIComponent('Re: ' + (r.topic || 'Finca La Lola')) + '">' + esc((p && p.email) || r.email) + '</a>' : ''}${(p && p.phone) || r.phone ? ' · ' + esc((p && p.phone) || r.phone) : ''}</p></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}

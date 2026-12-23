@@ -1,6 +1,6 @@
 // The Enquiries table: Hot, Warm or Cold, predicted income and the pop-up summary. The full enquiry page is in people.js.
 import { esc, redirect } from './lib.js';
-import { agreedPanel, bookedStrip } from './confirm.js';
+import { AGREED_CSS, agreedPanel, bookedStrip } from './confirm.js';
 import { clashNote, inTheWay, spanOf, taken } from './clash.js';
 import { proposalStrip } from './proposals.js';
 import { BRIEF_CSS, briefOf, detailsFromForm, enquiryCard, enquiryLetters, eventBadge, eventName, priceList, worthText } from './brief.js';
@@ -62,7 +62,7 @@ export const predicted = (r, heat, chances) => (heat === 'closed' ? 0 : r.worth 
 export const heatPill = (heat) => `<span class="hp ${heat}">${label(HEAT, heat)}</span>`;
 export const statusPill = (status) => `<span class="hp s-${esc(status || 'new')}">${esc(label(STATUS, status || 'new'))}</span>`;
 
-const css = () => `<style>${BRIEF_CSS}
+const css = () => `<style>${BRIEF_CSS}${AGREED_CSS}
 .eq td,.eq th{padding-left:7px;padding-right:7px}
 .eq-add{font:inherit;font-size:13px;color:#3B4E3E;background:none;border:1px dashed #a39c7c;border-radius:8px;padding:3px 8px;cursor:pointer;white-space:nowrap}
 .eq-add:focus-visible,.eq select:focus-visible{outline:3px solid #F0A33A;outline-offset:2px}
@@ -108,7 +108,7 @@ export async function card(env, r, page) {
   const [chances, letters, proposal, busy] = await Promise.all([chancesOf(env), enquiryLetters(env, r), proposalStrip(env, r), taken(env)]), open = !['booked', 'closed'].includes(r.heat);
   const way = open ? inTheWay(busy, enquirySpan(r)) : [];
   const said = (m, l, out) => `<section class="ebox"><h3>${l}${m ? `, ${dmy(m.sent_at)}` : ''}</h3>${m ? `${m.subject ? `<div style="font-size:13px">${esc(m.subject)}</div>` : ''}<div class="say${out ? ' out' : ''}" tabindex="0">${esc(saidIn(m.body)) || 'No text.'}</div>` : '<p class="enote">Nothing stored yet.</p>'}</section>`;
-  return enquiryCard(r, { prices: r.prices, letters, proposal: clashNote(way) + (r.status === 'booked' ? bookedStrip(r) : proposal), agreed: r.booking && r.booking.confirmed_at ? agreedPanel(r.booking) : '', streams: STREAMS, statuses: STATUS, warmth: WARMTH, chances, pills: heatPill(r.heat) + (open ? statusPill(r.status) : ''), said: [said(r.lastIn || (r.message ? { sent_at: came(r), body: r.message } : null), 'Last from them'), said(r.lastOut, 'Last from us', true)] }, page);
+  return enquiryCard(r, { prices: r.prices, letters, proposal: clashNote(way) + bookedStrip(r) + (r.status === 'booked' ? '' : proposal), agreed: r.status === 'booked' && r.booking && r.booking.confirmed_at ? agreedPanel(r.booking) : '', streams: STREAMS, statuses: STATUS, warmth: WARMTH, chances, pills: heatPill(r.heat) + (open ? statusPill(r.status) : ''), said: [said(r.lastIn || (r.message ? { sent_at: came(r), body: r.message } : null), 'Last from them'), said(r.lastOut, 'Last from us', true)] }, page);
 }
 // Only the name is on the page. The rest is fetched when it is opened.
 const popup = (r) => `<template id="pop-${r.id}" data-wide><div class="ec" data-load="/admin/enquiries/${r.id}/card"><div class="ettl">${eventBadge(r.x)}<div style="flex:1"><h2 id="pop-h">${esc(r.pname || r.name || 'No name yet')}</h2><p role="status">Opening…</p></div><button class="btn2" type="button" data-close>Close</button></div><div><a class="btn2" href="/admin/enquiries/${r.id}">Full page</a></div></div></template>`;
@@ -119,13 +119,15 @@ export async function loadEnquiries(env, id = null) {
     FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE ?1 IS NULL OR e.id = ?1 ORDER BY substr(COALESCE(e.received_on, e.created_at), 1, 10) DESC, e.id DESC`).bind(id).all()).results;
   const last = (await env.DB.prepare(`SELECT enquiry_id, direction, sent_at, subject, substr(body, 1, 4000) AS body FROM (SELECT enquiry_id, direction, sent_at, subject, body,
     row_number() OVER (PARTITION BY enquiry_id, direction ORDER BY sent_at DESC, id DESC) AS n FROM messages WHERE enquiry_id IS NOT NULL AND (?1 IS NULL OR enquiry_id = ?1)) WHERE n = 1`).bind(id).all()).results;
-  const [chances, prices, booked] = await Promise.all([chancesOf(env), priceList(env), env.DB.prepare("SELECT * FROM bookings WHERE enquiry_id IS NOT NULL AND COALESCE(status, '') <> 'cancelled' AND (?1 IS NULL OR enquiry_id = ?1) ORDER BY confirmed_at IS NOT NULL, id").bind(id).all()]), byId = new Map(all.map((r) => [r.id, r]));
-  for (const b of booked.results) { const r = byId.get(b.enquiry_id); if (r) r.booking = b; }
+  const [chances, prices, booked] = await Promise.all([chancesOf(env), priceList(env), env.DB.prepare("SELECT * FROM bookings WHERE enquiry_id IS NOT NULL AND (?1 IS NULL OR enquiry_id = ?1) ORDER BY confirmed_at IS NOT NULL, id").bind(id).all()]), byId = new Map(all.map((r) => [r.id, r]));
+  for (const b of booked.results) { const r = byId.get(b.enquiry_id); if (r) { if (b.status === 'cancelled') r.cancelled = b.id; else r.booking = b; } }
   for (const m of last) { const r = byId.get(m.enquiry_id); if (r) r[m.direction === 'out' ? 'lastOut' : 'lastIn'] = m; }
   for (const r of all) {
     r.heat = heatOf(r, [r.lastIn, r.lastOut].map((m) => (m && m.sent_at) || '').sort().pop());
     r.x = briefOf(r, prices); r.final = r.status === 'booked' && r.booking && r.booking.confirmed_at ? Number(r.booking.value_eur) || null : null; r.worth = r.final || r.x.worth; r.prices = prices;
     r.predicted = predicted(r, r.heat, chances); r.made = shortName(r); r.short = r.title || r.made;
+    // Once booked, the booking holds the agreed dates, people and price, so they are read from there.
+    if (r.final) { const b = r.booking, s = spanOf(b.start_date, b.end_date); r.asked = r.x.when; Object.assign(r.x, { from: b.start_date, to: b.end_date, when: `${dmy(b.start_date)} to ${dmy(b.end_date)}`, nights: Math.round((Date.parse(s.to) - Date.parse(s.from)) / 864e5) }); if (b.guests) r.people = String(b.guests); }
   }
   return { all, chances };
 }
@@ -163,7 +165,7 @@ export async function enquiryDesk(env, max = 6) {
     return `<div class="tk" data-pop="${r.id}">${eventBadge(r.x)}<div style="flex:1;min-width:0"><a class="rowlink" data-pop="${r.id}" href="/admin/enquiries/${r.id}" aria-haspopup="dialog">${esc(who)}</a><span class="more">${esc(r.short)}</span><span class="more"><b>${esc(facts(r).join(' · '))}</b></span><span class="more">${isNew ? 'Came in' : 'Wrote back'} ${dmy(r.on)}</span></div><div class="end">${heatPill(r.heat)}${isNew ? `<form method="post" action="/admin/enquiries/${r.id}" data-quick><input type="hidden" name="quick" value="1"><input type="hidden" name="status" value="replied"><button class="btn2 dn" aria-label="Mark as replied: ${esc(who)}">Replied</button></form>` : ''}</div></div>`;
   };
   const shown = wait.slice(0, max);
-  return { count: wait.length, lines: shown.map(line), pops: `<style>${BRIEF_CSS}</style>` + shown.map(popup).join(''), funnel: funnel(all) };
+  return { count: wait.length, lines: shown.map(line), pops: `<style>${BRIEF_CSS}${AGREED_CSS}</style>` + shown.map(popup).join(''), funnel: funnel(all) };
 }
 
 export async function enquiriesPage(env, url, email, layout) {
