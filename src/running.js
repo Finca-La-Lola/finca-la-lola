@@ -172,7 +172,7 @@ ${lists.length ? `<section class="panel"><h2>Listings not in this plan</h2>${lis
 <datalist id="rc-b"></datalist><script id="rc-data" type="application/json">${data}</script><script>${CLIENT}</script>`);
 }
 
-const CSS = `<style>
+export const CSS = `<style>
 .fin .w{font-size:14px;line-height:1.55}
 .rc-l{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #e6e0c8;font-size:14px;align-items:center}.rc-l span:last-child{white-space:nowrap}
 .rc-h{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:18px 0 4px;flex-wrap:wrap}.rc-h h3{margin:0}
@@ -183,16 +183,26 @@ const CSS = `<style>
 @media(max-width:700px){.rc-g{grid-template-columns:repeat(3,minmax(0,1fr))}#rc-bar{gap:4px 16px;padding:10px 14px}#rc-bar b{font-size:17px}}
 </style>`;
 
-// Runs in the browser. No backticks or dollar-braces in here: it sits inside a template string.
-const CLIENT = String.raw`(function(){
-var D=JSON.parse(document.getElementById('rc-data').textContent),I=D.items,P=['House','Marketing','Other ongoing'];
-var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
-var $=function(i){return document.getElementById(i)},timers={},pending={},busy={},failed={};
+// Browser helpers that Running Costs and Projections share: figures, tables and pop-ups in the same shape as the rest of Backstage.
+// The pop-ups are drawn again with the tables, so they are always up to date. No backticks or dollar-braces in here.
+export const KIT = String.raw`var M=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function E(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
 function eur(n){var a=Math.round(Math.abs(n)).toLocaleString('en-GB');return (Math.round(n)<0?'−':'')+'€'+a}
 function sum(a){return a.reduce(function(x,y){return x+y},0)}
-function yr(i){return sum(i.months)}
 function parse(s){s=String(s).replace(/[€\s]/g,'');if(s==='')return 0;if(!/^\d[\d.,]*$/.test(s))return null;if(/^\d{1,3}([.,]\d{3})+$/.test(s))s=s.replace(/[.,]/g,'');else{var k=Math.max(s.lastIndexOf('.'),s.lastIndexOf(','));if(k>=0)s=s.slice(0,k).replace(/[.,]/g,'')+'.'+s.slice(k+1).replace(/[.,]/g,'')}var n=Number(s);return isFinite(n)&&n<1e7?Math.round(n*100)/100:null}
+function table(h,r,none){return '<div class="tablebox"><table class="list fin"><thead><tr>'+h.map(function(x){return '<th'+(x[1]?' class="'+x[1]+'"':'')+'>'+x[0]+'</th>'}).join('')+'</tr></thead><tbody>'+(r.map(function(x){return '<tr'+(x.pop?' data-pop="'+x.pop+'"':'')+(x.cls?' class="'+x.cls+'"':'')+'><td>'+(x.pop?'<a class="rowlink" href="#'+x.pop+'" data-pop="'+x.pop+'" aria-haspopup="dialog">'+E(x.name)+'</a>':'<b>'+E(x.name)+'</b>')+(x.tag||'')+(x.sub?'<span class="sub">'+x.sub+'</span>':'')+'</td>'+x.cells.map(function(c,k){return '<td'+(h[k+1][1]?' class="'+h[k+1][1]+'"':'')+' data-l="'+(h[k+1][0]||'')+'">'+c+'</td>'}).join('')+'</tr>'}).join('')||'<tr><td colspan="'+h.length+'">'+(none||'Nothing yet.')+'</td></tr>')+'</tbody></table></div>'}
+function pop(id,title,sub,body){return '<template id="pop-'+id+'" data-wide><div class="hd"><div><h2 id="pop-h">'+E(title)+'</h2><p class="lead">'+sub+'</p></div><form method="dialog"><button class="btn2">Close</button></form></div><div class="bd">'+body+'</div></template>'}
+function facts(l){return '<dl>'+l.filter(function(x){return x[1]!==''}).map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>'}).join('')+'</dl>'}
+// Opens a pop-up as if its line had been clicked, or shuts the one that is open.
+function shut(){var d=document.querySelector('dialog.pop[open]');if(d)d.close()}
+function openPop(id){shut();var a=document.querySelector('main .rowlink[data-pop="'+id+'"]');if(a)a.click()}
+`;
+
+// Runs in the browser, after the helpers above.
+const CLIENT = '(function(){' + KIT + String.raw`
+var D=JSON.parse(document.getElementById('rc-data').textContent),I=D.items,P=['House','Marketing','Other ongoing'];
+var $=function(i){return document.getElementById(i)},timers={},pending={},busy={},failed={};
+function yr(i){return sum(i.months)}
 function planned(i){return i.state==='planned'}
 function counted(i){return planned(i)||i.is_on}
 function tot(f,p,m){return sum(I.filter(function(i){return f(i)&&(!p||i.section===p)}).map(function(i){return m==null?yr(i):i.months[m]}))}
@@ -213,10 +223,6 @@ function monthList(p,m){if(D.planning)return I.filter(function(i){return i.secti
 var r=D.real[m][p]||{};return Object.keys(r).map(function(k){return {k:k,n:r[k]}})}
 function realList(p,m){var r=D.real[m][p]||{};return Object.keys(r).map(function(k){return {k:k,n:r[k]}}).sort(function(a,b){return b.n-a.n})}
 
-// Tables and pop-ups in the same shape as the rest of Backstage. The pop-ups are drawn again with the tables, so they are always up to date.
-function table(h,r,none){return '<div class="tablebox"><table class="list fin"><thead><tr>'+h.map(function(x){return '<th'+(x[1]?' class="'+x[1]+'"':'')+'>'+x[0]+'</th>'}).join('')+'</tr></thead><tbody>'+(r.map(function(x){return '<tr'+(x.pop?' data-pop="'+x.pop+'"':'')+(x.cls?' class="'+x.cls+'"':'')+'><td>'+(x.pop?'<a class="rowlink" href="#'+x.pop+'" data-pop="'+x.pop+'" aria-haspopup="dialog">'+E(x.name)+'</a>':'<b>'+E(x.name)+'</b>')+(x.tag||'')+(x.sub?'<span class="sub">'+x.sub+'</span>':'')+'</td>'+x.cells.map(function(c,k){return '<td'+(h[k+1][1]?' class="'+h[k+1][1]+'"':'')+' data-l="'+(h[k+1][0]||'')+'">'+c+'</td>'}).join('')+'</tr>'}).join('')||'<tr><td colspan="'+h.length+'">'+(none||'Nothing yet.')+'</td></tr>')+'</tbody></table></div>'}
-function pop(id,title,sub,body){return '<template id="pop-'+id+'" data-wide><div class="hd"><div><h2 id="pop-h">'+E(title)+'</h2><p class="lead">'+sub+'</p></div><form method="dialog"><button class="btn2">Close</button></form></div><div class="bd">'+body+'</div></template>'}
-function facts(l){return '<dl>'+l.filter(function(x){return x[1]!==''}).map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>'}).join('')+'</dl>'}
 function costs(l){return table([['Cost'],['How often'],['The year','n']],l.sort(function(a,b){return yr(b)-yr(a)}).map(function(i){return {pop:'rci-'+i.id,name:i.name,tag:tags(i),cells:[E(pattern(i)),eur(yr(i))]}}))}
 var MARK='Before IVA, '+D.year;
 function drawTot(){var h='',t='',evT=sum(D.ev);
@@ -281,9 +287,7 @@ addEventListener('pagehide',function(){Object.keys(pending).forEach(function(id)
 addEventListener('beforeunload',function(e){if(Object.keys(failed).length)e.preventDefault()});
 
 function itemOf(el){var d=el.closest('.rc-i');return d&&get(d.dataset.id)}
-// Opens a cost's pop-up, as if its line had been clicked.
-function shut(){var d=document.querySelector('dialog.pop[open]');if(d)d.close()}
-function open(id,named){shut();var a=document.querySelector('#rc-plan .rowlink[data-pop="rci-'+id+'"],#rc-idea .rowlink[data-pop="rci-'+id+'"]');if(!a)return;a.click();var q=named&&document.querySelector('dialog [data-k=name]');if(q){q.focus();q.select()}}
+function open(id,named){openPop('rci-'+id);var q=named&&document.querySelector('dialog [data-k=name]');if(q){q.focus();q.select()}}
 function refresh(el,i){all();var b=el.closest('.rc-i');b.querySelector('[data-facts]').innerHTML=facts1(i);var h=b.closest('dialog');if(h)h.querySelector('#pop-h').textContent=i.name;save(i)}
 document.addEventListener('input',function(e){var t=e.target,i=itemOf(t);if(!i)return;
 if(t.dataset.mo!=null){var n=parse(t.value);t.classList.toggle('bad',n===null);if(n!==null){i.months[t.dataset.mo]=n;refresh(t,i)}}

@@ -7,6 +7,7 @@ import { storeFile, safeName, mimeFor, threadHtml, THREAD_CSS, readZip } from '.
 import { num } from './projects.js';
 import { campaignOptions } from './plan.js';
 import { runningPage, runningPost } from './running.js';
+import { projectionsPage, projectionsPost } from './projections.js';
 
 export const GROUPS = [['event', 'Event or stay cost'], ['house', 'House running'], ['setup', 'House set-up (one-off)'], ['marketing', 'Marketing'], ['retainer', "Jordan's retainer"], ['travel', 'Travel'], ['admin', 'Admin'], ['development', 'Development']];
 const ALL_GROUPS = [['income', 'Money in'], ...GROUPS];
@@ -69,7 +70,7 @@ export function picture(rows) {
   return { g, running, before, after: before - g.development };
 }
 
-const tabs = (on, y) => tabBar('Finances', on, [['year', `/admin/finances?year=${y}`, 'The year'], ['running', `/admin/finances/running?year=${y}`, 'Running Costs'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']]);
+const tabs = (on, y) => tabBar('Finances', on, [['year', `/admin/finances?year=${y}`, 'The year'], ['running', `/admin/finances/running?year=${y}`, 'Running Costs'], ['projections', `/admin/finances/projections?year=${y}`, 'Projections'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']]);
 function yearPicker(rows, y, path, withAll) {
   const now = today().slice(0, 4);
   const years = [...new Set([...rows.map((r) => r.year).filter((v) => /^\d{4}$/.test(v)), now, String(Number(now) + 1), ...(y === 'all' ? [] : [y])])].sort();
@@ -105,13 +106,14 @@ export async function financesRoutes({ env, request, url, parts, method, email, 
   }
   if (id === 'import') return importPage({ env, request, url, parts, method, email, layout });
   if (id === 'running' && method === 'POST') return runningPost({ env, request, sub });
+  if (id === 'projections' && method === 'POST') return projectionsPost({ env, request, sub });
   if (id === 'suppliers' && method === 'POST') {
     const f = await request.formData();
     const from = String(f.get('from') || '').trim(), to = String(f.get('to') || '').trim();
     if (from && to) await env.DB.prepare('UPDATE money SET organisation = ? WHERE organisation = ?').bind(to, from).run();
     return redirect(`/admin/finances/suppliers?year=${encodeURIComponent(String(f.get('year') || ''))}&saved=1`);
   }
-  if (id && !['lines', 'running', 'suppliers', 'export', 'new'].includes(id) && !/^\d+$/.test(id)) return html('Not found', 404);
+  if (id && !['lines', 'running', 'projections', 'suppliers', 'export', 'new'].includes(id) && !/^\d+$/.test(id)) return html('Not found', 404);
   if (method === 'POST' && id) return saveLine({ env, request, id, sub, fileId: parts[4] });
 
   const rows = await load(env);
@@ -119,6 +121,8 @@ export async function financesRoutes({ env, request, url, parts, method, email, 
   if (id === 'lines') return linesPage(rows, url, email, layout);
   const y = /^\d{4}$/.test(yq) ? yq : today().slice(0, 4);
   if (id === 'running') return runningPage({ env, rows, y, url, email, layout, tabs: tabs('running', y), picker: yearPicker(rows, y, '/admin/finances/running'), css: CSS });
+  // Projections look ahead, so they open on next year from October.
+  if (id === 'projections') { const py = yq === y ? y : String(Number(y) + (new Date().getMonth() >= 9 ? 1 : 0)); return projectionsPage({ env, y: py, url, email, layout, tabs: tabs('projections', py), picker: yearPicker(rows, py, '/admin/finances/projections'), css: CSS }); }
   if (id === 'suppliers') return suppliersPage(env, rows, yq === 'all' ? 'all' : y, url, email, layout);
   if (id === 'export') return exportYear(env, rows.filter((r) => r.year === y), y, url.searchParams.get('zip') === '1');
   if (id) return linePage(env, rows, id, url, email, layout);
