@@ -115,8 +115,9 @@ function nav(active, email) {
 <div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
-<div class="sec">Marketing</div>${L('/admin/listings', 'Listings', 'listings')}
+<div class="sec">Marketing</div>${L('/admin/listings', 'Listings and platforms', 'listings')}${L('/admin/listings?kind=press', 'Press and promotion', 'listings_press')}
 <div class="sec">Money</div>${L('/admin/money', 'Money in and out', 'money')}
+<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Projects, newsletters, social planner</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
@@ -394,7 +395,7 @@ export async function handleAdmin(request, env, url, email) {
     }
     return websitePage(env, email, url);
   }
-  if (['calendar', 'listings', 'money'].includes(section)) {
+  if (['calendar', 'listings', 'money', 'documents'].includes(section)) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }

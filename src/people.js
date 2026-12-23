@@ -182,7 +182,7 @@ async function linkThread(env, rid, pid, eid) {
 }
 async function dropThread(env, rid) {
   await deleteFilesWhere(env, 'review_item_id', rid);
-  await env.DB.prepare('DELETE FROM messages WHERE review_item_id = ? AND person_id IS NULL AND enquiry_id IS NULL').bind(rid).run();
+  await env.DB.prepare('DELETE FROM messages WHERE review_item_id = ? AND person_id IS NULL AND enquiry_id IS NULL AND listing_id IS NULL AND money_id IS NULL AND document_id IS NULL').bind(rid).run();
 }
 
 const keys = (pairs) => `<section class="keys">${pairs.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</section>`;
@@ -216,7 +216,8 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
     if (method === 'POST' && id && parts[3] === 'event') {
       const f = await request.formData();
       const nm = String(f.get('event_name') || '').trim();
-      if (nm) await env.DB.prepare('INSERT INTO person_events (person_id, event_name, year, part, notes) VALUES (?, ?, ?, ?, ?)').bind(id, nm, String(f.get('year') || '').trim() || null, f.get('part') || null, String(f.get('notes') || '').trim() || null).run();
+      const evRow = nm ? await env.DB.prepare('SELECT starts_on FROM events WHERE title_en = ?').bind(nm).first() : null;
+      if (nm) await env.DB.prepare('INSERT INTO person_events (person_id, event_name, year, part, notes) VALUES (?, ?, ?, ?, ?)').bind(id, nm, String(f.get('year') || '').trim() || (evRow && evRow.starts_on ? String(evRow.starts_on).slice(0, 4) : null), f.get('part') || null, String(f.get('notes') || '').trim() || null).run();
       return redirect(`/admin/people/${id}#events`);
     }
     if (method === 'POST' && id && parts[3] === 'task') {
@@ -276,7 +277,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
       const myRoles = list(normRoles(p.roles));
       const mySkills = skillList(p.skills);
       const pev = id === 'new' ? [] : (await env.DB.prepare('SELECT * FROM person_events WHERE person_id = ? ORDER BY COALESCE(year, "0000") DESC, id DESC').bind(id).all()).results;
-      const evNames = [...new Set([...(await env.DB.prepare('SELECT title_en AS t FROM events ORDER BY starts_on DESC').all()).results.map((x) => x.t), ...(await env.DB.prepare('SELECT DISTINCT event_name AS t FROM person_events').all()).results.map((x) => x.t)])].filter(Boolean);
+      const evList = (await env.DB.prepare("SELECT id, title_en AS t, starts_on FROM events WHERE lower(title_en) <> 'test' ORDER BY COALESCE(starts_on, '0000') DESC, title_en").all()).results;
       const detailsForm = `<form class="edit" method="post" action="/admin/people/${id}">
 <label>Name<input name="name" value="${esc(p.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
 <label>Phone<input name="phone" value="${esc(p.phone || '')}"></label><label>Organisation<input name="organisation" value="${esc(p.organisation || '')}"></label>
@@ -299,7 +300,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 ${id === 'new' ? detailsForm : `<section class="panel" style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:center">${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : ''}${p.phone ? `<a href="${esc(telUrl(p.phone))}">📞 ${esc(p.phone)}</a>` : ''}${p.country || p.based_in || p.area ? `<span>📍 ${esc([p.based_in, p.country].filter(Boolean).join(', '))}${p.area ? ` <span class="chip hid">${esc(p.area)}</span>` : ''}</span>` : ''}${p.instagram ? String(p.instagram).split(',').map((h) => h.trim()).filter(Boolean).map((h) => `<a class="btn2" style="padding:4px 10px" href="${esc(igUrl(h))}" target="_blank" rel="noopener">Instagram @${esc(h.replace(/^@/, ''))}</a>`).join('') : ''}${p.website ? `<a class="btn2" style="padding:4px 10px" href="${esc(webUrl(p.website))}" target="_blank" rel="noopener">Website</a>` : ''}${mySkills.length ? `<div style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px">${mySkills.map((k) => `<a class="chip pub" style="text-decoration:none" href="/admin/people?skill=${encodeURIComponent(k)}">${esc(k)}</a>`).join('')}</div>` : ''}${p.rates ? `<div style="flex-basis:100%"><b>Rates:</b> ${esc(p.rates)}</div>` : ''}${p.member_of ? `<div style="flex-basis:100%"><b>Member of:</b> ${String(p.member_of).split(',').map((m) => m.trim()).filter(Boolean).map((m) => `<a href="/admin/people?member=${encodeURIComponent(m)}">${esc(m)}</a>`).join(', ')}</div>` : ''}${p.interests ? `<div style="flex-basis:100%;font-size:13px;color:#4a4a42">${esc(p.interests)}</div>` : ''}${myRoles.map((r) => `<span class="chip hid">${esc(label(ROLES, r))}</span>`).join('')}${p.consent_marketing ? '<span class="chip pub">Newsletter: yes</span>' : '<span class="chip hid">Newsletter: no</span>'}${p.check_note ? `<span class="chip check">To check: ${esc(p.check_note)}</span>` : ''}${p.notes ? `<div style="flex-basis:100%;white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</section>
 <section class="panel" id="events"><h2 style="margin:0 0 8px">Events with us</h2>
 ${pev.map((e) => `<form method="post" action="/admin/people/${id}/event/${e.id}/delete" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8;font-size:14px;flex-wrap:wrap"><a href="/admin/people?event=${encodeURIComponent(e.event_name)}"><b>${esc(e.event_name)}</b></a>${e.year ? `<span>${esc(e.year)}</span>` : ''}${e.part ? `<span class="chip hid">${esc(e.part)}</span>` : ''}${e.notes ? `<span style="color:#4a4a42">${esc(e.notes)}</span>` : ''}<button class="btn2" type="submit" style="padding:2px 8px;margin-left:auto" onclick="return confirm('Remove this event from their record?')">Remove</button></form>`).join('') || '<p class="lead" style="margin:0 0 6px">None recorded yet.</p>'}
-<form method="post" action="/admin/people/${id}/event" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><input name="event_name" list="evnames" placeholder="Event, e.g. The Cosmic Dance" style="flex:1 1 220px" required><datalist id="evnames">${evNames.map((t) => `<option value="${esc(t)}">`).join('')}</datalist><input name="year" placeholder="Year" style="width:80px"><select name="part">${PARTS.map((x) => `<option>${esc(x)}</option>`).join('')}</select><input name="notes" placeholder="Notes (optional)" style="flex:1 1 160px"><button class="btn2" type="submit">Add</button></form></section>
+<form method="post" action="/admin/people/${id}/event" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"><select name="event_name" required style="flex:1 1 220px"><option value="">Pick an event…</option>${evList.map((e) => `<option value="${esc(e.t)}">${esc(e.t)}${e.starts_on ? ' (' + esc(String(e.starts_on).slice(0, 4)) + ')' : ''}</option>`).join('')}</select><input name="year" placeholder="Year" style="width:80px"><select name="part">${PARTS.map((x) => `<option>${esc(x)}</option>`).join('')}</select><input name="notes" placeholder="Notes (optional)" style="flex:1 1 160px"><button class="btn2" type="submit">Add</button></form><p style="font-size:13px;color:#4a4a42;margin:6px 0 0">Not in the list? Add the event in <a href="/admin/events">Events</a> first (it can stay hidden from the website).</p></section>
 <section class="panel" id="enquiries"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Enquiries</h2><a class="btn2" href="/admin/enquiries/new?person=${id}">Add an enquiry</a></div>
 ${enq.map((r) => `<a class="ecard" href="/admin/enquiries/${r.id}"><div class="top1"><b>${esc(label(STREAMS, r.stream))}${r.topic ? ' · ' + esc(String(r.topic).slice(0, 70)) : ''}</b><span class="chip ${r.status === 'booked' ? 'pub' : r.status === 'new' ? 'check' : 'hid'}">${esc(label(STATUS, r.status))}</span></div>
 <div class="meta">Came in ${esc(day(r.received_on || r.created_at))}${r.dates ? ' · ' + esc(r.dates) : ''}${r.people ? ' · ' + esc(r.people) + ' people' : ''}${r.value_eur ? ' · €' + Math.round(r.value_eur).toLocaleString('en-GB') : ''} · ${r.n_msgs} email${r.n_msgs === 1 ? '' : 's'}${r.last_at ? ', last ' + esc(day(r.last_at)) : ''}${r.n_docs ? ' · ' + r.n_docs + ' document' + (r.n_docs === 1 ? '' : 's') : ''}${r.proposal_id ? ' · proposal' : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div>
@@ -627,7 +628,32 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             }
             const fake = { get: (k) => (merged[k] ?? null), getAll: (k) => String(merged[k] || '').split(',').map((x) => x.trim()).filter(Boolean) };
             let st, res;
-            if (String(d.action || 'approve').toLowerCase() === 'bin') { [st, res] = ['binned', d.reason ? 'Binned: ' + d.reason : 'Binned']; binned++; }
+            // File the emails and attachments somewhere other than People: a listing, a Money line or a Document.
+            const keepOn = async (col, val) => {
+              await env.DB.prepare(`UPDATE files SET ${col} = ?, review_item_id = NULL WHERE review_item_id = ?`).bind(val, item.id).run();
+              await env.DB.prepare(`UPDATE messages SET ${col} = ? WHERE review_item_id = ?`).bind(val, item.id).run();
+            };
+            const filed = [];
+            if (d.attach_to_listing) {
+              const l = await env.DB.prepare('SELECT id, platform FROM listings WHERE lower(platform) = lower(?)').bind(String(d.attach_to_listing)).first();
+              if (l) { await keepOn('listing_id', l.id); filed.push('listing ' + l.platform); }
+            }
+            if (d.add_money) {
+              const m = d.add_money;
+              const mid = (await env.DB.prepare('INSERT INTO money (on_date, direction, amount_eur, company, category, description, organisation, paid, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                .bind(m.on_date || null, m.direction === 'in' ? 'in' : 'out', Number(m.amount_eur) || 0, m.company || 'OR', m.category || null, m.description || item.subject || null, m.organisation || null, m.paid === false ? 0 : 1, m.notes || null).run()).meta.last_row_id;
+              await env.DB.prepare("UPDATE files SET kind = 'invoice' WHERE review_item_id = ? AND kind = 'attachment' AND (lower(filename) LIKE '%.pdf' OR lower(filename) LIKE '%factura%' OR lower(filename) LIKE '%invoice%')").bind(item.id).run();
+              await keepOn('money_id', mid); filed.push('Money');
+              if (m.organisation) await ensureOrganisation(env, m.organisation);
+            }
+            if (d.file_to_document) {
+              const doc = d.file_to_document;
+              let ex = doc.title ? await env.DB.prepare('SELECT id FROM documents WHERE lower(title) = lower(?)').bind(String(doc.title)).first() : null;
+              const did = ex ? ex.id : (await env.DB.prepare("INSERT INTO documents (category, title, company, notes, updated_at) VALUES (?, ?, ?, ?, datetime('now'))").bind(doc.category || 'other', doc.title || item.subject || 'Document', doc.company || null, doc.notes || null).run()).meta.last_row_id;
+              await keepOn('document_id', did); filed.push('Documents');
+            }
+            if (filed.length && String(d.action || '').toLowerCase() === 'file') { [st, res] = ['approved', 'Filed on ' + filed.join(' and ')]; ok++; }
+            else if (String(d.action || 'approve').toLowerCase() === 'bin') { [st, res] = ['binned', d.reason ? 'Binned: ' + d.reason : 'Binned']; binned++; }
             else {
               [st, res] = await applyReview(env, item, fake); ok++;
               const pm = String(res).match(/person #(\d+)/);
