@@ -102,7 +102,7 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-fill
 ask(b,b.dataset.fill,new FormData(),function(j){if(!j.ok)return 'That didn’t work. Try again in a moment, or fill it in yourself.';var n=0,d=j.details;
 Object.keys(d).forEach(function(k){if(k==='activities'){f.querySelectorAll('[name=activities]').forEach(function(x){if(!x.checked&&d[k].indexOf(x.value)>=0){x.checked=true;x.closest('label').classList.add('new');n++}});return}
 var x=f.elements[k];if(!x||x.value||(k==='dates'||k==='nights')&&f.elements.start_on.value)return;x.value=d[k];if(x.value){x.classList.add('new');n++}});
-return n?n+(n===1?' thing':' things')+' filled in, outlined in orange. Check them, then save.':'Nothing new found in their emails.'})});
+f.querySelectorAll('.new').forEach(function(x){for(var p=x.closest('details');p&&f.contains(p);p=p.parentElement.closest('details'))p.open=true});return n?n+(n===1?' thing':' things')+' filled in, outlined in orange. Check them, then save.':'Nothing new found in their emails.'})});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-write]');if(!b)return;var box=b.closest('[data-panel]'),d=new FormData(),f=box.querySelector('form.mail');d.set('kind',box.querySelector('[name=kind]').value);
 ask(b,b.dataset.write,d,function(j){f.elements.email_subject.value=j.subject;f.elements.email_body.value=j.body;return j.plain?'This is the standard email. It couldn’t be fitted to their message this time.':/\[[^\]\n]+\]/.test(j.body)?'Written. Fill in the parts in [square brackets].':'Written. Read it before you use it.'})});
 document.addEventListener('click',function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;
@@ -111,9 +111,9 @@ if(b.tagName==='TR'||b.classList.contains('tk')){if(e.target.closest('a:not(.row
 if(show(b.dataset.pop,b.dataset.focus))e.preventDefault()});
 // Saves without leaving the place on the page, then draws the page again so totals are right.
 // The second request checks the answer came from Backstage and not from a sign-in page.
-function save(f,again){var said=f.querySelector('[role=status]')||document.querySelector('.bs-err');if(!said){said=document.createElement('div');said.className='bs-err';said.setAttribute('role','alert');document.body.appendChild(said)}
+function save(f,again){var bk=f.querySelector('select[name=status] option[value=booked]'),go=bk&&bk.selected&&!bk.defaultSelected&&/\/admin\/enquiries\/\d+$/.test(f.action);var said=f.querySelector('[role=status]')||document.querySelector('.bs-err');if(!said){said=document.createElement('div');said.className='bs-err';said.setAttribute('role','alert');document.body.appendChild(said)}
 if(again)said.textContent='Saving…';
-fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;var on=f.closest('[data-panel]');if(again||on)try{sessionStorage.setItem('pop',L.pathname+' '+(again||'')+' '+(on?on.dataset.panel:''))}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
+fetch(f.action,{method:'POST',body:new FormData(f),redirect:'manual'}).then(function(r){if(r.type!=='opaqueredirect')throw 0;return fetch(L.pathname,{redirect:'manual'})}).then(function(r){if(!r.ok)throw 0;if(go){L.href=f.action+'/confirm';return}var on=f.closest('[data-panel]');if(again||on)try{sessionStorage.setItem('pop',L.pathname+' '+(again||'')+' '+(on?on.dataset.panel:''))}catch(x){}L.reload()}).catch(function(){said.textContent='Not saved. Check the connection, reload the page and try again.'})}
 document.addEventListener('change',function(e){var f=e.target.form;if(f&&f.hasAttribute('data-auto'))save(f)});
 document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-quick')){e.preventDefault();save(e.target,dlg&&dlg.open&&dlg.dataset.id)}});
 // Email copy: put it on the clipboard, or open it in the person's own email program. Nothing is sent.
