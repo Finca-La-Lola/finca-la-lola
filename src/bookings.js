@@ -1,5 +1,6 @@
 // Organisations and Bookings.
 import { AGREED_CSS, agreedPanel, cash, confirmRoute, endBooking, endForm, owing } from './confirm.js';
+import { agreementStrip } from './agreements.js';
 import { clashList, clashNote, clashPill, inTheWay, pairs, spanOf, taken } from './clash.js';
 import { BRIEF_CSS } from './brief.js';
 import { firstName, letterBox, lettersFor } from './letters.js';
@@ -139,6 +140,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 ${clashNote(way)}
 ${keys([[chip(b.status), 'Status'], [b.guests || '–', 'Guests'], [eur(b.value_eur) || '–', 'Value (before IVA)'], [eur(b.paid_eur) || '–', 'Paid'], [b.value_eur && b.status !== 'cancelled' ? cash(owing(b)) : '–', 'Still to pay, with IVA']])}
 <style>${BRIEF_CSS}${AGREED_CSS}</style><section class="panel">${agreedPanel(b)}</section>
+${await agreementStrip(env, b)}
 ${b.notes ? `<section class="panel"><h2 style="margin:0 0 8px">Notes</h2><div style="white-space:pre-wrap">${esc(b.notes)}</div></section>` : ''}
 ${letterBox(await lettersFor(env, ['booking', 'other'], { 'first name': firstName(p && p.name), dates: b.start_date ? fmt(b.start_date) + (b.end_date && b.end_date !== b.start_date ? ' to ' + fmt(b.end_date) : '') : '', 'arrival date': b.start_date ? fmt(b.start_date) : '', people: b.guests, price: b.value_eur ? eur(b.value_eur) : '' }, !!p && p.lang === 'es'), p && p.email)}${await testimonialLinks(env, 'booking_id', id)}
 ${endForm(b, enq)}`);

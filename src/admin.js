@@ -7,6 +7,7 @@ import { ICON_CSS } from './icons.js';
 import { BRIEF_CSS } from './brief.js';
 import { campaignRoutes } from './campaigns.js';
 import { templateRoutes } from './letters.js';
+import { agreementRoutes } from './agreements.js';
 import { proposalRoutes } from './proposals.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
@@ -119,7 +120,7 @@ function nav(active, email) {
     ['Website', [['/live/home', 'View live site', '', 'web', true], ['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
     ['Marketing', [['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/campaigns', 'Email campaigns', 'campaigns', 'send'], ['/admin/newsletters', 'Newsletters', 'newsletters', 'mail'], ['/admin/templates', 'Template emails', 'templates', 'copy'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
     ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/proposals', 'Proposals', 'proposals', 'file'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
-    ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
+    ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/agreements', 'Agreements', 'agreements', 'file'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
     ['People', [['/admin/people', 'Everyone', 'people', 'person'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
     ['Events', [['/admin/events', 'All events', 'events', 'event']]],
     ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
@@ -415,6 +416,7 @@ export async function handleAdmin(request, env, url, email) {
   if (section === 'add') return addRoutes({ env, request, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+  if (section === 'agreements') return agreementRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'proposals') return proposalRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'campaigns' || section === 'templates') return (section === 'templates' ? templateRoutes : campaignRoutes)({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'newsletters') return newsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
