@@ -7,6 +7,7 @@ import { bookingsRoutes } from './bookings.js';
 import { opsRoutes, waitingPanel } from './ops.js';
 import { projectsRoutes } from './projects.js';
 import { financesRoutes } from './finances.js';
+import { planRoutes, marketingPanel } from './plan.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -118,10 +119,10 @@ function nav(active, email) {
 <div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
 <div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
 <div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
-<div class="sec">Marketing</div>${L('/admin/listings', 'Listings and platforms', 'listings')}${L('/admin/listings?kind=press', 'Press and promotion', 'listings_press')}
+<div class="sec">Marketing</div>${L('/admin/marketing', 'Plan', 'marketing')}${L('/admin/listings', 'Listings and platforms', 'listings')}${L('/admin/listings?kind=press', 'Press and promotion', 'listings_press')}
 <div class="sec">Finances</div>${L('/admin/finances', 'The year', 'finances')}${L('/admin/finances/running', 'Running Costs', 'finances_running')}${L('/admin/finances/suppliers', 'Suppliers', 'finances_suppliers')}${L('/admin/finances/lines', 'All lines', 'finances_lines')}
 <div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}
-<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters, social planner</div>
+<div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
@@ -298,7 +299,7 @@ async function home(env, email, url) {
   }
   const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
-  const waiting = await waitingPanel(env);
+  const waiting = await marketingPanel(env) + await waitingPanel(env);
   return layout('Dashboard', 'home', email, `
 <div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
 ${waiting}
@@ -402,6 +403,7 @@ export async function handleAdmin(request, env, url, email) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }
+  if (section === 'marketing') return planRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'finances' || section === 'money') return financesRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'projects') return projectsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (['organisations', 'bookings'].includes(section)) {

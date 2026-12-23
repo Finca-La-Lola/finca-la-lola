@@ -63,7 +63,7 @@ export async function runningPost({ env, request, sub }) {
   if (sub === 'save' || sub === 'delete') {
     let d; try { d = await request.json(); } catch (e) { return json({ error: 'Not understood' }, 400); }
     const id = Number(d && d.id) || null;
-    if (sub === 'delete') { await env.DB.prepare('DELETE FROM running_costs WHERE id = ?').bind(id).run(); return json({ ok: 1 }); }
+    if (sub === 'delete') { await env.DB.prepare('DELETE FROM running_costs WHERE id = ? AND COALESCE(source, \'\') <> \'campaign\'').bind(id).run(); return json({ ok: 1 }); }
     let months = months12(d.months); const year = Number(d.year);
     if (!months || !SECTIONS.includes(d.section) || !(year > 2000 && year < 2100)) return json({ error: 'Please check the amounts' }, 400);
     let name = text(d.name, 200) || 'New cost';
@@ -73,6 +73,8 @@ export async function runningPost({ env, request, sub }) {
       const l = await env.DB.prepare('SELECT * FROM listings WHERE id = ?').bind(old.source_id).first();
       if (l) { months = listingMonths(l, old.year, months); name = old.name; }
     }
+    // A campaign's cost is changed on the Marketing plan. Here it can only be switched on or made planned.
+    if (old && old.source === 'campaign') { months = JSON.parse(old.months); name = old.name; d.bundle = old.bundle; d.section = old.section; }
     const v = [d.section, name, JSON.stringify(months), d.state === 'idea' ? 'idea' : 'planned', d.is_on ? 1 : 0, text(d.bundle, 200), text(d.why), text(d.check_note)];
     const row = id
       ? await env.DB.prepare('UPDATE running_costs SET section = ?, name = ?, months = ?, state = ?, is_on = ?, bundle = ?, why = ?, check_note = ? WHERE id = ? RETURNING *').bind(...v, id).first()
@@ -90,7 +92,7 @@ export async function runningPost({ env, request, sub }) {
   if (sub === 'next') {
     const has = await env.DB.prepare('SELECT 1 FROM running_costs WHERE year = ?').bind(year + 1).first();
     if (!has) {
-      await env.DB.prepare('INSERT INTO running_costs (year, section, name, months, state, is_on, bundle, why, check_note, source, source_id) SELECT year + 1, section, name, months, state, is_on, bundle, why, check_note, source, source_id FROM running_costs WHERE year = ? ORDER BY id').bind(year).run();
+      await env.DB.prepare('INSERT INTO running_costs (year, section, name, months, state, is_on, bundle, why, check_note, source, source_id) SELECT year + 1, section, name, months, state, is_on, bundle, why, check_note, source, source_id FROM running_costs WHERE year = ? AND COALESCE(source, \'\') <> \'campaign\' ORDER BY id').bind(year).run();
     }
     return redirect(`/admin/finances/running?year=${year + 1}`);
   }
@@ -102,8 +104,8 @@ export async function runningPost({ env, request, sub }) {
     if (!(y > 2000 && y < 2100) || !Array.isArray(items) || !items.length) return bad('That file has no year or no costs in it.');
     const wrong = items.find((i) => !i || !i.name || !SECTIONS.includes(i.section) || !months12(i.months));
     if (wrong) return bad(`"${(wrong && wrong.name) || 'A cost'}" does not have a known part and 12 amounts.`);
-    const have = await all(env, 'SELECT name, source_id FROM running_costs WHERE year = ?', y);
-    const names = new Set(have.map((r) => r.name.toLowerCase())), linked = new Set(have.map((r) => r.source_id).filter(Boolean));
+    const have = await all(env, 'SELECT name, source, source_id FROM running_costs WHERE year = ?', y);
+    const names = new Set(have.map((r) => r.name.toLowerCase())), linked = new Set(have.filter((r) => r.source === 'listing').map((r) => r.source_id));
     const lists = await all(env, 'SELECT * FROM listings');
     const recs = [], fill = [];
     for (const i of items) {
@@ -237,8 +239,9 @@ if(Math.round(D.ev[m]))d+='<div><h3>Marketing for events</h3><div class="sm">Cou
 if(hr)d+='<div style="align-self:end"><a class="sm" href="/admin/finances?year='+D.year+'">See the actual lines in The year</a></div>';
 return '<details class="rc-m" data-m="'+m+'"'+(openM[m]?' open':'')+'><summary><b>'+name+'</b><div class="w">'+w+'</div><div class="a">'+a+'</div></summary><div class="rc-in">'+d+'</div></details>'}).join('')||'<p class="lead">Nothing yet.</p>'}
 
-function head(i){return '<span><b>'+E(i.name)+'</b>'+(i.check_note?' <span class="chip check">To check</span>':'')+(i.source==='listing'?' <span class="chip pub">From Listings</span>':'')+'<br><span class="sm">'+(i.state==='idea'&&!i.bundle?E(i.section)+'. ':'')+E(pattern(i))+(i.why?'. '+E(i.why):'')+'</span></span><span class="n"><b>'+eur(yr(i))+'</b></span>'}
-function editor(i){var L=i.source==='listing',f=i.months.filter(Boolean),one=L&&f.length<12;
+function head(i){return '<span><b>'+E(i.name)+'</b>'+(i.check_note?' <span class="chip check">To check</span>':'')+(i.source==='listing'?' <span class="chip pub">From Listings</span>':i.source==='campaign'?' <span class="chip pub">From the Marketing plan</span>':'')+'<br><span class="sm">'+(i.state==='idea'&&!i.bundle?E(i.section)+'. ':'')+E(pattern(i))+(i.why?'. '+E(i.why):'')+'</span></span><span class="n"><b>'+eur(yr(i))+'</b></span>'}
+function editor(i){if(i.source==='campaign')return '<div class="rc-e"><p style="margin:0 0 12px;font-size:14px">'+(planned(i)&&i.bundle?'Part of '+E(i.bundle)+'. ':'')+'The name and amount are kept in the Marketing plan. <a href="/admin/marketing?year='+D.year+'#campaigns">Change them there</a> and they change here.</p><button class="btn2" type="button" data-do="flip">'+(planned(i)?'Make it an idea':'Make it planned')+'</button></div>';
+var L=i.source==='listing',f=i.months.filter(Boolean),one=L&&f.length<12;
 return '<div class="rc-e">'+(i.check_note?'<div class="note" style="margin-bottom:12px"><b>To check:</b> <span data-q>'+E(i.check_note)+'</span></div>':'')
 +(L?'<p style="margin:0 0 12px;font-size:14px">The amount is kept in Listings. <a href="/admin/listings/'+i.source_id+'">Change it there</a> and it changes here.</p>'+(one?'<div class="rc-q"><label>Paid in <select data-lm>'+M.map(function(n,k){return '<option value="'+k+'"'+(i.months[k]?' selected':'')+'>'+n+'</option>'}).join('')+'</select></label><span class="sm">A renewal date in '+D.year+' on the listing sets this for you.</span></div>':'')
 :'<div class="rc-q"><span>Quick fill: €</span><input data-qa inputmode="decimal" aria-label="Amount" value="'+(f.length?f[0]:'')+'"><select data-qh aria-label="How often"><option value="all">every month</option>'+M.map(function(n,k){return '<option value="'+k+'"'+(f.length===1&&i.months[k]?' selected':'')+'>once, in '+n+'</option>'}).join('')+'<option value="on">only in the months that have an amount</option></select><button class="btn2" type="button" data-do="fill">Fill</button></div>'

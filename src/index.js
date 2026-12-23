@@ -4,6 +4,7 @@ import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
 import { saveSnapshot } from './snapshot.js';
 import { upsertPerson, addTimeline } from './people.js';
+import { campaignForTag } from './plan.js';
 import { receiveEmail } from './intake.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
@@ -111,11 +112,14 @@ export default {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: es ? 'Revisa tu email.' : 'Please check your email address.' }, 400);
       const f = (k, n) => String(b[k] || '').trim().slice(0, n) || null;
       const topic = f('topic', 80) || '';
+      // The campaign tag from the link they came in on, if there was one.
+      const link = (v, n) => String(v || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, n) || null;
+      const tag = link(b.utm_campaign, 60);
       const stream = /^Event:|^An event/i.test(topic) ? 'event' : /^Hosting/i.test(topic) ? 'venue_hire' : /^Renting/i.test(topic) ? 'rental' : /^A stay/i.test(topic) ? 'stay' : 'other';
       const pid = await upsertPerson(env, { name, email, phone: f('phone', 60), lang: es ? 'es' : 'en', source: 'website form', interests: stream === 'other' ? '' : stream.replace('_', ' '),
         consent: !!b.friend, consent_text: 'Ticked "Also make me a Friend of La Lola" on the contact form.', roles: b.friend ? 'friend' : '' });
-      const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
-        .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream).run();
+      const er = await env.DB.prepare("INSERT INTO enquiries (name, email, phone, topic, dates, people, message, lang, source, person_id, stream, campaign_id, campaign_tag, campaign_source, received_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, date('now'))")
+        .bind(name, email, f('phone', 60), topic || null, f('dates', 120), f('people', 40), message, es ? 'es' : 'en', 'website', pid, stream, await campaignForTag(env, tag), tag, link(b.utm_source, 40)).run();
       await addTimeline(env, { person_id: pid, enquiry_id: er.meta.last_row_id, kind: 'form', summary: 'Enquiry from the website: ' + topic });
       await env.DB.prepare("INSERT INTO messages (person_id, enquiry_id, thread_key, direction, sent_at, from_name, from_email, subject, body, source) VALUES (?, ?, ?, 'in', datetime('now'), ?, ?, ?, ?, 'website form')")
         .bind(pid, er.meta.last_row_id, 'enquiry-' + er.meta.last_row_id, name, email, topic || 'Website enquiry', message).run();

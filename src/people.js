@@ -2,6 +2,7 @@
 // Rule: nothing from an email reaches People or Enquiries until Jordan approves it in To review.
 import { esc, html, json, redirect } from './lib.js';
 import { importBookingRow, ensureOrganisation } from './bookings.js';
+import { campaignOptions } from './plan.js';
 import { storeFile, deleteFilesWhere, serveFile, readZip, docsHtml, threadHtml, THREAD_CSS, worthKeeping, guessKind, DOC_KINDS } from './correspondence.js';
 
 // Relationship: who someone is to La Lola (stored in people.roles; several allowed).
@@ -408,8 +409,8 @@ ${filtered ? `<p class="lead" style="margin:0 0 10px">${results.length} ${result
         eid = r.meta.last_row_id;
         if (pid) await addTimeline(env, { person_id: pid, enquiry_id: eid, kind: 'note', summary: 'Enquiry added by hand: ' + (g('topic') || '') });
       }
-      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on), lost_reason = ?, channel = ?, tags = ?, budget = ?, catering = ? WHERE id = ?')
-        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), g('lost_reason'), g('channel'), g('tags'), g('budget'), g('catering'), eid).run();
+      await env.DB.prepare('UPDATE enquiries SET stream = ?, status = ?, topic = ?, dates = ?, people = ?, value_eur = ?, next_step = ?, next_step_on = ?, notes = ?, received_on = COALESCE(?, received_on), lost_reason = ?, channel = ?, tags = ?, budget = ?, catering = ?, campaign_id = ? WHERE id = ?')
+        .bind(g('stream') || 'other', g('status') || 'new', g('topic'), g('dates'), g('people'), Number(f.get('value_eur')) || null, g('next_step'), g('next_step_on'), g('notes'), g('received_on'), g('lost_reason'), g('channel'), g('tags'), g('budget'), g('catering'), Number(g('campaign_id')) || null, eid).run();
       return redirect(f.get('__back') ? '/admin/enquiries?saved=1' : `/admin/enquiries/${eid}?saved=1`);
     }
     if (id) {
@@ -429,6 +430,7 @@ ${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input
 <label>Next step<input name="next_step" value="${esc(r.next_step || '')}" placeholder="e.g. send proposal"></label><label>By<input name="next_step_on" type="date" value="${esc(r.next_step_on || '')}"></label>
 <label>Came in through<input name="channel" value="${esc(r.channel || '')}" placeholder="Venue Retreat, RetreatHub, Website, Instagram…" list="channels"><datalist id="channels">${['Venue Retreat', 'RetreatHub', 'The Retreat Company', 'BookRetreats', 'Website', 'Instagram', 'Email', 'Referral', 'Agency', 'Booking.com'].map((c) => `<option value="${c}">`).join('')}</datalist></label>
 <label>Tags (comma list)<input name="tags" value="${esc(r.tags || '')}" placeholder="yoga, wellness, 12 to 20 people, spring"></label>
+<label>Marketing campaign<select name="campaign_id">${await campaignOptions(env, r.campaign_id)}</select></label>
 <label>Budget<input name="budget" value="${esc(r.budget || '')}"></label><label>Catering<input name="catering" value="${esc(r.catering || '')}" placeholder="full board, vegetarian, self-catering"></label>
 <label class="wide">If lost or cancelled: why<input name="lost_reason" value="${esc(r.lost_reason || '')}" placeholder="e.g. chose another venue, dates didn't work, budget"></label>
 <label class="wide">Notes<textarea name="notes" rows="3">${esc(r.notes || '')}</textarea></label>
@@ -439,7 +441,7 @@ ${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input
 <div class="top"><div><h1>${esc(label(STREAMS, r.stream))}${p ? ' · ' + esc(p.name || p.email) : ''}</h1><p class="lead">${p ? `<a href="/admin/people/${p.id}">${esc(p.name || p.email)}</a>` : esc(r.name || '')}${p && p.organisation ? ' · ' + esc(p.organisation) : ''}${(p && p.email) || r.email ? ' · <a href="mailto:' + esc((p && p.email) || r.email) + '?subject=' + encodeURIComponent('Re: ' + (r.topic || 'Finca La Lola')) + '">' + esc((p && p.email) || r.email) + '</a>' : ''}${(p && p.phone) || r.phone ? ' · ' + esc((p && p.phone) || r.phone) : ''}</p></div><a class="btn2" href="/admin/enquiries">All enquiries</a></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <section class="keys"><div><b>${esc(label(STATUS, r.status))}</b><span>Status</span></div><div><b>${esc(r.dates || '–')}</b><span>Dates</span></div><div><b>${esc(r.people || '–')}</b><span>People</span></div><div><b>${r.value_eur ? '€' + Math.round(r.value_eur).toLocaleString('en-GB') : '–'}</b><span>Likely value</span></div><div><b>${msgs.length}</b><span>Emails · last ${esc(day(lastMsg ? lastMsg.sent_at : (r.received_on || r.created_at)))}</span></div></section>
-<section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(day(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div></div>
+<section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.topic || '')}</b><div style="font-size:14px;margin-top:4px">Came in ${esc(day(r.received_on || r.created_at))}${r.source ? ' · ' + esc(r.source) : ''}${r.campaign_tag ? ' · from a link tagged ' + esc(r.campaign_tag) + (r.campaign_source ? ' (' + esc(r.campaign_source) + ')' : '') : ''}${r.next_step ? ' · <b>Next: ' + esc(r.next_step) + (r.next_step_on ? ' by ' + esc(r.next_step_on) : '') + '</b>' : ''}</div></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap">${proposal ? `<a class="btn" href="${proposal.url && !proposal.r2_key ? esc(proposal.url) : '/admin/file/' + proposal.id}" target="_blank" rel="noopener">Open the proposal</a>` : ''}<a class="btn2" href="#emails">Emails</a><a class="btn2" href="#documents">Documents</a><a class="btn2" href="/admin/bookings/new?enquiry=${id}">Make it a booking</a></div></div>
 ${r.channel || r.tags || r.budget || r.catering ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13px">${r.channel ? `<span class="chip pub">via ${esc(r.channel)}</span>` : ''}${String(r.tags || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => `<a class="chip hid" href="/admin/enquiries?status=all&tag=${encodeURIComponent(x)}" style="text-decoration:none">${esc(x)}</a>`).join('')}${r.budget ? `<span class="chip hid">Budget: ${esc(r.budget)}</span>` : ''}${r.catering ? `<span class="chip hid">Catering: ${esc(r.catering)}</span>` : ''}</div>` : ''}
 ${r.lost_reason ? `<div style="font-size:14px;margin-top:10px"><b>Why ${r.status === 'booked' ? 'it changed' : 'lost'}:</b> ${esc(r.lost_reason)}</div>` : ''}
@@ -753,14 +755,14 @@ ${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mod
       const f = await request.formData();
       await env.DB.prepare('UPDATE tasks SET done = ? WHERE id = ?').bind(f.get('done') === '1' ? 1 : 0, id).run();
       const back = String(f.get('back') || '/admin/tasks');
-      return redirect(back.startsWith('/admin/') ? back : '/admin/tasks');
+      return redirect(back === '/admin' || back.startsWith('/admin/') ? back : '/admin/tasks');
     }
     if (method === 'POST') {
       const f = await request.formData();
       if (String(f.get('title') || '').trim()) await env.DB.prepare('INSERT INTO tasks (title, due_on) VALUES (?, ?)').bind(String(f.get('title')).trim(), f.get('due_on') || null).run();
       return redirect('/admin/tasks');
     }
-    const { results } = await env.DB.prepare('SELECT t.*, p.name AS pname FROM tasks t LEFT JOIN people p ON p.id = t.person_id ORDER BY t.done, COALESCE(t.due_on, "9999"), t.id DESC LIMIT 300').all();
+    const { results } = await env.DB.prepare('SELECT t.*, p.name AS pname, c.name AS cname, c.year AS cyear FROM tasks t LEFT JOIN people p ON p.id = t.person_id LEFT JOIN campaigns c ON c.id = t.campaign_id ORDER BY t.done, COALESCE(t.due_on, "9999"), t.id DESC LIMIT 300').all();
     const today = new Date().toISOString().slice(0, 10);
     const { results: steps } = await env.DB.prepare("SELECT e.id, e.next_step, e.next_step_on, e.stream, e.person_id, COALESCE(p.name, e.name) AS pname FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE COALESCE(e.next_step,'') <> '' AND e.status NOT IN ('booked','lost','closed') ORDER BY COALESCE(e.next_step_on, '9999')").all();
     return layout('Tasks', 'tasks', email, `
@@ -768,7 +770,7 @@ ${msg ? (() => { const ok = !/could not|Nothing found/.test(msg); const go = mod
 ${keys([[results.filter((t) => !t.done).length + steps.length, 'To do'], [results.filter((t) => !t.done && t.due_on && t.due_on < today).length, 'Overdue']])}
 <form class="panel" method="post" action="/admin/tasks" style="display:flex;gap:10px;flex-wrap:wrap"><input name="title" placeholder="New task" style="flex:1 1 300px"><input name="due_on" type="date"><button class="btn2" type="submit">Add</button></form>
 ${steps.length ? `<section class="panel"><h2 style="margin:0 0 8px">Next steps on open enquiries</h2>${steps.map((e) => `<div style="padding:6px 0;border-top:1px solid #e6e0c8"><a href="/admin/enquiries/${e.id}">${esc(e.next_step)}</a> · ${esc(e.pname || '')} · ${esc(label(STREAMS, e.stream))}${e.next_step_on ? ` · <b style="color:${e.next_step_on < today ? '#A73E46' : 'inherit'}">by ${esc(e.next_step_on)}</b>` : ''}</div>`).join('')}</section>` : ''}
-<div class="panel"><h2 style="margin:0 0 8px">Other tasks</h2>${results.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.pname ? ' · <a href="/admin/people/' + t.person_id + '">' + esc(t.pname) + '</a>' : ''}${t.due_on ? ` · <b style="color:${!t.done && t.due_on < today ? '#A73E46' : 'inherit'}">by ${esc(t.due_on)}</b>` : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}</div>`);
+<div class="panel"><h2 style="margin:0 0 8px">Other tasks</h2>${results.map((t) => `<form method="post" action="/admin/tasks/${t.id}" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e6e0c8"><button class="btn2" type="submit" name="done" value="${t.done ? 0 : 1}" style="padding:4px 10px">${t.done ? 'Done ✓' : 'Mark done'}</button><span style="${t.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}${t.who ? ' (' + esc(t.who) + ')' : ''}${t.pname ? ' · <a href="/admin/people/' + t.person_id + '">' + esc(t.pname) + '</a>' : ''}${t.area === 'marketing' ? ` · <a href="/admin/marketing${t.cyear || t.due_on ? '?year=' + (t.cyear || t.due_on.slice(0, 4)) : ''}">${esc(t.cname || 'Marketing plan')}</a>` : ''}${t.due_on ? ` · <b style="color:${!t.done && t.due_on < today ? '#A73E46' : 'inherit'}">by ${esc(t.due_on)}</b>` : ''}</span></form>`).join('') || '<p class="lead">No tasks.</p>'}</div>`);
   }
 
   // ---------- Ideas ----------

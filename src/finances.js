@@ -4,6 +4,7 @@ import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
 import { storeFile, safeName, mimeFor, threadHtml, THREAD_CSS, readZip } from './correspondence.js';
 import { num } from './projects.js';
+import { campaignOptions } from './plan.js';
 import { runningPage, runningPost } from './running.js';
 
 const GROUPS = [['event', 'Event or stay cost'], ['house', 'House running'], ['setup', 'House set-up (one-off)'], ['marketing', 'Marketing'], ['retainer', "Jordan's retainer"], ['travel', 'Travel'], ['admin', 'Admin'], ['development', 'Development']];
@@ -244,6 +245,7 @@ async function linePage(env, rows, id, url, email, layout) {
 <label>Group (for money out)<select name="grp"><option value=""></option>${opts(GROUPS, r.g)}</select></label><label>Category<input name="category" value="${esc(r.cat || '')}" list="dl-c"></label>
 <label>Event or stays<select name="event"><option value=""></option><option value="rentals"${!r.event_id && r.activity === RENTALS ? ' selected' : ''}>${RENTALS}</option>${evs.map((e) => `<option value="${e.id}"${e.id === r.event_id ? ' selected' : ''}>${esc(e.title_en)}${e.status === 'cancelled' ? ' (cancelled)' : ''}</option>`).join('')}</select></label>
 <label>Project<select name="project_id"><option value=""></option>${opts(projs.map((p) => [p.id, p.name]), r.project_id)}</select></label>
+<label>Marketing campaign<select name="campaign_id">${await campaignOptions(env, r.campaign_id)}</select></label>
 <label>Booking<select name="booking_id"><option value=""></option>${opts(books.map((b) => [b.id, `${b.title || ''} · ${fmt(b.start_date)}`]), r.booking_id)}</select></label><label>Account it went through<input name="account" value="${esc(r.account || '')}" list="dl-a"></label>
 <label>Invoice number<input name="invoice_no" value="${esc(r.invoice_no || '')}"></label><label class="tick"><input class="checkbox" type="checkbox" name="paid" value="1"${r.paid === 0 ? '' : ' checked'}> Paid or received</label>
 <label class="wide" style="background:#F1DDA9;padding:12px;border-radius:10px">To check: anything still to find out. Clear it once you know.<input name="check_note" value="${esc(r.check_note || '')}"></label>
@@ -313,7 +315,7 @@ async function saveLine({ env, request, id, sub, fileId }) {
   const v = {
     on_date: g('on_date') || today(), type: ['in', 'out'].includes(t) ? 'normal' : t, amount_eur: r2(net + iva), iva_eur: r2(iva), description: g('description'), organisation: g('organisation'), company: g('company') || 'OR',
     grp: dir === 'out' && GROUPS.some((x) => x[0] === g('grp')) ? g('grp') : null, category: g('category'), event_id: Number(ev) || null, activity: ev === 'rentals' ? RENTALS : null,
-    project_id: Number(g('project_id')) || null, booking_id: Number(g('booking_id')) || null, account: g('account'), invoice_no: g('invoice_no'), paid: f.get('paid') ? 1 : 0, check_note: g('check_note'), notes: g('notes'),
+    project_id: Number(g('project_id')) || null, campaign_id: Number(g('campaign_id')) || null, booking_id: Number(g('booking_id')) || null, account: g('account'), invoice_no: g('invoice_no'), paid: f.get('paid') ? 1 : 0, check_note: g('check_note'), notes: g('notes'),
   };
   // Setting a line aside keeps which way the money went.
   if (t !== 'aside' || isNew) v.direction = dir; else delete v.grp;
