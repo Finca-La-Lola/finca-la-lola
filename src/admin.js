@@ -3,6 +3,7 @@ import { eventsPage, saveEventStatus } from './events.js';
 import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
+import { ICON_CSS } from './icons.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
@@ -29,7 +30,7 @@ a{color:${G}}
 .side .editsite{margin:4px 0 8px;background:#F0A33A;color:#191919;font-weight:700;font-size:15px;text-decoration:none;border-radius:999px;padding:10px 14px;text-align:center}
 .side .editsite:hover{background:#f4b65c}
 .side .sec{font-size:15px;font-weight:600;padding:9px 10px 3px;color:#F1EFDC;text-decoration:none;border-radius:8px}
-.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 22px}
+.side .sub{font-size:15px;color:#F1EFDC;text-decoration:none;border-radius:6px;padding:5px 10px 5px 14px}.side .i::before{margin-right:.6em;opacity:.85}
 .side .on{background:#7a2a31;font-weight:600}
 .side .soon{opacity:.55;font-size:15px;padding:7px 10px 7px 22px}
 .side .who{margin-top:auto;position:sticky;bottom:0;background:${R};padding:16px 4px 18px;border-top:1px solid rgba(241,239,220,.22);display:flex;flex-direction:column;gap:10px}
@@ -104,21 +105,21 @@ function firstName(email) {
 }
 
 function nav(active, email) {
-  const L = (href, label, key) => `<a class="sub ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
+  const L = (href, label, key, pic) => `<a class="sub i i-${pic} ${active === key ? 'on' : ''}" href="${href}">${label}</a>`;
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
 <a class="editsite" href="/admin/website">Edit the website</a>
-<a class="sec ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
-<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms & tents', 'rooms')}${L('/admin/spaces', 'Spaces', 'spaces')}${L('/admin/activities', 'Activities', 'activities')}${L('/admin/facts', 'House info', 'facts')}
-<div class="sec">Projects</div>${L('/admin/projects', 'All projects', 'projects')}
-<div class="sec">Events</div>${L('/admin/events', 'All events', 'events')}
-<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings')}${L('/admin/calendar', 'Calendar', 'calendar')}
-<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people')}${L('/admin/organisations', 'Organisations', 'organisations')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies')}${L('/admin/friends', 'Friends of La Lola', 'friends')}
-<div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website')}${L('/admin/media', 'Photo library', 'media')}
-<div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review')}${L('/admin/tasks', 'Tasks', 'tasks')}${L('/admin/ideas', 'Ideas', 'ideas')}${L('/admin/import', 'Import a list', 'import')}
-<div class="sec">Marketing</div>${L('/admin/marketing', 'Plan', 'marketing')}${L('/admin/listings', 'Listings & platforms', 'listings')}${L('/admin/listings?kind=press', 'Press & promotion', 'listings_press')}${L('/admin/testimonials', 'Testimonials', 'testimonials')}
-<div class="sec">Finances</div>${L('/admin/finances', 'The year', 'finances')}${L('/admin/finances/running', 'Running Costs', 'finances_running')}${L('/admin/finances/suppliers', 'Suppliers', 'finances_suppliers')}${L('/admin/finances/lines', 'All lines', 'finances_lines')}
-<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents')}${L('/admin/claude', 'Claude', 'claude')}
+<a class="sec i i-home ${active === 'home' ? 'on' : ''}" href="/admin">Dashboard</a>
+<div class="sec">Finca La Lola</div>${L('/admin/rooms', 'Rooms & tents', 'rooms', 'bed')}${L('/admin/spaces', 'Spaces', 'spaces', 'space')}${L('/admin/activities', 'Activities', 'activities', 'activity')}${L('/admin/facts', 'House info', 'facts', 'info')}
+<div class="sec">Projects</div>${L('/admin/projects', 'All projects', 'projects', 'project')}
+<div class="sec">Events</div>${L('/admin/events', 'All events', 'events', 'event')}
+<div class="sec">Bookings</div>${L('/admin/bookings', 'All bookings', 'bookings', 'booking')}${L('/admin/calendar', 'Calendar', 'calendar', 'calendar')}
+<div class="sec">People</div>${L('/admin/people', 'Everyone', 'people', 'person')}${L('/admin/organisations', 'Organisations', 'organisations', 'org')}${L('/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency')}${L('/admin/friends', 'Friends of La Lola', 'friends', 'heart')}
+<div class="sec">Website</div>${L('/admin/website', 'Edit mode', 'website', 'edit')}${L('/admin/media', 'Photo library', 'media', 'photo')}
+<div class="sec">Enquiries</div>${L('/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry')}${L('/admin/review', 'To review' + (nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : ''), 'review', 'review')}${L('/admin/tasks', 'Tasks', 'tasks', 'task')}${L('/admin/ideas', 'Ideas', 'ideas', 'idea')}${L('/admin/import', 'Import a list', 'import', 'upload')}
+<div class="sec">Marketing</div>${L('/admin/marketing', 'Plan', 'marketing', 'plan')}${L('/admin/listings', 'Listings & platforms', 'listings', 'listing')}${L('/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press')}${L('/admin/testimonials', 'Testimonials', 'testimonials', 'quote')}
+<div class="sec">Finances</div>${L('/admin/finances', 'The year', 'finances', 'year')}${L('/admin/finances/running', 'Running Costs', 'finances_running', 'running')}${L('/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier')}${L('/admin/finances/lines', 'All lines', 'finances_lines', 'lines')}
+<div class="sec">Admin</div>${L('/admin/documents', 'Documents', 'documents', 'file')}${L('/admin/claude', 'Claude', 'claude', 'claude')}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
@@ -129,7 +130,7 @@ async function layoutAsync(env, title, active, email, content) {
   return layout(title, active, email, content);
 }
 function layout(title, active, email, content, extraHead = '', full = false) {
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div><script>${UI_JS}</script></body></html>`);
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div><script>${UI_JS}</script></body></html>`);
 }
 
 const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private', idea: 'Idea', planned: 'Planned', confirmed: 'Confirmed', 'on hold': 'On hold', past: 'Past', cancelled: 'Cancelled' };
@@ -167,7 +168,7 @@ ${r.photo ? '' : '<span class="nophoto">No main photo yet</span>'}
     return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${label}</h2><div class="scards">${rows.map(card).join('')}</div></section>`;
   }).join('');
   return layout(t.title, name, email, `
-<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
+<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn i i-plus" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
 ${saved ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${body || '<p>Nothing here yet.</p>'}`);
 }
@@ -186,7 +187,7 @@ async function listPage(env, name, email, url) {
   const rows = results.map((r) => `<tr${rowAttrs(r.id)}>${t.list.map((c) => `<td>${c === main ? rowLink(r.id, `/admin/${name}/${r.id}`, r[c] || 'No name') : nice(c, r[c])}</td>`).join('')}</tr>`).join('');
   const pops = results.map((r) => popup({ id: r.id, title: r[main] || 'No name', pills: ['is_public', 'check_note'].map((c) => (c in r ? cell(c, r[c]) : '')).join(' '), href: `/admin/${name}/${r.id}`, open: 'Edit', rows: t.fields.filter((f) => !['photo', 'photos'].includes(f[2]) && !['is_public', main].includes(f[0]) && r[f[0]] !== null && r[f[0]] !== undefined && r[f[0]] !== '').map((f) => [f[0] === 'check_note' ? 'To check' : f[1], full(f, r[f[0]])]) })).join('');
   return layout(t.title, name, email, `
-<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
+<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn i i-plus" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <div class="panel tablebox"><table class="list"><thead><tr>${head}</tr></thead><tbody>${rows || `<tr><td colspan="${t.list.length}">Nothing here yet.</td></tr>`}</tbody></table></div>${pops}`);
 }
@@ -204,7 +205,7 @@ function field(f, r, media, links) {
 <label class="psel" title="${esc(m.caption_en || m.r2_key)}"><input type="checkbox" name="photos" value="${esc(m.r2_key)}" ${chosen.has(m.r2_key) ? 'checked' : ''}><span class="pimg" style="background-image:url('/media/${encodeURI(m.r2_key)}')"></span><span class="ptick" aria-hidden="true">✓</span></label>
 <label class="pstar" title="Make this the main photo"><input type="radio" name="main_photo" value="${esc(m.r2_key)}" ${chosen.get(m.r2_key) ? 'checked' : ''}><span aria-hidden="true">★</span><span class="sr">Main photo</span></label></div>`).join('');
     return `<div class="wide"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:13px;font-weight:600">${esc(label)}: tick the ones that belong here, and star the main one. <span id="pcount" class="chip check"></span></div>
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn" style="cursor:pointer">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden data-tags="${esc(nameTag)}" data-folder="${esc(['rooms', 'spaces'].includes(n) ? n : 'other')}"></label><span id="pupmsg" class="lead" style="margin:0"></span></div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn i i-upload" style="cursor:pointer">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden data-tags="${esc(nameTag)}" data-folder="${esc(['rooms', 'spaces'].includes(n) ? n : 'other')}"></label><span id="pupmsg" class="lead" style="margin:0"></span></div>
 <div class="pfilters"><button type="button" data-f="__chosen">Chosen</button>${nameTag ? `<button type="button" data-f="__tagged">Tagged "${esc(cap(nameTag))}"</button>` : ''}<button type="button" data-f="" class="on">All</button>${folders.map((x) => `<button type="button" data-f="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
 <div class="ptiles">${tiles || ''}</div></div>${QUICK_UPLOAD_JS}
 <script>(function(){var box=document.currentScript.previousElementSibling.previousElementSibling?document.currentScript.parentElement:document;var tiles=[].slice.call(document.querySelectorAll('.ptile'));
@@ -250,7 +251,7 @@ ${r && r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</
 ${fields}
 <label class="wide" style="background:${LY};padding:12px;border-radius:10px">${esc(check[1])}: anything still to confirm. Clear it once it's right.<textarea name="check_note">${esc(r ? r.check_note ?? '' : '')}</textarea></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between"><div style="display:flex;gap:10px"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button><a class="btn2" href="/admin/${name}">Cancel</a></div>
-${r ? `<button class="btn-del" type="submit" formaction="/admin/${name}/${id}/delete" onclick="return confirm('Delete this ${esc(t.single)}? This cannot be undone.')">Delete</button>` : ''}</div>
+${r ? `<button class="btn-del i i-bin" type="submit" formaction="/admin/${name}/${id}/delete" onclick="return confirm('Delete this ${esc(t.single)}? This cannot be undone.')">Delete</button>` : ''}</div>
 </form>`);
 }
 
@@ -303,7 +304,7 @@ async function home(env, email, url) {
   const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
   const waiting = await adminPanel(env) + await marketingPanel(env) + await waitingPanel(env);
   return layout('Dashboard', 'home', email, `
-<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn" href="/admin/website">Edit the website</a></div>
+<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn i i-edit" href="/admin/website">Edit the website</a></div>
 ${waiting}
 <h2 style="margin:8px 0 10px">The Finca & the website</h2>
 <section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms, tents and pitches</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
@@ -427,7 +428,7 @@ export async function handleAdmin(request, env, url, email) {
     }
     const code = await env.DB.prepare("SELECT id, value_en FROM facts WHERE key = 'friends_code'").first();
     return layout('Friends of La Lola', 'friends', email, `
-<div class="top"><div><h1>Friends of La Lola</h1><p class="lead">Everyone who has signed up on the website. They get the code below for 10% off 2027 bookings.</p></div><a class="btn2" href="/admin/friends?csv=1">Download as a spreadsheet (CSV)</a></div>
+<div class="top"><div><h1>Friends of La Lola</h1><p class="lead">Everyone who has signed up on the website. They get the code below for 10% off 2027 bookings.</p></div><a class="btn2 i i-download" href="/admin/friends?csv=1">Download as a spreadsheet (CSV)</a></div>
 <section class="keys"><div><b>${results.length}</b><span>Friends</span></div><div><b>${esc(code ? code.value_en : '')}</b><span>Discount code${code ? ` · <a href="/admin/facts/${code.id}">change</a>` : ''}</span></div><div><b>${results.filter((r) => r.lang === 'es').length}</b><span>Signed up in Spanish</span></div></section>
 <div class="panel tablebox"><table class="list"><thead><tr><th>Email</th><th>Name</th><th>Language</th><th>Signed up</th></tr></thead><tbody>${results.map((r) => `<tr><td>${esc(r.email)}</td><td>${esc(r.name)}</td><td>${r.lang === 'es' ? 'Spanish' : 'English'}</td><td>${dmy(r.created_at)}</td></tr>`).join('') || '<tr><td colspan="4">No Friends yet. The sign-up goes live with the website.</td></tr>'}</tbody></table></div>`);
   }

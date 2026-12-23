@@ -19,10 +19,10 @@ export const reach = (p) => [p.email && `<a href="mailto:${esc(p.email)}">${esc(
 // A line opens its pop-up from anywhere on it. The name is a link, so it works from the keyboard, and in a new tab opens the full page.
 export const rowAttrs = (id) => ` data-pop="${esc(id)}"`;
 export const rowLink = (id, href, text) => `<a class="rowlink" data-pop="${esc(id)}" href="${esc(href)}" aria-haspopup="dialog">${esc(text)}</a>`;
-// rows: [label, html]; empty ones are left out. body: html after them.
-export const popup = ({ id, title, sub = '', pills = '', rows = [], notes = '', body = '', href, open = 'Open the full page' }) => {
+// icon: html before the sub-heading. rows: [label, html]; empty ones are left out. body: html after them.
+export const popup = ({ id, icon = '', title, sub = '', pills = '', rows = [], notes = '', body = '', href, open = 'Open the full page' }) => {
   const shown = rows.filter(([, v]) => v || v === 0);
-  return `<template id="pop-${esc(id)}"><div class="hd"><div><h2 id="pop-h">${esc(title)}</h2>${sub ? `<p class="lead">${esc(sub)}</p>` : ''}${pills ? `<div class="go" style="margin-top:8px">${pills}</div>` : ''}</div><form method="dialog"><button class="btn2">Close</button></form></div>
+  return `<template id="pop-${esc(id)}"><div class="hd"><div><h2 id="pop-h">${esc(title)}</h2>${sub ? `<p class="lead">${icon}${esc(sub)}</p>` : ''}${pills ? `<div class="go" style="margin-top:8px">${pills}</div>` : ''}</div><form method="dialog"><button class="btn2">Close</button></form></div>
 <div class="bd">${shown.length ? `<dl>${shown.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}${body}${notes ? `<div><h3>Notes</h3><div class="txt">${esc(notes)}</div></div>` : ''}<div class="go"><a class="btn" href="${esc(href)}">${esc(open)}</a><button class="btn2" type="button" data-close>Close</button></div></div></template>`;
 };
 
