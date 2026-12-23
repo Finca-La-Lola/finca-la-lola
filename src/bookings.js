@@ -1,6 +1,7 @@
 // Organisations and Bookings.
 import { esc, html, redirect } from './lib.js';
 import { upsertPerson, addTimeline } from './people.js';
+import { campaignOptions } from './plan.js';
 
 export const KINDS = [['stay', 'Stay (rooms or tents)'], ['rental', 'Whole-Finca rental'], ['venue_hire', 'Retreat venue hire'], ['flexible_retreat', 'Flexible Retreat'], ['exclusive_hire', 'Exclusive hire'], ['retreat', 'Our own retreat'], ['event', 'Event or festival'], ['day_event', 'Day event'], ['other', 'Other']];
 const STATUS = [['provisional', 'Provisional hold'], ['confirmed', 'Confirmed'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
@@ -119,14 +120,14 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
       if (f.get('delete') && id !== 'new') { await env.DB.prepare('DELETE FROM bookings WHERE id = ?').bind(id).run(); return redirect('/admin/bookings'); }
       let pid = Number(g('person_id')) || null;
       if (!pid && (g('name') || g('email'))) pid = await upsertPerson(env, { name: g('name'), email: g('email'), roles: 'guest', source: g('source') || 'added by hand' });
-      const vals = [g('kind') || 'stay', g('title') || g('name'), pid, Number(g('enquiry_id')) || null, g('organisation'), g('source'), g('ref'), g('start_date'), g('end_date'), Number(g('guests')) || null, g('status') || 'confirmed', num(g('value_eur')), num(g('paid_eur')), g('notes')];
+      const vals = [g('kind') || 'stay', g('title') || g('name'), pid, Number(g('enquiry_id')) || null, g('organisation'), g('source'), g('ref'), g('start_date'), g('end_date'), Number(g('guests')) || null, g('status') || 'confirmed', num(g('value_eur')), num(g('paid_eur')), g('notes'), Number(g('campaign_id')) || null];
       let bid = id;
       if (id === 'new') {
-        bid = (await env.DB.prepare('INSERT INTO bookings (kind, title, person_id, enquiry_id, organisation, source, ref, start_date, end_date, guests, status, value_eur, paid_eur, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...vals).run()).meta.last_row_id;
+        bid = (await env.DB.prepare('INSERT INTO bookings (kind, title, person_id, enquiry_id, organisation, source, ref, start_date, end_date, guests, status, value_eur, paid_eur, notes, campaign_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...vals).run()).meta.last_row_id;
         if (pid) await addTimeline(env, { person_id: pid, enquiry_id: vals[3], kind: 'booking', happened_at: vals[7] || undefined, summary: `Booking: ${label(KINDS, vals[0])}${vals[7] ? ', ' + fmt(vals[7]) : ''}` });
         if (vals[3]) await env.DB.prepare("UPDATE enquiries SET status = 'booked' WHERE id = ?").bind(vals[3]).run();
       } else {
-        await env.DB.prepare("UPDATE bookings SET kind=?, title=?, person_id=?, enquiry_id=?, organisation=?, source=?, ref=?, start_date=?, end_date=?, guests=?, status=?, value_eur=?, paid_eur=?, notes=?, updated_at=datetime('now') WHERE id=?").bind(...vals, id).run();
+        await env.DB.prepare("UPDATE bookings SET kind=?, title=?, person_id=?, enquiry_id=?, organisation=?, source=?, ref=?, start_date=?, end_date=?, guests=?, status=?, value_eur=?, paid_eur=?, notes=?, campaign_id=?, updated_at=datetime('now') WHERE id=?").bind(...vals, id).run();
       }
       if (vals[4]) await ensureOrganisation(env, vals[4]);
       return redirect(f.get('__back') ? '/admin/bookings?saved=1' : `/admin/bookings/${bid}?saved=1`);
@@ -136,7 +137,7 @@ ${kind && mails.length ? `<details class="panel"><summary><b>Email addresses for
       if (!b) return html('Not found', 404);
       if (id === 'new' && url.searchParams.get('enquiry')) {
         const e = await env.DB.prepare('SELECT * FROM enquiries WHERE id = ?').bind(url.searchParams.get('enquiry')).first();
-        if (e) b = { ...b, enquiry_id: e.id, person_id: e.person_id, kind: ['venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental', 'stay', 'event', 'day_event'].includes(e.stream) ? e.stream : 'other', title: e.topic || e.name, guests: parseInt(e.people) || null, value_eur: e.value_eur, notes: e.dates ? 'Dates asked for: ' + e.dates : '', source: e.source === 'website' ? 'Direct' : e.source };
+        if (e) b = { ...b, campaign_id: e.campaign_id, enquiry_id: e.id, person_id: e.person_id, kind: ['venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental', 'stay', 'event', 'day_event'].includes(e.stream) ? e.stream : 'other', title: e.topic || e.name, guests: parseInt(e.people) || null, value_eur: e.value_eur, notes: e.dates ? 'Dates asked for: ' + e.dates : '', source: e.source === 'website' ? 'Direct' : e.source };
       }
       const p = b.person_id ? await env.DB.prepare('SELECT id, name, email, organisation FROM people WHERE id = ?').bind(b.person_id).first() : null;
       const n = nights(b.start_date, b.end_date);
@@ -151,6 +152,7 @@ ${id === 'new' ? '' : keys([[chip(b.status), 'Status'], [b.guests || '–', 'Gue
 ${p ? '' : '<label>Guest or organiser name<input name="name"></label><label>Their email<input name="email" type="email"></label>'}
 <label>From<input name="start_date" type="date" value="${esc(b.start_date || '')}"></label><label>To<input name="end_date" type="date" value="${esc(b.end_date || '')}"></label>
 <label>Guests<input name="guests" type="number" value="${esc(b.guests ?? '')}"></label><label>Booked through<input name="source" value="${esc(b.source || '')}" placeholder="Booking.com, Airbnb, Direct, Venue Retreat…"></label>
+<label>Marketing campaign<select name="campaign_id">${await campaignOptions(env, b.campaign_id)}</select></label>
 <label>Organisation<input name="organisation" value="${esc(b.organisation || (p && p.organisation) || '')}"></label><label>Reference<input name="ref" value="${esc(b.ref || '')}"></label>
 <label>Value (€, before IVA)<input name="value_eur" value="${esc(b.value_eur ?? '')}"></label><label>Paid so far (€)<input name="paid_eur" value="${esc(b.paid_eur ?? '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(b.notes || '')}</textarea></label>
