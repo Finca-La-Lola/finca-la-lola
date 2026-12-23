@@ -324,7 +324,7 @@ f.addEventListener('submit',function(e){e.preventDefault();var d=new FormData(f)
 
 // Keeps a campaign link's tag while someone moves round the site, so their enquiry can be counted.
 // It travels in the page address only: nothing is stored on the visitor's device.
-const TAG_JS = `<script>(function(){var q=new URLSearchParams(location.search),t={};['utm_source','utm_campaign'].forEach(function(k){if(q.get(k))t[k]=q.get(k).slice(0,60)});window.fllTag=function(b){for(var k in t)b[k]=t[k]};if(!t.utm_campaign)return;
+const TAG_JS = `<script>(function(){var q=new URLSearchParams(location.search),t={};['utm_source','utm_campaign','utm_content'].forEach(function(k){if(q.get(k))t[k]=q.get(k).slice(0,60)});window.fllTag=function(b){for(var k in t)b[k]=t[k]};if(!t.utm_campaign)return;
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.origin!==location.origin||(a.pathname===location.pathname&&a.hash))return;var u=new URL(a.href);for(var k in t)if(!u.searchParams.has(k))u.searchParams.set(k,t[k]);a.href=u.href;},true);})();</script>`;
 
 const CAR_JS = `<script>(function(){document.querySelectorAll('.carnav').forEach(function(n){var c=n.nextElementSibling;if(!c||!c.classList.contains('car'))return;n.addEventListener('click',function(e){var b=e.target.closest('[data-car]');if(!b)return;var card=c.firstElementChild;var w=card?card.getBoundingClientRect().width+18:c.clientWidth;c.scrollBy({left:Number(b.dataset.car)*w,behavior:'smooth'});});});})();</script>`;

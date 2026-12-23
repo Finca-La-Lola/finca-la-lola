@@ -27,7 +27,7 @@ async function tasks(env, a) {
   const m = await maskFor(env);
   const rows = await all(env, `SELECT id, title, due_on, done, area, campaign_id, person_id, enquiry_id, urgent, (SELECT name FROM focuses WHERE id = tasks.focus_id) AS focus, COALESCE(waiting_for, '') <> '' AS waiting, COALESCE(detail, '') <> '' OR COALESCE(holds_up, '') <> '' AS more FROM tasks WHERE done = 0 OR ? = 1 ORDER BY done, COALESCE(due_on, '9999'), sort, id LIMIT 500`, a.include_done ? 1 : 0);
   const ideas = await all(env, 'SELECT id, kind, text, status FROM ideas ORDER BY id DESC LIMIT 200');
-  const KINDS = ['marketing', 'platform', 'partner', 'event', 'other'];
+  const KINDS = ['marketing', 'post', 'platform', 'partner', 'event', 'other'];
   return {
     tasks: rows.map((t) => clean({ id: t.id, title: t.person_id || t.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(t.title), due_on: day(t.due_on), done: yes(t.done), area: ['admin', 'marketing'].includes(t.area) ? t.area : null, campaign_id: t.campaign_id, key_task: t.focus ? m(t.focus) : null, urgent: t.urgent ? true : null, needs_something_first: t.waiting ? true : null, has_details_in_backstage: t.more ? true : null })),
     ideas: ideas.map((i) => clean({ id: i.id, kind: KINDS.includes(i.kind) ? i.kind : null, text: m(i.text), status: i.status })),
@@ -41,7 +41,7 @@ async function marketing(env, a) {
     one(env, "SELECT aim, targets, COALESCE(notes, '') <> '' AS has_notes FROM marketing_plans WHERE year = ?", y),
     all(env, "SELECT id, name, purpose, audience, offer, aim, starts_on, ends_on, status, COALESCE(notes, '') <> '' AS has_notes FROM campaigns WHERE year = ? ORDER BY COALESCE(starts_on, '9999'), id", y),
     all(env, 'SELECT week_on, main_job, social_focus FROM marketing_weeks WHERE week_on BETWEEN ? AND ? ORDER BY week_on', from, to),
-    all(env, 'SELECT id, week_on, campaign_id, idea, caption, places, status FROM marketing_posts WHERE week_on BETWEEN ? AND ? ORDER BY week_on, id', from, to),
+    all(env, 'SELECT id, week_on, post_on, campaign_id, idea, caption, places, status FROM marketing_posts WHERE week_on BETWEEN ? AND ? ORDER BY week_on, id', from, to),
     all(env, "SELECT t.id, t.title, t.due_on, t.done, t.campaign_id, t.person_id, t.enquiry_id FROM tasks t LEFT JOIN campaigns c ON c.id = t.campaign_id WHERE t.area = 'marketing' AND (c.year = ?1 OR (c.id IS NULL AND (t.due_on IS NULL OR t.due_on BETWEEN ?2 AND ?3))) ORDER BY COALESCE(t.due_on, '9999'), t.id", y, from, to),
     all(env, "SELECT id, name, months, state, source_id FROM running_costs WHERE year = ? AND source = 'campaign' ORDER BY id", y),
     all(env, "SELECT kind, start_date FROM bookings WHERE status <> 'cancelled' AND start_date IS NOT NULL"),
@@ -55,7 +55,7 @@ async function marketing(env, a) {
     where_enquiries_should_come_from: L(t.sources).map((x) => clean({ name: m(x.name), expected: Number(x.expected) || 0, what: m(x.what) })),
     campaigns: camps.map((c) => clean({ id: c.id, name: m(c.name), purpose: c.purpose, status: c.status, starts_on: day(c.starts_on), ends_on: day(c.ends_on), audience: m(c.audience), offer: m(c.offer), aim: m(c.aim), enquiries_so_far: n.get(c.id) || 0, has_notes_in_backstage: c.has_notes ? true : null })),
     weeks: weeks.map((w) => clean({ week_on: day(w.week_on), main_job: m(w.main_job), social_focus: m(w.social_focus) })),
-    posts: posts.map((p) => clean({ id: p.id, week_on: day(p.week_on), campaign_id: p.campaign_id, idea: m(p.idea), caption: m(p.caption), places: m(p.places), status: p.status })),
+    posts: posts.map((p) => clean({ id: p.id, week_on: day(p.week_on), post_on: day(p.post_on), campaign_id: p.campaign_id, idea: m(p.idea), caption: m(p.caption), places: m(p.places), status: p.status })),
     jobs: jobs.map((j) => clean({ id: j.id, title: j.person_id || j.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(j.title), due_on: day(j.due_on), done: yes(j.done), campaign_id: j.campaign_id })),
     costs_before_iva: costs.map((c) => ({ id: c.id, campaign_id: c.source_id, name: m(c.name), months: months(c.months), year_total: total(months(c.months)), state: c.state })),
     not_shown: 'Who to chase, who each job is with, and the notes on the plan and its campaigns: these can hold guest names and quotes.',
