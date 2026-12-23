@@ -9,6 +9,7 @@ import { campaignRoutes } from './campaigns.js';
 import { templateRoutes } from './letters.js';
 import { agreementRoutes } from './agreements.js';
 import { socialRoutes } from './social.js';
+import { policyRoutes } from './policies.js';
 import { proposalRoutes } from './proposals.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
@@ -127,7 +128,7 @@ function nav(active, email) {
     ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
     ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
     ['Finances', [['/admin/finances', 'The year', 'finances', 'year'], ['/admin/finances/running', 'Running Costs', 'finances_running', 'running'], ['/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier'], ['/admin/finances/lines', 'All lines', 'finances_lines', 'lines']]],
-    ['Admin', [['/admin/documents', 'Documents', 'documents', 'file'], ['/admin/claude', 'Claude', 'claude', 'claude']]],
+    ['Admin', [['/admin/documents', 'Documents', 'documents', 'file'], ['/admin/policies', 'Policies & terms', 'policies', 'review'], ['/admin/claude', 'Claude', 'claude', 'claude']]],
   ].map(([name, pages, own, flag = '']) => {
     const open = active === own || pages.some((p) => p[2] === active);
     return `<details class="grp" name="menu"${open ? ' open' : ''}><summary class="sec${own && active === own ? ' on' : ''}">${own ? `<a class="i i-${PIC[name]}" href="/admin">${name}</a>` : `<span class="i i-${PIC[name]}">${name}</span>`}${flag ? `<span class="flag">${flag}</span>` : ''}</summary>${pages.map((p) => L(...p)).join('')}</details>`;
@@ -418,6 +419,7 @@ export async function handleAdmin(request, env, url, email) {
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'social') return socialRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
+  if (section === 'policies') return policyRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'agreements') return agreementRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'proposals') return proposalRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'campaigns' || section === 'templates') return (section === 'templates' ? templateRoutes : campaignRoutes)({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
