@@ -1,6 +1,7 @@
 // Home "Waiting on you", Calendar, Listings and Documents. Money lives in finances.js.
 import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
+import { syncListing, dropListing, listingPlan } from './running.js';
 import { storeFile, threadHtml, THREAD_CSS } from './correspondence.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -92,12 +93,13 @@ export async function opsRoutes({ env, request, url, parts, method, email, layou
     }
     if (method === 'POST' && id) {
       const f = await request.formData(); const g = (k) => String(f.get(k) || '').trim() || null;
-      if (f.get('delete') && id !== 'new') { await env.DB.prepare('DELETE FROM listings WHERE id = ?').bind(id).run(); await env.DB.prepare('UPDATE messages SET listing_id = NULL WHERE listing_id = ?').bind(id).run(); return redirect('/admin/listings'); }
+      if (f.get('delete') && id !== 'new') { await env.DB.prepare('DELETE FROM listings WHERE id = ?').bind(id).run(); await env.DB.prepare('UPDATE messages SET listing_id = NULL WHERE listing_id = ?').bind(id).run(); await dropListing(env, id); return redirect('/admin/listings'); }
       const kind = g('kind') === 'press' ? 'press' : 'listing';
       const vals = [g('platform') || 'New', g('url'), g('status') || 'to_try', g('renews_on'), num(g('cost_eur')), g('cost_period'), g('match_words'), g('notes'), kind, g('based_in'), g('specialty'), g('audience'), g('website'), g('contact')];
       let lid = id;
       if (id === 'new') lid = (await env.DB.prepare('INSERT INTO listings (platform, url, status, renews_on, cost_eur, cost_period, match_words, notes, kind, based_in, specialty, audience, website, contact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...vals).run()).meta.last_row_id;
       else await env.DB.prepare('UPDATE listings SET platform=?, url=?, status=?, renews_on=?, cost_eur=?, cost_period=?, match_words=?, notes=?, kind=?, based_in=?, specialty=?, audience=?, website=?, contact=? WHERE id=?').bind(...vals, id).run();
+      await syncListing(env, lid);
       await ensureOrganisation(env, vals[0]);
       await env.DB.prepare('UPDATE organisations SET kind = COALESCE(kind, ?) WHERE lower(name) = lower(?)').bind(kind === 'press' ? 'media' : 'platform', vals[0]).run();
       return redirect(f.get('__back') ? `/admin/listings${kind === 'press' ? '?kind=press' : ''}` : `/admin/listings/${lid}?saved=1`);
@@ -127,7 +129,7 @@ ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">
 <label class="wide">Words that mark its enquiries (| between)<input name="match_words" value="${esc(l.match_words || '')}"></label>
 <label class="wide">Notes<textarea name="notes" rows="4">${esc(l.notes || '')}</textarea></label>
 <div class="wide" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" name="__back" value="1">Save and back</button><button class="btn2" type="submit">Save and keep editing</button>${id !== 'new' ? '<button class="btn2" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>
-${id !== 'new' ? `<section class="panel" id="emails"><h2 style="margin:0 0 8px">Emails</h2>${msgs.length ? threadHtml(msgs, lfiles) : '<p class="lead" style="margin:0">No emails filed here yet.</p>'}</section>
+${id !== 'new' ? `${await listingPlan(env, l)}<section class="panel" id="emails"><h2 style="margin:0 0 8px">Emails</h2>${msgs.length ? threadHtml(msgs, lfiles) : '<p class="lead" style="margin:0">No emails filed here yet.</p>'}</section>
 <section class="panel" id="documents"><h2 style="margin:0 0 8px">Documents</h2>${lfiles.filter((x) => !x.message_id).map((x) => `<div style="padding:4px 0"><a href="/admin/file/${x.id}" target="_blank" rel="noopener">${esc(x.title || x.filename || 'Document')}</a></div>`).join('') || '<p class="lead" style="margin:0 0 8px">None yet.</p>'}
 <form method="post" action="/admin/listings/${id}/doc" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px"><input type="file" name="file" required><input name="title" placeholder="Title (optional)"><button class="btn2" type="submit">Upload</button></form></section>` : ''}`);
     }

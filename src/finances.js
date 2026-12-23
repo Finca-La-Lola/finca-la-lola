@@ -4,6 +4,7 @@ import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation } from './bookings.js';
 import { storeFile, safeName, mimeFor, threadHtml, THREAD_CSS, readZip } from './correspondence.js';
 import { num } from './projects.js';
+import { runningPage, runningPost } from './running.js';
 
 const GROUPS = [['event', 'Event or stay cost'], ['house', 'House running'], ['setup', 'House set-up (one-off)'], ['marketing', 'Marketing'], ['retainer', "Jordan's retainer"], ['travel', 'Travel'], ['admin', 'Admin'], ['development', 'Development']];
 const ALL_GROUPS = [['income', 'Money in'], ...GROUPS];
@@ -70,7 +71,7 @@ function picture(rows) {
   return { g, running, before, after: before - g.development };
 }
 
-const tabs = (on, y) => `<nav class="ftabs noprint" aria-label="Finances">${[['year', `/admin/finances?year=${y}`, 'The year'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']].map(([k, h, l]) => `<a class="${k === on ? 'on' : ''}"${k === on ? ' aria-current="page"' : ''} href="${h}">${l}</a>`).join('')}</nav>`;
+const tabs = (on, y) => `<nav class="ftabs noprint" aria-label="Finances">${[['year', `/admin/finances?year=${y}`, 'The year'], ['running', `/admin/finances/running?year=${y}`, 'Running Costs'], ['suppliers', `/admin/finances/suppliers?year=${y}`, 'Suppliers'], ['lines', `/admin/finances/lines?year=${y}`, 'All lines']].map(([k, h, l]) => `<a class="${k === on ? 'on' : ''}"${k === on ? ' aria-current="page"' : ''} href="${h}">${l}</a>`).join('')}</nav>`;
 function yearPicker(rows, y, path, withAll) {
   const now = today().slice(0, 4);
   const years = [...new Set([...rows.map((r) => r.year).filter((v) => /^\d{4}$/.test(v)), now, String(Number(now) + 1), ...(y === 'all' ? [] : [y])])].sort();
@@ -94,19 +95,21 @@ export async function financesRoutes({ env, request, url, parts, method, email, 
     return redirect(id ? `/admin/finances/${id}` : url.search ? `/admin/finances/lines${url.search}` : '/admin/finances');
   }
   if (id === 'import') return importPage({ env, request, url, parts, method, email, layout });
+  if (id === 'running' && method === 'POST') return runningPost({ env, request, sub });
   if (id === 'suppliers' && method === 'POST') {
     const f = await request.formData();
     const from = String(f.get('from') || '').trim(), to = String(f.get('to') || '').trim();
     if (from && to) await env.DB.prepare('UPDATE money SET organisation = ? WHERE organisation = ?').bind(to, from).run();
     return redirect(`/admin/finances/suppliers?year=${encodeURIComponent(String(f.get('year') || ''))}&saved=1`);
   }
-  if (id && !['lines', 'suppliers', 'export', 'new'].includes(id) && !/^\d+$/.test(id)) return html('Not found', 404);
+  if (id && !['lines', 'running', 'suppliers', 'export', 'new'].includes(id) && !/^\d+$/.test(id)) return html('Not found', 404);
   if (method === 'POST' && id) return saveLine({ env, request, id, sub, fileId: parts[4] });
 
   const rows = await load(env);
   const yq = url.searchParams.get('year') || '';
   if (id === 'lines') return linesPage(rows, url, email, layout);
   const y = /^\d{4}$/.test(yq) ? yq : today().slice(0, 4);
+  if (id === 'running') return runningPage({ env, rows, y, url, email, layout, tabs: tabs('running', y), picker: yearPicker(rows, y, '/admin/finances/running'), css: CSS });
   if (id === 'suppliers') return suppliersPage(env, rows, yq === 'all' ? 'all' : y, url, email, layout);
   if (id === 'export') return exportYear(env, rows.filter((r) => r.year === y), y, url.searchParams.get('zip') === '1');
   if (id) return linePage(env, rows, id, url, email, layout);
