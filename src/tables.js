@@ -70,7 +70,7 @@ export const TABLES = {
     fields: [
       ['title_en', 'Title (English)', 'text'], ['title_es', 'Title (Spanish)', 'text'],
       ['kind', 'Type', 'select', ['festival', 'retreat', 'holistic_holiday', 'day_event', 'private']],
-      ['status', 'Status', 'select', ['confirmed', 'planning', 'on hold', 'parked', 'past']],
+      ['status', 'Status', 'select', ['confirmed', 'planning', 'on hold', 'parked', 'past', 'cancelled']],
       ['starts_on', 'Starts', 'date'], ['ends_on', 'Ends', 'date'], ['date_note', 'Dates in words', 'text'],
       ['who', 'With', 'text'], ['series', 'Series (e.g. Spring Saturdays)', 'text'],
       ['summary_en', 'Short summary (English)', 'textarea'], ['summary_es', 'Short summary (Spanish)', 'textarea'],

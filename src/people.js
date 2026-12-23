@@ -9,7 +9,7 @@ export const ROLES = [['team', 'La Lola team'], ['retreat_leader', 'Retreat lead
 // What someone can do for an event or retreat (people.skills, stored as labels).
 export const SKILLS = ['Chef and food', 'Yoga', 'Tai chi', 'Qigong', 'Kung fu', 'Dance', 'Bodywork and massage', 'Music', 'DJ', 'Sound healing', 'Breathwork', 'Meditation', 'Circles and ceremony', 'Art and decor', 'Ceramics', 'Workshops', 'Permaculture', 'Retreat hosting', 'Event organising', 'Photo and video', 'Marketing and promotion', 'Web and tech', 'Translation and admin', 'Building and gardens', 'Cleaning and housekeeping', 'Equipment hire', 'Market stall'];
 export const AREAS = ['Local', 'Spain (town not known)', 'Rest of Spain', 'UK', 'Rest of Europe', 'USA', 'Further'];
-const PARTS = ['Guest', 'Teacher', 'Chef', 'Artist or musician', 'Workshop', 'Organiser', 'Volunteer', 'Supplier', 'Promotion'];
+const PARTS = ['Guest', 'Ticket refunded', 'Teacher', 'Chef', 'Artist or musician', 'Workshop', 'On the programme', 'Organiser', 'Volunteer', 'Supplier', 'Promotion'];
 const LOCAL_PLACES = /archidona|antequera|m[aá]laga|benalm[aá]dena|marbella|granada|nerja|fuengirola|torremolinos|ronda|loja|estepona|axarqu[ií]a|v[eé]lez|alhaur[ií]n|c[oó]mpeta|[oó]rgiva|alpujarra/i;
 const EUROPE = /italy|france|germany|belgium|netherlands|holland|portugal|ireland|switzerland|austria|denmark|sweden|norway|finland|poland|lithuania|latvia|estonia|czech|slovakia|hungary|greece|romania|bulgaria|croatia|slovenia|luxembourg/i;
 export function areaOf(based, country) {
@@ -642,6 +642,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
               const m = d.add_money;
               const mid = (await env.DB.prepare('INSERT INTO money (on_date, direction, amount_eur, company, category, description, organisation, paid, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 .bind(m.on_date || null, m.direction === 'in' ? 'in' : 'out', Number(m.amount_eur) || 0, m.company || 'OR', m.category || null, m.description || item.subject || null, m.organisation || null, m.paid === false ? 0 : 1, m.notes || null).run()).meta.last_row_id;
+              if (m.event) { const ev = await env.DB.prepare('SELECT id FROM events WHERE lower(title_en) = lower(?)').bind(String(m.event)).first(); if (ev) await env.DB.prepare('UPDATE money SET event_id = ? WHERE id = ?').bind(ev.id, mid).run(); }
               await env.DB.prepare("UPDATE files SET kind = 'invoice' WHERE review_item_id = ? AND kind = 'attachment' AND (lower(filename) LIKE '%.pdf' OR lower(filename) LIKE '%factura%' OR lower(filename) LIKE '%invoice%')").bind(item.id).run();
               await keepOn('money_id', mid); filed.push('Money');
               if (m.organisation) await ensureOrganisation(env, m.organisation);
@@ -657,6 +658,11 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             else {
               [st, res] = await applyReview(env, item, fake); ok++;
               const pm = String(res).match(/person #(\d+)/);
+              if (pm && Array.isArray(d.events)) for (const ev of d.events) {
+                if (!ev || !ev.event_name) continue;
+                const dup = await env.DB.prepare('SELECT id FROM person_events WHERE person_id = ? AND event_name = ? AND COALESCE(part,"") = ?').bind(Number(pm[1]), ev.event_name, ev.part || '').first();
+                if (!dup) await env.DB.prepare('INSERT INTO person_events (person_id, event_name, year, part, notes) VALUES (?, ?, ?, ?, ?)').bind(Number(pm[1]), ev.event_name, ev.year || null, ev.part || null, ev.notes || null).run();
+              }
               if (pm && d.check_note) await env.DB.prepare("UPDATE people SET check_note = COALESCE(NULLIF(check_note,''), ?) WHERE id = ?").bind(String(d.check_note), Number(pm[1])).run();
             }
             const cat = merged.category || item.category;

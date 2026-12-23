@@ -218,19 +218,21 @@ ${DCATS.map(([k, l]) => { const list = docs.filter((d) => d.category === k); ret
       if (f.get('delete') && id !== 'new') { await env.DB.prepare('DELETE FROM money WHERE id = ?').bind(id).run(); return redirect('/admin/money'); }
       const amt = num(g('amount_eur'));
       if (amt === null) return redirect(id === 'new' ? '/admin/money?err=1' : `/admin/money/${id}?err=1`);
-      const vals = [g('on_date') || today(), g('direction') === 'in' ? 'in' : 'out', Math.abs(amt), g('company') || 'OR', g('category'), g('description'), Number(g('booking_id')) || null, g('organisation'), f.get('paid') ? 1 : 0, g('notes')];
-      if (id === 'new') await env.DB.prepare('INSERT INTO money (on_date, direction, amount_eur, company, category, description, booking_id, organisation, paid, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...vals).run();
-      else await env.DB.prepare('UPDATE money SET on_date=?, direction=?, amount_eur=?, company=?, category=?, description=?, booking_id=?, organisation=?, paid=?, notes=? WHERE id=?').bind(...vals, id).run();
+      const vals = [g('on_date') || today(), g('direction') === 'in' ? 'in' : 'out', Math.abs(amt), g('company') || 'OR', g('category'), g('description'), Number(g('booking_id')) || null, g('organisation'), f.get('paid') ? 1 : 0, g('notes'), Number(g('event_id')) || null];
+      if (id === 'new') await env.DB.prepare('INSERT INTO money (on_date, direction, amount_eur, company, category, description, booking_id, organisation, paid, notes, event_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...vals).run();
+      else await env.DB.prepare('UPDATE money SET on_date=?, direction=?, amount_eur=?, company=?, category=?, description=?, booking_id=?, organisation=?, paid=?, notes=?, event_id=? WHERE id=?').bind(...vals, id).run();
       if (vals[7]) await ensureOrganisation(env, vals[7]);
       return redirect('/admin/money?saved=1');
     }
     const bookings = await q1(env, "SELECT id, title, start_date FROM bookings ORDER BY start_date DESC LIMIT 200");
+    const evs = await q1(env, "SELECT id, title_en, starts_on, status FROM events WHERE lower(title_en) <> 'test' ORDER BY COALESCE(starts_on, '0000') DESC, title_en");
     const form = (r, action) => `<form class="edit panel" method="post" action="${action}">
 <label>Date<input name="on_date" type="date" value="${esc(r.on_date || today())}"></label><label>Money<select name="direction">${opts([['in', 'In'], ['out', 'Out']], r.direction || 'out')}</select></label>
 <label>Amount (€)<input name="amount_eur" value="${esc(r.amount_eur ?? '')}" required></label><label>Company<select name="company">${opts(COMPANIES, r.company || 'OR')}</select></label>
 <label>Category<select name="category"><option value=""></option>${opts(CATS, r.category)}</select></label><label>Who (organisation or supplier)<input name="organisation" value="${esc(r.organisation || '')}"></label>
 <label class="wide">What for<input name="description" value="${esc(r.description || '')}"></label>
 <label>Booking<select name="booking_id"><option value=""></option>${bookings.map((b) => `<option value="${b.id}"${String(b.id) === String(r.booking_id) ? ' selected' : ''}>${esc(b.title || '')} · ${esc(fmt(b.start_date))}</option>`).join('')}</select></label>
+<label>Event<select name="event_id"><option value=""></option>${evs.map((e) => `<option value="${e.id}"${String(e.id) === String(r.event_id) ? ' selected' : ''}>${esc(e.title_en)}${e.status === 'cancelled' ? ' (cancelled)' : ''}</option>`).join('')}</select></label>
 <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="paid"${r.paid === 0 ? '' : ' checked'}> Paid or received</label>
 <label class="wide">Notes<input name="notes" value="${esc(r.notes || '')}"></label>
 <div class="wide" style="display:flex;gap:10px"><button class="btn" type="submit">Save</button>${r.id ? '<button class="btn2" type="submit" name="delete" value="1" onclick="return confirm(\'Delete this entry?\')" style="margin-left:auto">Delete</button>' : ''}</div></form>`;
@@ -246,17 +248,20 @@ ${form(r, '/admin/money/' + id)}${mmsgs.length ? `${THREAD_CSS}<section class="p
     }
     const year = url.searchParams.get('year') || today().slice(0, 4);
     const co = url.searchParams.get('company') || '';
+    const evF = url.searchParams.get('event') || '';
     const all = await q1(env, 'SELECT m.*, b.title AS btitle, (SELECT min(f.id) FROM files f WHERE f.money_id = m.id) AS inv_id FROM money m LEFT JOIN bookings b ON b.id = m.booking_id ORDER BY m.on_date DESC, m.id DESC');
     const years = [...new Set([...all.map((r) => String(r.on_date || '').slice(0, 4)), today().slice(0, 4)].filter(Boolean))].sort();
-    const rows = all.filter((r) => (year === 'all' || String(r.on_date || '').startsWith(year)) && (!co || r.company === co));
+    const rows = all.filter((r) => (evF ? String(r.event_id) === evF : (year === 'all' || String(r.on_date || '').startsWith(year))) && (!co || r.company === co));
+    const evName = (eid) => (evs.find((e) => String(e.id) === String(eid)) || {}).title_en || '';
     const tot = (c, d) => rows.filter((r) => r.company === c && r.direction === d).reduce((a, r) => a + r.amount_eur, 0);
     return layout('Money', 'money', email, `
 <div class="top"><div><h1>Money</h1><p class="lead">A simple list of money in and out, by company. A starting point: the finance chat will shape it once the 2027 plan is settled.</p></div></div>
 ${url.searchParams.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}${url.searchParams.get('err') ? '<div class="note" style="background:#f3d6d8">Please add an amount.</div>' : ''}
 ${keys([[eur(tot('OR', 'in')), 'Osiris Retreats in'], [eur(tot('OR', 'out')), 'Osiris Retreats out'], [eur(tot('OR', 'in') - tot('OR', 'out')), 'Osiris Retreats net'], [eur(tot('OE', 'out') - tot('OE', 'in')), 'Osiris Educational net cost']])}
 <div class="pfilters">${[...years, 'all'].map((y) => `<a class="${y === year ? 'on' : ''}" href="/admin/money?year=${y}${co ? '&company=' + co : ''}" style="text-decoration:none">${y === 'all' ? 'All years' : y}</a>`).join('')} &nbsp; ${[['', 'Both companies'], ...COMPANIES].map(([k, l]) => `<a class="${k === co ? 'on' : ''}" href="/admin/money?year=${year}${k ? '&company=' + k : ''}" style="text-decoration:none">${esc(l)}</a>`).join('')}</div>
+<form method="get" action="/admin/money" style="display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap"><select name="event"><option value="">All events and none</option>${evs.map((e) => `<option value="${e.id}"${String(e.id) === evF ? ' selected' : ''}>${esc(e.title_en)}${e.status === 'cancelled' ? ' (cancelled)' : ''}</option>`).join('')}</select><button class="btn2" type="submit">Show</button>${evF ? `<span>Costs and income for <b>${esc(evName(evF))}</b>, all years. <a href="/admin/money">Clear</a></span>` : ''}</form>
 <details class="panel" style="padding:12px 16px"><summary style="cursor:pointer;font-weight:600">Add money in or out</summary><div style="margin-top:12px">${form({}, '/admin/money/new')}</div></details>
-<div class="panel tablebox"><table><thead><tr><th>Date</th><th>What for</th><th>Company</th><th>Category</th><th>In</th><th>Out</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(fmt(r.on_date))}</td><td><a href="/admin/money/${r.id}"><b>${esc(r.description || '(no description)')}</b></a>${r.inv_id ? ` <a href="/admin/file/${r.inv_id}" target="_blank" rel="noopener" title="Open the invoice">📄</a>` : ''}${r.organisation ? '<br><span style="font-size:13px">' + esc(r.organisation) + '</span>' : ''}${r.btitle ? `<br><a style="font-size:13px" href="/admin/bookings/${r.booking_id}">${esc(r.btitle)}</a>` : ''}</td><td>${esc(r.company || '')}</td><td>${esc(label(CATS, r.category))}</td><td>${r.direction === 'in' ? eur(r.amount_eur) : ''}</td><td>${r.direction === 'out' ? eur(r.amount_eur) : ''}</td><td>${r.paid ? '' : '<span class="chip check">Not paid yet</span>'}</td></tr>`).join('') || '<tr><td colspan="7">Nothing yet.</td></tr>'}</tbody></table></div>`);
+<div class="panel tablebox"><table><thead><tr><th>Date</th><th>What for</th><th>Company</th><th>Category</th><th>In</th><th>Out</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(fmt(r.on_date))}</td><td><a href="/admin/money/${r.id}"><b>${esc(r.description || '(no description)')}</b></a>${r.event_id ? `<br><a href="/admin/money?event=${r.event_id}" style="font-size:13px">${esc(evName(r.event_id))}</a>` : ''}${r.inv_id ? ` <a href="/admin/file/${r.inv_id}" target="_blank" rel="noopener" title="Open the invoice">📄</a>` : ''}${r.organisation ? '<br><span style="font-size:13px">' + esc(r.organisation) + '</span>' : ''}${r.btitle ? `<br><a style="font-size:13px" href="/admin/bookings/${r.booking_id}">${esc(r.btitle)}</a>` : ''}</td><td>${esc(r.company || '')}</td><td>${esc(label(CATS, r.category))}</td><td>${r.direction === 'in' ? eur(r.amount_eur) : ''}</td><td>${r.direction === 'out' ? eur(r.amount_eur) : ''}</td><td>${r.paid ? '' : '<span class="chip check">Not paid yet</span>'}</td></tr>`).join('') || '<tr><td colspan="7">Nothing yet.</td></tr>'}</tbody></table></div>`);
   }
   return null;
 }
