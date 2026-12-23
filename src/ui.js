@@ -87,7 +87,8 @@ if(!dlg){dlg=document.createElement('dialog');dlg.className='pop';dlg.setAttribu
 dlg.addEventListener('click',function(e){if(e.target===dlg){if(dlg.dataset.id==='add')return;var r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}else if(e.target.closest('[data-close]')){e.preventDefault();dlg.close()}});
 // After something was added, the page behind is drawn again, unless something is half typed there.
 dlg.addEventListener('close',function(){if(dlg.dataset.fresh&&!dlg.open&&!typed)L.reload()})}
-if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.classList.toggle('wide',t.hasAttribute('data-wide'));dlg.showModal();dlg.scrollTop=0;
+var from=dlg.open?dlg.dataset.id:'';if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.classList.toggle('wide',t.hasAttribute('data-wide'));var hd=dlg.querySelector('.hd form');if(from&&from!==String(id)&&hd&&dlg.dataset.back!==String(id)&&id!=='add'&&from!=='add'&&document.getElementById('pop-'+from)){var bk=document.createElement('button');bk.type='button';bk.className='btn2';bk.dataset.pop=from;bk.textContent='‹ Back';hd.prepend(bk,' ');dlg.dataset.back=from}else delete dlg.dataset.back;
+dlg.showModal();dlg.scrollTop=0;
 var at=function(){if(tabName)tab(dlg,tabName);if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){var p=f.closest('[data-panel]');if(p)tab(dlg,p.dataset.panel);f.focus();f.scrollIntoView({block:'center'})}}if(ready)ready()};
 // A long summary is fetched when it is opened, so the page itself stays quick.
 var far=dlg.querySelector('[data-load]');if(!far){at();return true}
