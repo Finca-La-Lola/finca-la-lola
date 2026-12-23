@@ -46,7 +46,7 @@ const EDIT = {
     // The name is left out: other records find the organisation by it.
     fields: [['kind', 'Type', 'pick', ORG_KINDS], ['website', 'Website', 'text'], ['email', 'Email', 'text'], ['notes', 'Notes', 'long']] },
   room: { label: 'Room', pic: 'bed', table: 'rooms', name: 'name_en', more: "COALESCE(kind, '')", note: 'check_note', open: (id) => `/admin/rooms/${id}`, fields: fromTable('rooms') },
-  facility: { label: 'Facility', pic: 'space', table: 'spaces', name: 'name_en', more: "''", note: 'check_note', open: (id) => `/admin/spaces/${id}`, fields: fromTable('spaces') },
+  facility: { label: 'Facility', pic: 'space', table: 'spaces', where: TABLES.spaces.where, name: 'name_en', more: "''", note: 'check_note', open: (id) => `/admin/spaces/${id}`, fields: fromTable('spaces') },
   activity: { label: 'Activity', pic: 'activity', table: 'activities', name: 'name_en', more: "COALESCE(kind, '')", note: 'check_note', open: (id) => `/admin/activities/${id}`, fields: fromTable('activities') },
   house_info: { label: 'House info', pic: 'info', table: 'facts', name: 'label', more: "COALESCE(group_name, '')", note: 'check_note', touch: true, open: (id) => `/admin/facts/${id}`, fields: fromTable('facts') },
 };
@@ -70,20 +70,27 @@ function check(type, choices, s, focuses, was) {
   return { ok: true, v: s };
 }
 
+// The record whose page someone is on, so "this" and "them" can mean it.
+const PAGES = { tasks: 'task', enquiries: 'enquiry', bookings: 'booking', events: 'event', projects: 'project', people: 'person', finances: 'cost', listings: 'listing', organisations: 'organisation', rooms: 'room', spaces: 'facility', activities: 'activity', facts: 'house_info' };
+export async function recordAt(env, path) {
+  const m = String(path || '').match(/^\/admin\/([a-z]+)\/(\d{1,9})$/), ref = m && PAGES[m[1]] ? { kind: PAGES[m[1]], id: Number(m[2]) } : null, row = ref && await rowOf(ref, env);
+  return row ? { ref: `${ref.kind}-${ref.id}`, kind: ref.kind, name: String(row._name || '').slice(0, 120) } : null;
+}
+
 // ---------- Finding the record ----------
-const SMALL = new Set('the a an of for to in on at and or with from by is it its my our that this new task tasks job booking enquiry event project person bill price prices info'.split(' '));
+const SMALL = new Set('the a an of for to in on at and or with from by is it its my our that this these those them they one here new task tasks job booking enquiry event project person bill price prices info'.split(' '));
 const tokens = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) || [];
 async function findRecords(env, item) {
   const kinds = Object.keys(EDIT);
-  const got = await env.DB.batch(kinds.map((k) => env.DB.prepare(`SELECT id, ${EDIT[k].name} AS name, ${EDIT[k].more} AS more, ${EDIT[k].late || '0'} AS late FROM ${EDIT[k].table} ORDER BY id DESC LIMIT 3000`)));
+  const got = await env.DB.batch(kinds.map((k) => env.DB.prepare(`SELECT id, ${EDIT[k].name} AS name, ${EDIT[k].more} AS more, ${EDIT[k].late || '0'} AS late FROM ${EDIT[k].table}${EDIT[k].where ? ' WHERE ' + EDIT[k].where : ''} ORDER BY id DESC LIMIT 3000`)));
   const all = got.flatMap((g, i) => g.results.map((r) => ({ kind: kinds[i], id: r.id, name: String(r.name || ''), more: String(r.more || ''), late: r.late, own: new Set(tokens(r.name)), any: new Set(tokens(r.name + ' ' + r.more)) })));
   const look = (text) => {
-    const raw = [...new Set(tokens(text))], q = raw.filter((w) => !SMALL.has(w)), use = q.length ? q : raw;
+    const raw = [...new Set(tokens(text))], q = raw.filter((w) => !SMALL.has(w)), use = q.length ? q : raw, only = item.here && !q.length;
     const near = (set, w) => set.has(w) ? 1 : w.length >= 4 && [...set].some((x) => x.length >= 4 && (x.startsWith(w) || w.startsWith(x))) ? 0.7 : 0;
     const weight = new Map(use.map((w) => [w, Math.log(1 + all.length / (1 + all.filter((r) => near(r.any, w)).length))]));
     const full = [...weight.values()].reduce((a, b) => a + b, 0) || 1;
-    return all.map((r) => { const s = use.reduce((n, w) => n + weight.get(w) * Math.max(near(r.own, w), 0.6 * near(r.any, w)), 0) / full; return { r, hit: s, s: s + (r.kind === kindOf(item.type) ? 0.35 : 0) - (r.late ? 0.1 : 0) }; })
-      .filter((x) => x.hit > 0.15).sort((a, b) => b.s - a.s || b.r.id - a.r.id).slice(0, 6).map((x) => x.r);
+    return all.map((r) => { const s = use.reduce((n, w) => n + weight.get(w) * Math.max(near(r.own, w), 0.6 * near(r.any, w)), 0) / full; return { r, hit: s, s: s + (r.kind === kindOf(item.type) ? 0.35 : 0) - (r.late ? 0.1 : 0) + (`${r.kind}-${r.id}` === item.here ? (only ? 9 : 0.4) : 0) }; })
+      .filter((x) => x.hit > 0.15 || `${x.r.kind}-${x.r.id}` === item.here).sort((a, b) => b.s - a.s || b.r.id - a.r.id).slice(0, 6).map((x) => x.r);
   };
   const first = look(item.change);
   return first.length ? first : look(item.what);
@@ -91,7 +98,7 @@ async function findRecords(env, item) {
 
 // ---------- Working out the new values ----------
 const LONG = 1500;
-function prompt(what, rows, focuses) {
+function prompt(what, rows, focuses, here) {
   const seen = new Map();
   const list = rows.map(({ ref, kind, row }) => {
     if (!seen.has(kind)) seen.set(kind, `${kind}: ` + EDIT[kind].fields.map(([k, l, t, c]) => `${k} (${l}${t === 'pick' ? ': ' + c.map((x) => (x[0] === '' ? '""' : x[0])).join('|') : t === 'yes' ? ': 0|1' : t === 'date' ? ': YYYY-MM-DD' : t === 'number' ? ': number' : t === 'focus' ? ': one of ' + focuses.map((f) => JSON.stringify(f.name)).join(', ') : ''})`).join('; '));
@@ -107,7 +114,7 @@ Fields:
 ${[...seen.values()].join('\n')}
 
 Records:
-${list.join('\n')}
+${list.join('\n')}${here ? `\nJordan has ${here} open on the screen, so "this", "it" or "them" means that one.` : ''}
 
 What Jordan wrote:
 ${what}`;
@@ -139,7 +146,7 @@ export async function resolveChange(env, ask, item, focuses, only) {
   const rows = [];
   for (const r of only ? found.slice(0, 1) : found) { const row = await rowOf(r, env); if (row) rows.push({ ref: `${r.kind}-${r.id}`, kind: r.kind, row }); }
   if (!rows.length) return null;
-  const j = await ask(prompt(item.what, rows, focuses), 1200);
+  const j = await ask(prompt(item.what, rows, focuses, item.here), 1200);
   const hit = rows.find((x) => j && x.ref === j.record) || rows[0];
   return { change: true, type: item.type, words: item.change, what: item.what, cands, ref: hit.ref, values: j && (j.record === hit.ref || rows.length === 1) ? suggested(hit.kind, hit.row, j.changes, focuses, item.what) : {} };
 }

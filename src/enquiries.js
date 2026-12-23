@@ -111,8 +111,9 @@ ${r.notes || r.lost_reason ? `<div><h3>Notes</h3>${r.lost_reason ? `<p style="ma
 ${said(theirs, 'Last from them')}${said(r.lastOut, 'Last from us', true)}` });
 }
 
-export async function enquiriesPage(env, url, email, layout) {
-  const q = url.searchParams, all = (await env.DB.prepare(`SELECT e.*, p.name AS pname, p.email AS pemail, p.phone AS pphone, p.organisation AS porg, p.website AS pweb, p.instagram AS pinsta
+// Every enquiry, newest first, with its warmth, predicted income and last message each way.
+async function loadEnquiries(env) {
+  const all = (await env.DB.prepare(`SELECT e.*, p.name AS pname, p.email AS pemail, p.phone AS pphone, p.organisation AS porg, p.website AS pweb, p.instagram AS pinsta
     FROM enquiries e LEFT JOIN people p ON p.id = e.person_id ORDER BY substr(COALESCE(e.received_on, e.created_at), 1, 10) DESC, e.id DESC`).all()).results;
   const last = (await env.DB.prepare(`SELECT enquiry_id, direction, sent_at, subject, substr(body, 1, 4000) AS body FROM (SELECT enquiry_id, direction, sent_at, subject, body,
     row_number() OVER (PARTITION BY enquiry_id, direction ORDER BY sent_at DESC, id DESC) AS n FROM messages WHERE enquiry_id IS NOT NULL) WHERE n = 1`).all()).results;
@@ -122,8 +123,45 @@ export async function enquiriesPage(env, url, email, layout) {
     r.heat = heatOf(r, [r.lastIn, r.lastOut].map((m) => (m && m.sent_at) || '').sort().pop());
     r.predicted = predicted(r, r.heat, chances); r.made = shortName(r); r.short = r.title || r.made;
   }
+  return { all, chances };
+}
+const isOpen = (r) => !['booked', 'closed'].includes(r.heat);
+
+// ---------- The funnel ----------
+const STAGES = [['new', 'New'], ['replied', 'Replied'], ['proposal', 'Proposal sent'], ['booked', 'Booked']];
+const FUNNEL_CSS = `<style>
+.fun{display:flex;flex-direction:column;gap:3px;max-width:460px;margin:0 auto}.fun a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:66px;padding:6px 0;color:#fff;text-decoration:none;text-align:center;line-height:1.3}
+.fun a:hover b,.fun a:focus-visible b{text-decoration:underline}.fun a:focus-visible{outline:3px solid #F0A33A;outline-offset:-5px}.fun b{font-size:16px}.fun span{font-size:13px}
+.fun a:nth-child(1){background:#5a7360;clip-path:polygon(0 0,100% 0,94% 100%,6% 100%)}.fun a:nth-child(2){background:#4b6250;clip-path:polygon(6% 0,94% 0,88% 100%,12% 100%)}.fun a:nth-child(3){background:#3B4E3E;clip-path:polygon(12% 0,88% 0,82% 100%,18% 100%)}.fun a:nth-child(4){background:#26372a;clip-path:polygon(18% 0,82% 0,76% 100%,24% 100%)}
+.funs{font-size:13px;color:#4a4a42;text-align:center;margin:10px 0 0;line-height:1.5}
+</style>`;
+// The shape is a picture only: every stage says its own number and value.
+function funnel(all) {
+  const add = (list, k) => list.reduce((a, r) => a + (Number(r[k]) || 0), 0), open = all.filter(isOpen), blank = open.filter((r) => !r.value_eur).length;
+  return `${FUNNEL_CSS}<div class="fun">${STAGES.map(([k, l]) => {
+    const list = all.filter((r) => (r.status || 'new') === k), none = list.filter((r) => !r.value_eur).length;
+    return `<a href="/admin/enquiries?status=${k}"><b>${l}: ${list.length}</b><span>${list.length ? (none < list.length ? euro(add(list, 'value_eur')) : 'No values yet') : '–'}</span>${none && none < list.length ? `<span>${none} with no value</span>` : ''}</a>`;
+  }).join('')}</div><p class="funs"><b>${euro(add(open, 'value_eur'))}</b> in open enquiries, <b>${euro(add(open, 'predicted'))}</b> predicted, before IVA.${blank ? ` ${blank} open ${blank === 1 ? 'has' : 'have'} no value yet.` : ''} ${all.filter((r) => r.heat === 'closed').length} lost or closed.</p>`;
+}
+
+// ---------- For the dashboard ----------
+// Who is waiting to hear from us: new ones, and people who wrote last in the past six weeks. Hot first, then the newest.
+export async function enquiryDesk(env, max = 6) {
+  const { all } = await loadEnquiries(env), at = (m) => (m && m.sent_at) || '', from = daysAgo(42), order = { hot: 0, warm: 1, cold: 2 };
+  const wait = all.filter((r) => isOpen(r) && ((r.status || 'new') === 'new' || (at(r.lastIn) > at(r.lastOut) && at(r.lastIn) >= from)))
+    .map((r) => ({ ...r, on: [came(r), at(r.lastIn).slice(0, 10)].sort().pop() })).sort((a, b) => order[a.heat] - order[b.heat] || b.on.localeCompare(a.on));
+  const line = (r) => {
+    const isNew = (r.status || 'new') === 'new', who = r.pname || r.name || 'No name yet';
+    return `<div class="tk" data-pop="${r.id}"><div><a class="rowlink" data-pop="${r.id}" href="/admin/enquiries/${r.id}" aria-haspopup="dialog">${esc(who)}</a><span class="more">${esc(r.short)}${r.value_eur ? ', ' + euro(r.value_eur) : ''}</span><span class="more">${isNew ? 'Came in' : 'Wrote back'} ${dmy(r.on)}</span></div><div class="end">${heatPill(r.heat)}${isNew ? `<form method="post" action="/admin/enquiries/${r.id}" data-quick><input type="hidden" name="quick" value="1"><input type="hidden" name="status" value="replied"><button class="btn2 dn" aria-label="Mark as replied: ${esc(who)}">Replied</button></form>` : ''}</div></div>`;
+  };
+  const shown = wait.slice(0, max);
+  return { count: wait.length, lines: shown.map(line), pops: shown.map((r) => popup(r, '')).join(''), funnel: funnel(all) };
+}
+
+export async function enquiriesPage(env, url, email, layout) {
+  const q = url.searchParams, { all, chances } = await loadEnquiries(env);
   // What to show
-  const heat = HEAT.some(([k]) => k === q.get('heat')) ? q.get('heat') : '', st = q.get('status') || (heat ? 'all' : 'open'), isOpen = (r) => !['booked', 'closed'].includes(r.heat);
+  const heat = HEAT.some(([k]) => k === q.get('heat')) ? q.get('heat') : '', st = q.get('status') || (heat ? 'all' : 'open');
   const tag = String(q.get('tag') || '').toLowerCase().trim(), chan = q.get('channel') || '', words = String(q.get('q') || '').trim(), find = words.toLowerCase();
   const shown = all.filter((r) => (st === 'all' || (st === 'open' ? isOpen(r) : (r.status || 'new') === st)) && (!heat || r.heat === heat)
     && (!tag || String(r.tags || '').toLowerCase().split(',').map((x) => x.trim()).includes(tag)) && (!chan || r.channel === chan)
@@ -152,6 +190,7 @@ export async function enquiriesPage(env, url, email, layout) {
 <div class="top"><div><h1>Enquiries</h1><p class="lead">Click a line for a summary. Change Hot, Warm or Cold and the status here or in the pop-up.</p></div><a class="btn i i-plus" href="/admin/enquiries/new">Add an enquiry</a></div>
 ${q.get('saved') ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 <section class="keys">${tile(all.filter((r) => (r.status || 'new') === 'new').length, 'New')}${tile(open.length, 'Open')}${tile(count('booked'), 'Booked')}${tile(euro(value), 'Likely value, open')}${tile(euro(sum(open, 'predicted')), 'Predicted income, open')}</section>
+<section class="panel"><details data-keep="enquiry-funnel" open><summary style="cursor:pointer;font-weight:600;margin-bottom:12px">Where they are</summary>${funnel(all)}</details></section>
 <section class="panel"><div style="font-size:14px"><b>Predicted income</b> is the likely value times the chance of booking, before IVA: Hot ${chances.hot}%, Warm ${chances.warm}%, Cold ${chances.cold}%. ${blank ? `${blank} open ${blank === 1 ? 'enquiry has' : 'enquiries have'} no value yet, so ${blank === 1 ? 'it isn’t' : 'they aren’t'} counted. ` : ''}${compare}</div>
 <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px">Change the chances</summary><form class="eq-ch" method="post" action="/admin/enquiries/chances">${hidden}${WARMTH.map(([k, l]) => `<label>${l} (%)<input name="${k}" type="number" min="0" max="100" step="any" required value="${chances[k]}"></label>`).join('')}<button class="btn">Save</button></form><p class="lead">Until you choose, an open enquiry is Warm, or Cold when nothing has gone either way for ${QUIET_DAYS} days.</p></details></section>
 <div class="pfilters" style="margin:0">${chip('All open', { status: 'open' }, st === 'open' && !heat)}${HEAT.map(([k, l]) => chip(`${l} (${count(k)})`, { heat: k }, heat === k)).join('')}${chip('All', { status: 'all' }, st === 'all' && !heat)}</div>

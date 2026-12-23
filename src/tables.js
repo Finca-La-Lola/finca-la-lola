@@ -18,12 +18,14 @@ export const TABLES = {
   },
   spaces: {
     title: 'Facilities', single: 'facility', section: 'finca', cards: 'kind',
-    groups: [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['project', 'Projects, not built yet']], order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
-    intro: 'Practice spaces for retreats, and the places around the Finca that guests use: pools, the Bodega and the land.',
+    groups: [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['house', 'The house & practical']], order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
+    // Places that aren't built yet are only in Projects.
+    where: "COALESCE(kind, '') <> 'project'",
+    intro: 'Practice spaces, the places around the Finca that guests use, and practical things such as the kitchen and parking.',
     list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
-      ['kind', 'Type', 'select', ['practice', 'around', 'project']],
+      ['kind', 'Type', 'select', ['practice', 'around', 'house']],
       ['tagline_en', 'Headline (English)', 'text'], ['tagline_es', 'Headline (Spanish)', 'text'],
       ['size', 'Size', 'text'], ['capacity', 'Capacity (people)', 'number'],
       ['description_en', 'Description (English)', 'textarea'], ['description_es', 'Description (Spanish)', 'textarea'],

@@ -68,19 +68,25 @@ thead th:first-child{border-radius:10px 0 0 10px}thead th:last-child{border-radi
 .list tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:14px 0;border-bottom:1px solid #ddd8bd}.list td{display:block;border:0;padding:0!important;min-width:0;overflow-wrap:anywhere;text-align:left!important;white-space:normal!important}
 .list tbody tr:last-child{border-bottom:0}.list td:first-child,.list td.wide{grid-column:1/-1}.list td:empty{display:none}.list .hp,.list .chip{white-space:normal}.list td[data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:400;color:#4a4a42;margin-bottom:2px}.list tr[data-pop]:hover td{background:none}
 }
+/* Add or change, at the top right of every page. */
+.addbar{position:sticky;top:12px;z-index:5;display:flex;justify-content:flex-end;margin:-14px 0 -8px;pointer-events:none}.addbar .btn{pointer-events:auto;box-shadow:0 2px 10px rgba(25,25,25,.22)}
+.addbar:has(+.pgbar:not(.pgtabs)),.addbar.lift{margin-bottom:-62px}
 @media print{.pgbar,.noprint{display:none}thead th{color:#191919;background:none;border-bottom:1px solid #191919}}
 `;
 
 // Runs on every Backstage page. No backticks or dollar-braces in here: it sits inside a template string.
 export const UI_JS = String.raw`(function(){
-var dlg,L=location;
+var dlg,L=location,typed=false;
+document.addEventListener('input',function(e){if(!(dlg&&dlg.contains(e.target))&&!e.target.closest('[data-auto],.add'))typed=true});
 // On a phone each cell is shown with its column's name.
 document.querySelectorAll('table.list').forEach(function(t){var h=[].map.call(t.querySelectorAll('thead th'),function(x){return x.textContent.trim()});t.querySelectorAll('tbody tr').forEach(function(r){[].forEach.call(r.children,function(c,i){if(i&&h[i]&&!c.dataset.l&&c.colSpan<2)c.dataset.l=h[i]})})});
 // Back goes to the list as it was, with its search and filters.
 document.querySelectorAll('a[data-back]').forEach(function(a){try{var r=new URL(document.referrer);if(r.origin===L.origin&&r.pathname===a.pathname&&r.pathname!==L.pathname&&(!a.search||r.search.indexOf(a.search.slice(1))>=0))a.href=r.href}catch(e){}});
 function show(id,focus){var t=document.getElementById('pop-'+id);if(!t)return false;
 if(!dlg){dlg=document.createElement('dialog');dlg.className='pop';dlg.setAttribute('aria-labelledby','pop-h');document.body.appendChild(dlg);
-dlg.addEventListener('click',function(e){if(e.target===dlg){var r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}else if(e.target.closest('[data-close]'))dlg.close()})}
+dlg.addEventListener('click',function(e){if(e.target===dlg){if(dlg.dataset.id==='add')return;var r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}else if(e.target.closest('[data-close]')){e.preventDefault();dlg.close()}});
+// After something was added, the page behind is drawn again, unless something is half typed there.
+dlg.addEventListener('close',function(){if(dlg.dataset.fresh&&!dlg.open&&!typed)L.reload()})}
 if(dlg.open)dlg.close();dlg.replaceChildren(t.content.cloneNode(true));dlg.dataset.id=id;dlg.showModal();dlg.scrollTop=0;
 if(focus){var f=dlg.querySelector('[name='+focus+']');if(f){f.focus();f.scrollIntoView({block:'center'})}}return true}
 document.addEventListener('click',function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;
@@ -98,6 +104,23 @@ document.addEventListener('submit',function(e){if(e.target.hasAttribute('data-qu
 document.addEventListener('click',function(e){var b=e.target.closest('[data-copy],[data-mail]');if(!b)return;var f=b.closest('form'),v=function(n){return f.elements[n].value},said=f.querySelector('[role=status]'),t=f.elements.email_body;
 var go=function(ok){if(b.hasAttribute('data-mail')){var u='mailto:'+encodeURIComponent(v('email_to')).replace(/%40/g,'@')+'?subject='+encodeURIComponent(v('email_subject')),full=u+'&body='+encodeURIComponent(v('email_body').replace(/\n/g,'\r\n')),fits=full.length<1900;said.textContent=fits?'':ok?'It is long, so paste it into the email: it has been copied.':'It is long, so copy it from here into the email.';L.href=fits?full:u}else said.textContent=ok?'Copied.':'Select the text and copy it.';if(!ok)t.select()};
 if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(function(){go(true)},function(){go(false)});else go(false)});
+// Add or change something: every step happens in the pop-up, on whatever page it was opened from.
+function sync(c){var s=c.querySelector('select[name$=".type"]'),k=c.querySelector('[name$=".skip"]');
+if(s)c.querySelectorAll('[data-type]').forEach(function(x){var on=x.dataset.type===s.value;x.hidden=!on;if(x.tagName==='FIELDSET')x.disabled=!on});if(k)c.classList.toggle('off',k.checked)}
+document.querySelectorAll('.it').forEach(sync);
+document.addEventListener('change',function(e){var c=e.target.closest('.it');if(c)sync(c)});
+document.addEventListener('submit',function(e){var f=e.target;if(f.getAttribute('action')!=='/admin/add'||e.defaultPrevented)return;
+var d=new FormData(f),b=e.submitter,text=f.elements.text;if(b&&b.name)d.set(b.name,b.value);d.set('at',L.pathname);
+if(!(dlg&&dlg.open&&dlg.dataset.id==='add')){if(!show('add'))return;if(text)dlg.querySelector('[name=text]').value=text.value}
+e.preventDefault();var bd=dlg.querySelector('.bd'),h=dlg.querySelector('#pop-h'),was=h.textContent;h.textContent=d.has('count')||d.has('undo')?'Saving…':'Working it out…';if(d.has('pick'))h.textContent='Looking…';bd.classList.add('busy');
+var old=bd.querySelector('.addbad');if(old)old.remove();
+fetch('/admin/add',{method:'POST',body:d}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){var p=new DOMParser().parseFromString(t,'text/html'),n=p.querySelector('[data-addpage]'),done=p.querySelector('[data-added]');
+if(!n&&!p.querySelector('.add'))throw 0;
+if(n){h.textContent=n.querySelector('h1').textContent;n.querySelectorAll('h1,.pgbar').forEach(function(x){x.remove()});bd.replaceChildren(n)}
+else{if(done)dlg.dataset.fresh='1';h.textContent=done?'Saved':'Nothing was changed';var go=document.createElement('div');go.className='go';go.innerHTML='<button class="btn" type="button" data-pop="add" data-focus="text">Add or change something else</button><button class="btn2" type="button" data-close>Close</button>';bd.replaceChildren.apply(bd,done?[done,go]:[go]);
+document.querySelectorAll('main .add textarea').forEach(function(x){x.value=''})}
+bd.classList.remove('busy');dlg.scrollTop=0;bd.querySelectorAll('.it').forEach(sync)
+}).catch(function(){h.textContent=was;bd.classList.remove('busy');var m=document.createElement('div');m.className='note addbad';m.setAttribute('role','alert');m.textContent='That didn’t go through. Check the connection and try again. If it happens again, reload the page.';bd.prepend(m)})});
 // Lists that fold remember whether they were open.
 document.querySelectorAll('details[data-keep]').forEach(function(d){try{var k='open '+d.dataset.keep,w=sessionStorage.getItem(k);if(w)d.open=w==='1';d.addEventListener('toggle',function(){try{sessionStorage.setItem(k,d.open?'1':'0')}catch(x){}})}catch(x){}});
 try{var s=(sessionStorage.getItem('pop')||'').split(' ');sessionStorage.removeItem('pop');if(s[0]===L.pathname&&show(s[1])){var o=dlg.querySelector('[role=status]');if(o)o.textContent='Saved.'}}catch(x){}

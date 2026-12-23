@@ -1,7 +1,8 @@
-// Home "Waiting on you", Calendar, Listings and Documents. Money lives in finances.js.
+// The dashboard's Enquiries & bookings box, Calendar, Listings and Documents. Money lives in finances.js.
 import { esc, html, redirect } from './lib.js';
 import { ensureOrganisation, KINDS } from './bookings.js';
 import { EVENT_KINDS } from './events.js';
+import { enquiryDesk } from './enquiries.js';
 import { typeIcon } from './icons.js';
 import { syncListing, dropListing, listingPlan } from './running.js';
 import { backLink, pill, popup, rowAttrs, rowLink, webLink } from './ui.js';
@@ -17,22 +18,24 @@ const keys = (pairs) => `<section class="keys">${pairs.map(([n, l]) => `<div><b>
 const num = (s) => { const t = String(s ?? '').replace(/[€£\s]/g, ''); if (!t) return null; const n = Number(t.includes(',') && !t.includes('.') ? t.replace(',', '.') : t.replace(/,/g, '')); return isNaN(n) ? null : n; };
 const q1 = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all().catch(() => ({ results: [] }))).results;
 
-// ---------- Home: Waiting on you ----------
+// ---------- Dashboard: enquiries, bookings and listings ----------
+// Laid out like the To do box. It uses the same lines, so TASK_CSS has to be on the page.
 export async function waitingPanel(env) {
-  const t = today(), in30 = addDays(t, 30), ago2 = addDays(t, -2);
-  const review = (await env.DB.prepare("SELECT count(*) AS n FROM review_items WHERE status = 'pending'").first().catch(() => ({ n: 0 }))).n;
-  const unanswered = await q1(env, "SELECT e.id, e.topic, e.stream, COALESCE(e.received_on, e.created_at) AS came, COALESCE(p.name, e.name) AS name FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE e.status = 'new' AND COALESCE(e.received_on, e.created_at) <= ? ORDER BY came DESC LIMIT 12", ago2 + ' 23:59');
-  const coming = await q1(env, "SELECT id, title, start_date, end_date, guests, source FROM bookings WHERE status <> 'cancelled' AND start_date >= ? AND start_date <= ? ORDER BY start_date", t, in30);
-  const listings = await q1(env, "SELECT id, platform, status, renews_on FROM listings WHERE status = 'expired' OR (renews_on IS NOT NULL AND renews_on <= ? AND status <> 'not listed') ORDER BY renews_on", in30);
-  const row = (href, main, side, late) => `<a href="${href}" style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e6e0c8;text-decoration:none;color:inherit"><span>${main}</span><span style="font-size:13px;white-space:nowrap;${late ? 'color:#A73E46;font-weight:600' : ''}">${side}</span></a>`;
-  const box = (title, href, items, empty) => `<section class="panel" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 6px">${title}</h2><a href="${href}" style="font-size:13px">See all</a></div>${items.join('') || `<p class="lead" style="margin:0">${empty}</p>`}</section>`;
-  return `<section style="margin-bottom:18px"><h2 style="margin:0 0 10px">Enquiries, bookings & listings</h2>
-${keys([[review, 'To review'], [unanswered.length, 'Enquiries with no reply'], [coming.length, 'Bookings in the next 30 days'], [listings.length, 'Listings to renew']])}
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
-${box('No reply yet', '/admin/enquiries?status=new', unanswered.map((e) => row(`/admin/enquiries/${e.id}`, `${esc(e.name || '')} · ${esc(String(e.topic || e.stream || '').slice(0, 50))}`, fmt(e.came), true)), 'Every enquiry has had a reply.')}
-${box('Coming up', '/admin/calendar', coming.map((b) => row(`/admin/bookings/${b.id}`, `${esc(b.title || '')}${b.guests ? ' · ' + b.guests + ' guests' : ''}`, fmt(b.start_date))), 'No bookings in the next 30 days.')}
-${box('Listings', '/admin/listings', listings.map((l) => row(`/admin/listings/${l.id}`, esc(l.platform), l.status === 'expired' ? 'Expired ' + fmt(l.renews_on) : 'Renews ' + fmt(l.renews_on), l.status === 'expired')), 'No listings to renew this month.')}
-</div></section>`;
+  const t = today(), in30 = addDays(t, 30);
+  const [desk, review, coming, listings] = await Promise.all([
+    enquiryDesk(env),
+    env.DB.prepare("SELECT count(*) AS n FROM review_items WHERE status = 'pending'").first().then((r) => r.n),
+    q1(env, "SELECT id, title, kind, start_date, end_date, guests, status FROM bookings WHERE status <> 'cancelled' AND COALESCE(end_date, start_date) >= ? ORDER BY start_date LIMIT 5", t),
+    q1(env, "SELECT id, platform, status, renews_on FROM listings WHERE status = 'expired' OR (renews_on IS NOT NULL AND renews_on <= ? AND status NOT IN ('declined', 'paused')) ORDER BY renews_on LIMIT 5", in30),
+  ]);
+  const line = (href, title, about, end) => `<a class="tk" href="${href}"><div><b style="font-weight:600">${title}</b>${about ? `<span class="more">${about}</span>` : ''}</div><div class="end">${end}</div></a>`;
+  const by = (s, late) => `<span class="by${late ? ' late' : ''}">${s}</span>`;
+  return `<section class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 12px">Enquiries & bookings</h2><a href="/admin/enquiries" style="font-size:13px;white-space:nowrap">See all enquiries</a></div>
+<div class="todo"><div><h3>Waiting for your reply${desk.count ? ` (${desk.count})` : ''}</h3>${desk.lines.join('') || '<p class="lead" style="margin:0">Nobody is waiting.</p>'}${desk.count > desk.lines.length ? `<a class="tk" href="/admin/enquiries"><div>See ${desk.count - desk.lines.length} more</div></a>` : ''}
+${review ? `<h3>To review</h3>${line('/admin/review', `${review} new ${review === 1 ? 'email' : 'emails'} to sort`, 'Approve each one to add it to Enquiries or People.', '')}` : ''}
+${listings.length ? `<h3>Listings to renew</h3>${listings.map((l) => line(`/admin/listings/${l.id}`, esc(l.platform), '', l.status === 'expired' ? by('Expired ' + fmt(l.renews_on), true) : by((l.renews_on < t ? 'Late: ' : 'By ') + fmt(l.renews_on), l.renews_on < t))).join('')}` : ''}</div>
+<div><h3>Where enquiries are</h3>${desk.funnel}
+<h3>Next bookings</h3>${coming.map((b) => line(`/admin/bookings/${b.id}`, esc(b.title || label(KINDS, b.kind)), [label(KINDS, b.kind), b.guests ? b.guests + ' guests' : ''].filter(Boolean).map(esc).join(', '), `${b.status === 'provisional' ? pill('wait', 'Provisional') : ''}${by(b.start_date <= t ? 'Here now' : fmt(b.start_date))}`)).join('') || '<p class="lead" style="margin:0">No bookings coming up.</p>'}</div></div></section>${desk.pops}`;
 }
 
 export const LSTATUS = [['live', 'Live'], ['applied', 'Applied or setting up'], ['approached', 'Approached'], ['to_try', 'To try'], ['paused', 'Paused'], ['expired', 'Expired'], ['blocked', 'Blocked'], ['declined', 'Decided against']];

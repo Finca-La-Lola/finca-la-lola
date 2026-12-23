@@ -4,7 +4,7 @@ import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
 import { TABLES } from './tables.js';
 import { ICON_CSS } from './icons.js';
-import { addBox, addRoutes } from './add.js';
+import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
@@ -129,10 +129,10 @@ function nav(active, email) {
   }).join('\n');
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
-<a class="editsite" href="/admin/website">Edit the website</a>
+<a class="editsite plain" href="/live/home" target="_blank" title="The published version of each page">View live site</a>
 ${sections}
 <div class="soon" style="padding:14px 10px 12px;line-height:1.5"><b>Coming next:</b> Newsletters</div>
-<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/live/home" target="_blank" title="The published version of each page">View live site</a><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
+<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
 
@@ -141,10 +141,10 @@ async function layoutAsync(env, title, active, email, content) {
   return layout(title, active, email, content);
 }
 function layout(title, active, email, content, extraHead = '', full = false) {
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${content}</main></div><script>${UI_JS}</script></body></html>`);
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}${ADD_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${full ? '' : `<div class="addbar noprint${active === 'home' ? ' lift' : ''}"><button class="btn i i-plus" type="button" data-pop="add" data-focus="text">Add or change</button></div>`}${content}</main></div>${addPopup}<script>${UI_JS}</script></body></html>`);
 }
 
-const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private', idea: 'Idea', planned: 'Planned', confirmed: 'Confirmed', 'on hold': 'On hold', past: 'Past', cancelled: 'Cancelled' };
+const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', house: 'The house & practical', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private', idea: 'Idea', planned: 'Planned', confirmed: 'Confirmed', 'on hold': 'On hold', past: 'Past', cancelled: 'Cancelled' };
 
 function cell(name, v) {
   if (name === 'is_public') return v ? '<span class="chip pub">On the website</span>' : '<span class="chip hid">Hidden</span>';
@@ -187,9 +187,9 @@ ${body || '<p>Nothing here yet.</p>'}`);
 async function listPage(env, name, email, url) {
   const t = TABLES[name];
   const onlyCheck = url.searchParams.get('check') === '1';
-  const { results } = await env.DB.prepare(`SELECT * FROM ${name} ${onlyCheck ? "WHERE COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
+  const { results } = await env.DB.prepare(`SELECT * FROM ${name} WHERE ${t.where || '1'}${onlyCheck ? " AND COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
   const labels = Object.fromEntries(t.fields.map((f) => [f[0], f[1]]));
-  const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE COALESCE(check_note,'') <> ''`).first()).n;
+  const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE ${t.where || '1'} AND COALESCE(check_note,'') <> ''`).first()).n;
   if (t.cards) return cardsPage(env, name, email, results, onlyCheck, nCheck, url.searchParams.get('saved'));
   const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', '').replace(' (e.g. Spring Saturdays)', '').replace('Price per night (€)', 'Night').replace('Price for a week (€)', 'Week').replace('Price for two weeks (€)', '2 weeks').replace('Show on the website', 'Website').replace(/^photo$/, 'Photo'))}</th>`).join('');
   // The line's name opens the pop-up: the first column, or the label where the first column is only a group.
@@ -302,28 +302,22 @@ async function saveRecord(env, name, id, form) {
 }
 
 async function home(env, email, url) {
-  const counts = {};
+  const line = (href, title, about, end) => `<a class="tk" href="${href}"><div><b style="font-weight:600">${title}</b>${about ? `<span class="more">${about}</span>` : ''}</div><div class="end"><span class="by">${end}</span></div></a>`;
+  // What needs checking in Rooms, Facilities, Activities, House info and Events, by page.
   const checks = [];
-  for (const name of Object.keys(TABLES)) {
-    counts[name] = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name}`).first()).n;
-    const t = TABLES[name];
-    const label = name === 'facts' ? 'label' : t.list[0];
-    const { results } = await env.DB.prepare(`SELECT id, ${label} AS label, check_note FROM ${name} WHERE COALESCE(check_note,'') <> '' ORDER BY ${t.order}`).all();
-    results.forEach((r) => checks.push({ ...r, table: name, area: t.title }));
+  for (const [name, t] of Object.entries(TABLES)) {
+    const { results } = await env.DB.prepare(`SELECT id, ${name === 'facts' ? 'label' : t.list[0]} AS label FROM ${name} WHERE ${t.where || '1'} AND COALESCE(check_note,'') <> '' ORDER BY ${t.order}`).all();
+    if (results.length) checks.push(line(`/admin/${name}?check=1`, esc(t.title), esc(results.slice(0, 3).map((r) => r.label).join(', ')) + (results.length > 3 ? ` and ${results.length - 3} more` : ''), `${results.length} to check`));
   }
-  const changed = (await env.DB.prepare("SELECT count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'')").first()).n;
-  const photos = (await env.DB.prepare('SELECT count(*) AS n FROM media').first()).n;
-  const waiting = await addBox(env, url) + await adminPanel(env) + await marketingPanel(env) + await waitingPanel(env);
+  const drafts = (await env.DB.prepare("SELECT page_slug AS slug, count(*) AS n FROM blocks WHERE COALESCE(draft_json,'') <> COALESCE(live_json,'') GROUP BY page_slug ORDER BY n DESC, page_slug").all()).results
+    .map((p) => line(`/admin/website?page=${encodeURIComponent(p.slug)}`, esc(p.slug.charAt(0).toUpperCase() + p.slug.slice(1).replace(/-/g, ' ')), '', `${p.n} ${p.n === 1 ? 'change' : 'changes'}`));
+  const some = (list, empty) => list.slice(0, 6).join('') + (list.length > 6 ? `<details><summary class="tk" style="cursor:pointer">See ${list.length - 6} more</summary>${list.slice(6).join('')}</details>` : '') || `<p class="lead" style="margin:0">${empty}</p>`;
+  const note = url && url.searchParams.get('snapshot');
   return layout('Dashboard', 'home', email, `
-<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">Backstage: what's waiting on you, then the Finca facts, events and website.</p></div><a class="btn i i-edit" href="/admin/website">Edit the website</a></div>
-${waiting}
-<h2 style="margin:8px 0 10px">The Finca & the website</h2>
-<section class="keys"><div><b>${checks.length}</b><span>Things to check</span></div><div><b>${counts.rooms}</b><span>Rooms</span></div><div><b>${counts.events}</b><span>Events</span></div><div><b>${photos}</b><span>Photos</span></div><div><b>${changed}</b><span>Website sections in draft</span></div></section>
-<section class="panel"><div class="top" style="margin-bottom:10px"><h2>To check</h2><span class="lead" style="margin:0">Open one, fix it, clear the note</span></div>
-<div class="tablebox"><table class="list"><thead><tr><th>Area</th><th>Item</th><th>What to check</th></tr></thead><tbody>
-${checks.map((c) => `<tr class="row" onclick="location.href='/admin/${c.table}/${c.id}'"><td>${esc(c.area)}</td><td style="font-weight:600">${esc(c.label)}</td><td>${esc(c.check_note)}</td></tr>`).join('')}
-</tbody></table></div></section>
-<section class="panel" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div><h2>Sunday review</h2><p class="lead">Each Sunday evening a copy of the website copy, rooms, activities, events and house info is saved for the review (no guest data). Save one now to include today's changes.</p>${url && url.searchParams.get('snapshot') ? `<div class="note" style="margin-top:8px">${esc(url.searchParams.get('snapshot'))}</div>` : ''}</div><form method="post" action="/admin/snapshot"><button class="btn2" type="submit">Save a snapshot now</button></form></section>`);
+<div class="top"><div><h1>Welcome, ${esc(firstName(email))}</h1><p class="lead">What needs you today.</p></div></div>
+${await addBox(env, url)}${await adminPanel(env)}${await marketingPanel(env)}${await waitingPanel(env)}
+<section class="panel"><h2 style="margin:0 0 12px">Website</h2><div class="todo"><div><h3>Not published yet</h3>${some(drafts, 'Everything is published.')}</div><div><h3>Details to check</h3>${some(checks, 'Nothing to check.')}</div></div>
+<details class="fed"${note ? ' open' : ''}><summary>Sunday review</summary><p class="lead">Each Sunday evening a copy of the website copy, rooms, facilities, activities, events and house info is saved for the review (no guest data). Save one now to include today's changes.</p>${note ? `<div class="note" style="margin:8px 0">${esc(note)}</div>` : ''}<form method="post" action="/admin/snapshot"><button class="btn2" type="submit">Save a snapshot now</button></form></details></section>`);
 }
 
 async function websitePage(env, email, url) {
