@@ -140,7 +140,7 @@ async function website(env, a) {
 async function house(env, a) {
   const get = {
     rooms: () => all(env, 'SELECT id, name_en, name_es, kind, beds, bathroom, sleeps, price_night, price_week, price_2weeks, price_note, description_en, description_es, is_public FROM rooms ORDER BY sort, id'),
-    spaces: () => all(env, 'SELECT id, name_en, name_es, kind, tagline_en, tagline_es, size, capacity, description_en, description_es, is_public FROM spaces ORDER BY sort, id'),
+    spaces: () => all(env, "SELECT id, name_en, name_es, kind, tagline_en, tagline_es, size, capacity, description_en, description_es, is_public FROM spaces WHERE COALESCE(kind, '') <> 'project' ORDER BY sort, id"),
     activities: () => all(env, 'SELECT id, name_en, name_es, kind, short_en, short_es, description_en, description_es, highlights_en, highlights_es, guide_price, price_band, price_eur, price_per, duration, min_people, max_people, where_at, notice, is_public FROM activities ORDER BY kind, sort, id'),
     house_info: async () => (await all(env, "SELECT id, group_name, label, value_en, value_es, is_public FROM facts WHERE COALESCE(key, '') <> 'friends_code' ORDER BY group_name, sort, key")).map((f) => (f.is_public ? f : { id: f.id, group_name: f.group_name, label: f.label, is_public: 0, hidden: 'Not on the website, so not shown here' })),
   };
