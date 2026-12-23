@@ -14,7 +14,7 @@ const ENTITY = 'Osiris Retreats S.L.';
 export const HIRES = ['venue_hire', 'exclusive_hire', 'flexible_retreat', 'retreat', 'event', 'other'];
 
 // ---------- The wording, kept in one place ----------
-const PAYERS = [['supplier', 'The supplier'], ['us', 'Us, on the final invoice']];
+const PAYERS = [['supplier', 'The supplier'], ['us', 'Us, final invoice']];
 const cleanExtras = (l) => (Array.isArray(l) ? l : []).map(([n, w]) => [String(n || '').trim().slice(0, 300), w === 'us' ? 'us' : 'supplier']).filter(([n]) => n);
 export async function wording(env) {
   const s = await one(env, "SELECT value, updated_at FROM settings WHERE key = 'agreement_wording'"), w = s ? parse(s.value, {}) : {};
