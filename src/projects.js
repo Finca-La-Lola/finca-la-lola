@@ -188,7 +188,7 @@ ${p.step.n ? `<span class="bar" role="img" aria-label="${p.step.d} of ${p.step.n
   };
   const dated = live.filter((p) => p.start_on || p.end_on).map((p) => ({ p, col: span(p.start_on, p.end_on) })).filter((x) => x.col);
   const undated = live.filter((p) => !p.start_on && !p.end_on && (!p.year || p.year === tlYear)).length;
-  const evs = (await all(env, "SELECT id, title_en, starts_on, ends_on FROM events WHERE starts_on IS NOT NULL AND kind IN ('festival','retreat') AND status NOT IN ('cancelled','parked') ORDER BY starts_on")).map((e) => ({ e, col: span(e.starts_on, e.ends_on) })).filter((x) => x.col);
+  const evs = (await all(env, "SELECT id, title_en, starts_on, ends_on FROM events WHERE starts_on IS NOT NULL AND kind IN ('festival','retreat') AND status NOT IN ('cancelled','on hold','idea') ORDER BY starts_on")).map((e) => ({ e, col: span(e.starts_on, e.ends_on) })).filter((x) => x.col);
 
   // Spend by year: going ahead and paused kept apart, so a paused plan never reads as money about to go out.
   const byYear = [...years, ...(rows.some((p) => !p.year) ? [''] : [])].map((v) => {
