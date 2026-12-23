@@ -601,7 +601,7 @@ ${done.length ? `<section class="panel"><h2 style="margin:0 0 8px">Recently deci
             }
             if (String(d.action || '').toLowerCase() === 'add_listing') {
               const ex = await env.DB.prepare('SELECT id FROM listings WHERE lower(platform) = lower(?)').bind(String(d.platform || '')).first();
-              if (!ex && d.platform) await env.DB.prepare('INSERT INTO listings (platform, url, status, match_words, notes) VALUES (?, ?, ?, ?, ?)').bind(d.platform, d.url || null, d.status || 'considering', d.match_words || null, d.notes || null).run();
+              if (!ex && d.platform) await env.DB.prepare('INSERT INTO listings (platform, url, status, match_words, notes) VALUES (?, ?, ?, ?, ?)').bind(d.platform, d.url || null, d.status || 'to_try', d.match_words || null, d.notes || null).run();
               ok++; continue;
             }
             if (String(d.action || '').toLowerCase() === 'set_org') {
