@@ -24,11 +24,11 @@ const web = (u) => { const s = String(u || '').trim(); return !s || /[@\s]/.test
 
 async function tasks(env, a) {
   const m = await maskFor(env);
-  const rows = await all(env, `SELECT id, title, due_on, done, area, campaign_id, person_id, enquiry_id, COALESCE(waiting_for, '') <> '' AS waiting, COALESCE(detail, '') <> '' OR COALESCE(holds_up, '') <> '' AS more FROM tasks WHERE done = 0 OR ? = 1 ORDER BY done, COALESCE(due_on, '9999'), sort, id LIMIT 500`, a.include_done ? 1 : 0);
+  const rows = await all(env, `SELECT id, title, due_on, done, area, campaign_id, person_id, enquiry_id, urgent, (SELECT name FROM focuses WHERE id = tasks.focus_id) AS focus, COALESCE(waiting_for, '') <> '' AS waiting, COALESCE(detail, '') <> '' OR COALESCE(holds_up, '') <> '' AS more FROM tasks WHERE done = 0 OR ? = 1 ORDER BY done, COALESCE(due_on, '9999'), sort, id LIMIT 500`, a.include_done ? 1 : 0);
   const ideas = await all(env, 'SELECT id, kind, text, status FROM ideas ORDER BY id DESC LIMIT 200');
   const KINDS = ['marketing', 'platform', 'partner', 'event', 'other'];
   return {
-    tasks: rows.map((t) => clean({ id: t.id, title: t.person_id || t.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(t.title), due_on: day(t.due_on), done: yes(t.done), area: ['admin', 'marketing'].includes(t.area) ? t.area : null, campaign_id: t.campaign_id, waiting_for_someone: t.waiting ? true : null, has_details_in_backstage: t.more ? true : null })),
+    tasks: rows.map((t) => clean({ id: t.id, title: t.person_id || t.enquiry_id ? 'A job about a guest or enquiry (hidden)' : m(t.title), due_on: day(t.due_on), done: yes(t.done), area: ['admin', 'marketing'].includes(t.area) ? t.area : null, campaign_id: t.campaign_id, key_focus: t.focus ? m(t.focus) : null, urgent: t.urgent ? true : null, needs_something_first: t.waiting ? true : null, has_details_in_backstage: t.more ? true : null })),
     ideas: ideas.map((i) => clean({ id: i.id, kind: KINDS.includes(i.kind) ? i.kind : null, text: m(i.text), status: i.status })),
   };
 }

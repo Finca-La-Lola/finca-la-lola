@@ -1,5 +1,6 @@
 // Marketing > Plan: campaigns, a weekly calendar, posts, jobs and costs, all changed on the page.
 // Jobs are ordinary Tasks (area = marketing) and costs are Running Costs (source = campaign), so nothing is kept twice.
+import { taskLine, taskPopup, TASK_CSS } from './tasks.js';
 import { esc, html, redirect } from './lib.js';
 
 const PURPOSES = ['retreats', 'stays', 'events'];
@@ -46,7 +47,7 @@ const costRow = (r) => ({ id: r.id, campaign_id: r.source_id, name: r.name, mont
 // ---------- This week in marketing: on the dashboard and at the top of the plan ----------
 export async function marketingPanel(env, back = '/admin') {
   const t = today(), wk = monday(t), end = addDays(wk, 6);
-  const jobs = await all(env, "SELECT t.id, t.title, t.due_on, t.who, t.campaign_id, c.name AS cname, c.year FROM tasks t LEFT JOIN campaigns c ON c.id = t.campaign_id WHERE t.area = 'marketing' AND t.done = 0 AND t.due_on IS NOT NULL AND t.due_on <= ? ORDER BY t.due_on, t.id LIMIT 40", end);
+  const jobs = await all(env, "SELECT t.*, c.name AS cname FROM tasks t LEFT JOIN campaigns c ON c.id = t.campaign_id WHERE t.area = 'marketing' AND t.done = 0 AND t.due_on IS NOT NULL AND t.due_on <= ? ORDER BY t.due_on, t.id LIMIT 40", end);
   const week = await one(env, 'SELECT * FROM marketing_weeks WHERE week_on = ?', wk);
   const posts = await all(env, "SELECT id, idea, status FROM marketing_posts WHERE week_on = ? AND status <> 'posted' ORDER BY id", wk);
   const next = jobs.length ? null : await one(env, "SELECT title, due_on FROM tasks WHERE area = 'marketing' AND done = 0 AND due_on > ? ORDER BY due_on, id LIMIT 1", end);
@@ -57,7 +58,7 @@ export async function marketingPanel(env, back = '/admin') {
     AND m.direction = 'out' AND substr(m.sent_at, 1, 10) BETWEEN ? AND ? ORDER BY m.sent_at LIMIT 8`, addDays(t, -42), addDays(t, -5));
   if (!jobs.length && !week && !posts.length && !chase.length && !next) return '';
   const line = (main, side, late) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e6e0c8"><span>${main}</span><span style="font-size:13px;white-space:nowrap;${late ? 'color:#A73E46;font-weight:600' : ''}">${side}</span></div>`;
-  const job = (j) => line(`<form method="post" action="/admin/tasks/${j.id}" style="display:flex;gap:8px;align-items:flex-start;margin:0"><input type="hidden" name="back" value="${esc(back)}"><button class="btn2" name="done" value="1" style="padding:2px 9px;font-size:13px">Done</button><span>${esc(j.title)}${j.who ? ` <span style="font-size:13px;color:#4a4a42">(${esc(j.who)})</span>` : ''}</span></form>`, j.due_on < t ? 'Late: ' + nice(j.due_on) : j.due_on === t ? 'Today' : nice(j.due_on), j.due_on < t);
+  const job = (j) => taskLine(j, back, j.who ? `<span class="more">${esc(j.who)}</span>` : '');
   const about = (e) => {
     const asked = [(LANES.find(([k]) => k === e.stream) || [])[1], e.dates, e.people && (/^\d+$/.test(e.people) ? e.people + ' people' : e.people), (e.channel || e.source) && 'came through ' + (e.channel || e.source)].filter(Boolean).join(', ');
     // The start of our last email, without the greeting.
@@ -66,9 +67,9 @@ export async function marketingPanel(env, back = '/admin') {
   };
   const late = jobs.filter((j) => j.due_on < t), due = jobs.filter((j) => j.due_on >= t);
   const col = (title, inner) => `<div><h3 style="margin:0 0 6px;font-size:16px">${title}</h3>${inner}</div>`;
-  return `<section class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 6px">This week in marketing</h2>${back === '/admin' ? '<a href="/admin/marketing" style="font-size:13px">See the plan</a>' : ''}</div>
+  return `${back === '/admin' ? '' : TASK_CSS}<section class="panel" style="margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 6px">This week in marketing</h2>${back === '/admin' ? '<a href="/admin/marketing" style="font-size:13px">See the plan</a>' : ''}</div>
 ${week && (week.main_job || week.social_focus) ? `<p style="margin:0 0 12px">${week.main_job ? `<b>Main job:</b> ${esc(week.main_job)}` : ''}${week.main_job && week.social_focus ? '<br>' : ''}${week.social_focus ? `<b>Social focus:</b> ${esc(week.social_focus)}` : ''}</p>` : ''}
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 28px">${late.length ? col(`Late (${late.length})`, late.map(job).join('')) : ''}${col('Due this week', due.map(job).join('') || `<p class="lead" style="margin:0">Nothing due.${next ? ` Next: ${esc(next.title)}, ${nice(next.due_on)}.` : ''}</p>`)}${posts.length ? col('Posts to finish', posts.map((p) => line(`<a href="/admin/marketing?year=${wk.slice(0, 4)}#posts">${esc(p.idea || 'Post')}</a>`, p.status === 'approved' ? 'Ready to post' : 'Draft')).join('')) : ''}${chase.length ? col('Who to chase', chase.map((e) => line(`<a href="/admin/enquiries/${e.id}">${esc(e.name || 'Enquiry')}</a>${about(e)}`, 'Wrote ' + nice(e.sent_at.slice(0, 10)))).join('')) : ''}</div></section>`;
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 28px">${late.length ? col(`Late (${late.length})`, late.map(job).join('')) : ''}${col('Due this week', due.map(job).join('') || `<p class="lead" style="margin:0">Nothing due.${next ? ` Next: ${esc(next.title)}, ${nice(next.due_on)}.` : ''}</p>`)}${posts.length ? col('Posts to finish', posts.map((p) => line(`<a href="/admin/marketing?year=${wk.slice(0, 4)}#posts">${esc(p.idea || 'Post')}</a>`, p.status === 'approved' ? 'Ready to post' : 'Draft')).join('')) : ''}${chase.length ? col('Who to chase', chase.map((e) => line(`<a href="/admin/enquiries/${e.id}">${esc(e.name || 'Enquiry')}</a>${about(e)}`, 'Wrote ' + nice(e.sent_at.slice(0, 10)))).join('')) : ''}</div></section>${jobs.map((j) => taskPopup(j, [], back)).join('')}`;
 }
 
 // ---------- Saving ----------

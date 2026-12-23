@@ -19,20 +19,16 @@ const q1 = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()
 
 // ---------- Home: Waiting on you ----------
 export async function waitingPanel(env) {
-  const t = today(), in7 = addDays(t, 7), in30 = addDays(t, 30), ago2 = addDays(t, -2);
+  const t = today(), in30 = addDays(t, 30), ago2 = addDays(t, -2);
   const review = (await env.DB.prepare("SELECT count(*) AS n FROM review_items WHERE status = 'pending'").first().catch(() => ({ n: 0 }))).n;
-  const tasks = await q1(env, "SELECT t.id, t.title, t.due_on, t.person_id, p.name FROM tasks t LEFT JOIN people p ON p.id = t.person_id WHERE t.done = 0 AND COALESCE(t.area, '') NOT IN ('marketing', 'admin') AND t.due_on IS NOT NULL AND t.due_on <= ? ORDER BY t.due_on LIMIT 12", in7);
-  const steps = await q1(env, "SELECT e.id, e.next_step, e.next_step_on, COALESCE(p.name, e.name) AS name FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE e.status NOT IN ('booked','lost','closed') AND COALESCE(e.next_step,'') <> '' AND e.next_step_on IS NOT NULL AND e.next_step_on <= ? ORDER BY e.next_step_on LIMIT 12", in7);
-  const miles = await q1(env, "SELECT s.title, s.due_on, p.id, p.name FROM project_steps s JOIN projects p ON p.id = s.project_id WHERE s.done = 0 AND s.due_on IS NOT NULL AND s.due_on <= ? AND p.status IN ('quoting','approved','underway') ORDER BY s.due_on LIMIT 12", in7);
   const unanswered = await q1(env, "SELECT e.id, e.topic, e.stream, COALESCE(e.received_on, e.created_at) AS came, COALESCE(p.name, e.name) AS name FROM enquiries e LEFT JOIN people p ON p.id = e.person_id WHERE e.status = 'new' AND COALESCE(e.received_on, e.created_at) <= ? ORDER BY came DESC LIMIT 12", ago2 + ' 23:59');
   const coming = await q1(env, "SELECT id, title, start_date, end_date, guests, source FROM bookings WHERE status <> 'cancelled' AND start_date >= ? AND start_date <= ? ORDER BY start_date", t, in30);
   const listings = await q1(env, "SELECT id, platform, status, renews_on FROM listings WHERE status = 'expired' OR (renews_on IS NOT NULL AND renews_on <= ? AND status <> 'not listed') ORDER BY renews_on", in30);
   const row = (href, main, side, late) => `<a href="${href}" style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e6e0c8;text-decoration:none;color:inherit"><span>${main}</span><span style="font-size:13px;white-space:nowrap;${late ? 'color:#A73E46;font-weight:600' : ''}">${side}</span></a>`;
   const box = (title, href, items, empty) => `<section class="panel" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2 style="margin:0 0 6px">${title}</h2><a href="${href}" style="font-size:13px">See all</a></div>${items.join('') || `<p class="lead" style="margin:0">${empty}</p>`}</section>`;
-  return `<section style="margin-bottom:18px"><h2 style="margin:0 0 10px">Waiting on you</h2>
-${keys([[review, 'To review'], [tasks.length + steps.length + miles.length, 'Tasks and next steps due this week'], [unanswered.length, 'Enquiries with no reply'], [coming.length, 'Bookings in the next 30 days'], [listings.length, 'Listings to renew']])}
+  return `<section style="margin-bottom:18px"><h2 style="margin:0 0 10px">Enquiries, bookings & listings</h2>
+${keys([[review, 'To review'], [unanswered.length, 'Enquiries with no reply'], [coming.length, 'Bookings in the next 30 days'], [listings.length, 'Listings to renew']])}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
-${box('Due this week', '/admin/tasks', [...steps.map((e) => row(`/admin/enquiries/${e.id}`, `${esc(e.next_step)} · ${esc(e.name || '')}`, fmt(e.next_step_on), e.next_step_on < t)), ...tasks.map((x) => row(x.person_id ? `/admin/people/${x.person_id}#tasks` : '/admin/tasks', `${esc(x.title)}${x.name ? ' · ' + esc(x.name) : ''}`, fmt(x.due_on), x.due_on < t)), ...miles.map((x) => row(`/admin/projects/${x.id}#milestones`, `${esc(x.title)} · ${esc(x.name)}`, fmt(x.due_on), x.due_on < t))], 'Nothing due this week.')}
 ${box('No reply yet', '/admin/enquiries?status=new', unanswered.map((e) => row(`/admin/enquiries/${e.id}`, `${esc(e.name || '')} · ${esc(String(e.topic || e.stream || '').slice(0, 50))}`, fmt(e.came), true)), 'Every enquiry has had a reply.')}
 ${box('Coming up', '/admin/calendar', coming.map((b) => row(`/admin/bookings/${b.id}`, `${esc(b.title || '')}${b.guests ? ' · ' + b.guests + ' guests' : ''}`, fmt(b.start_date))), 'No bookings in the next 30 days.')}
 ${box('Listings', '/admin/listings', listings.map((l) => row(`/admin/listings/${l.id}`, esc(l.platform), l.status === 'expired' ? 'Expired ' + fmt(l.renews_on) : 'Renews ' + fmt(l.renews_on), l.status === 'expired')), 'No listings to renew this month.')}
