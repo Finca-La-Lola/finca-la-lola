@@ -12,7 +12,7 @@ import { socialRoutes } from './social.js';
 import { eventPlanPage, eventTabs, plansPage, seriesPage } from './event-plans.js';
 import { policyRoutes } from './policies.js';
 import { proposalRoutes } from './proposals.js';
-import { teacherRoutes, wroteCount } from './teacher.js';
+import { deletePages, teacherRoutes, wroteCount } from './teacher.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
@@ -467,7 +467,7 @@ export async function handleAdmin(request, env, url, email) {
     if (!id) return section === 'events' ? eventsPage(env, email, url, layout) : listPage(env, section, email, url);
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
-      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id), ...(section === 'events' ? [env.DB.prepare('DELETE FROM event_plans WHERE key = ?').bind(String(id)), env.DB.prepare('DELETE FROM teacher_proposals WHERE event_id = ?').bind(Number(id))] : [])]); return redirect('/admin/' + section); }
+      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id), ...(section === 'events' ? [env.DB.prepare('DELETE FROM event_plans WHERE key = ?').bind(String(id)), ...deletePages(env, Number(id))] : [])]); return redirect('/admin/' + section); }
       const fd = await request.formData();
       if (section === 'events' && fd.get('quick') && id !== 'new') return saveEventStatus(env, id, fd);
       const newId = await saveRecord(env, section, id, fd);
