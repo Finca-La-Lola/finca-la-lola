@@ -20,7 +20,7 @@ const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.p
 
 // Lets Backstage be installed as an app (Chrome: menu, then Install app or Add to home screen).
 const MANIFEST = JSON.stringify({
-  name: 'Backstage · Finca La Lola', short_name: 'Backstage', start_url: '/admin', scope: '/', display: 'standalone',
+  name: 'La Casera · Finca La Lola', short_name: 'La Casera', start_url: '/admin', scope: '/', display: 'standalone',
   background_color: '#F1EFDC', theme_color: '#A73E46',
   icons: [{ src: '/app-icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
 });

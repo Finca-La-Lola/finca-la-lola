@@ -137,7 +137,7 @@ function nav(active, email) {
     return `<details class="grp" name="menu"${open ? ' open' : ''}><summary class="sec${own && active === own ? ' on' : ''}">${own ? `<a class="i i-${PIC[name]}" href="/admin">${name}</a>` : `<span class="i i-${PIC[name]}">${name}</span>`}${flag ? `<span class="flag">${flag}</span>` : ''}</summary>${pages.map((p) => L(...p)).join('')}</details>`;
   }).join('\n');
   return `<nav class="side" aria-label="Main menu">
-<a class="brand" href="/admin"><span>Finca La Lola</span><small>Backstage</small></a>
+<a class="brand" href="/admin"><span>Finca La Lola</span><small>La Casera</small></a>
 ${sections}
 <div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
@@ -148,7 +148,7 @@ async function layoutAsync(env, title, active, email, content) {
   return layout(title, active, email, content);
 }
 function layout(title, active, email, content, extraHead = '', full = false) {
-  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Backstage · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}${ADD_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${full ? '' : `<div class="addbar noprint${active === 'home' ? ' lift' : ''}"><button class="btn i i-plus" type="button" data-pop="add" data-focus="text">Add or change</button></div>`}${content}</main></div>${addPopup}<script>${UI_JS}</script></body></html>`);
+  return html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · La Casera · Finca La Lola</title><link rel="icon" href="/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}${ADD_CSS}</style>${extraHead}</head><body><div class="shell${full ? ' full' : ''}">${nav(active, email)}<main>${full ? '' : `<div class="addbar noprint${active === 'home' ? ' lift' : ''}"><button class="btn i i-plus" type="button" data-pop="add" data-focus="text">Add or change</button></div>`}${content}</main></div>${addPopup}<script>${UI_JS}</script></body></html>`);
 }
 
 const KIND = { workshop: 'Workshop or class', treatment: 'Treatment', city: 'City or cultural visit', trip: 'Trip or day out', food: 'Food or evening', practice: 'Practice space', around: 'Around the Finca', house: 'The house & practical', project: 'Project, not built yet', room: 'Room', apartment: 'Apartment', bell_tent: 'Bell tent', pitch: 'Pitch', festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event', private: 'Private', idea: 'Idea', planned: 'Planned', confirmed: 'Confirmed', 'on hold': 'On hold', past: 'Past', cancelled: 'Cancelled' };

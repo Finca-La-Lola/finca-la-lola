@@ -214,7 +214,7 @@ const update = (env, { kind, id }, set) => { const k = Object.keys(set); return 
 // Fields someone else changed after the card was shown.
 export async function clashes(env, { ref, was, set }) {
   const row = await rowOf(ref, env);
-  if (!row) return ['It isn’t in Backstage any more.'];
+  if (!row) return ['It isn’t in La Casera any more.'];
   return EDIT[ref.kind].fields.filter(([k, , t]) => k in set && str(row[k], t).trim() !== String(was[k] ?? '').trim()).map(([k, l]) => `${l} was changed somewhere else in the meantime.`);
 }
 export async function saveChange(env, { ref, set }, email) {

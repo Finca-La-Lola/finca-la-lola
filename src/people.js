@@ -272,7 +272,7 @@ export async function peopleRoutes({ env, request, url, parts, method, email, la
         consent_marketing = ?, consent_text = CASE WHEN ? = 1 AND COALESCE(consent_text,'') = '' THEN ? ELSE consent_text END, consent_at = CASE WHEN ? = 1 AND ? = 0 THEN datetime('now') WHEN ? = 0 THEN NULL ELSE consent_at END,
         updated_at = datetime('now') WHERE id = ?`)
         .bind(g('name'), cleanEmail(g('email')) || null, g('phone'), g('organisation'), g('country'), g('based_in'), g('lang'), roles, g('interests'), g('notes'), g('check_note'),
-          consent, consent, g('consent_text') || 'Recorded by hand in Backstage', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
+          consent, consent, g('consent_text') || 'Recorded by hand in La Casera', consent, cur ? cur.consent_marketing : 0, consent, pid).run()
         .catch(async (e) => { if (String(e).includes('UNIQUE')) throw new Error('dup'); throw e; });
       await env.DB.prepare('UPDATE people SET skills = ?, area = ?, instagram = ?, website = ?, rates = ?, member_of = ? WHERE id = ?')
         .bind(skills, g('area') || areaOf(g('based_in'), g('country')), g('instagram'), g('website'), g('rates'), g('member_of'), pid).run();
@@ -471,7 +471,7 @@ ${results.map((p) => popup({ id: p.id, title: p.name || p.email || '(no name)', 
 <label class="wide">Subject<input name="topic" value="${esc(r.topic || '')}"></label>
 ${id === 'new' ? `${id === 'new' && !p ? '<label>Name<input name="name"></label><label>Email<input name="email" type="email"></label><label>Phone<input name="phone"></label>' : `<input type="hidden" name="person_id" value="${r.person_id || ''}">`}
 <label>What for<select name="stream">${opts(STREAMS, r.stream)}</select></label><label>Status<select name="status">${opts(STATUS, r.status)}</select></label>
-<label>Short name<input name="title" value="${esc(r.title || '')}" maxlength="120" placeholder="${id === 'new' ? 'e.g. Yoga retreat, May 2027' : esc(shortName(r))}"></label><label>Hot, Warm or Cold<select name="warmth"><option value="">Let Backstage suggest</option>${opts(WARMTH, r.warmth)}</select></label>
+<label>Short name<input name="title" value="${esc(r.title || '')}" maxlength="120" placeholder="${id === 'new' ? 'e.g. Yoga retreat, May 2027' : esc(shortName(r))}"></label><label>Hot, Warm or Cold<select name="warmth"><option value="">Let La Casera suggest</option>${opts(WARMTH, r.warmth)}</select></label>
 <label>Dates<input name="dates" value="${esc(r.dates || '')}"></label><label>How many people<input name="people" value="${esc(r.people || '')}"></label>
 <label>Likely value (€, before IVA)<input name="value_eur" type="number" step="1" value="${esc(r.value_eur ?? '')}"></label><label>Came in on<input name="received_on" type="date" value="${esc(day(r.received_on || r.created_at))}"></label>
 <label>Next step<input name="next_step" value="${esc(r.next_step || '')}" placeholder="e.g. send proposal"></label><label>By<input name="next_step_on" type="date" value="${esc(r.next_step_on || '')}"></label>
