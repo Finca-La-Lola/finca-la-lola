@@ -3,6 +3,7 @@
 // names and contact details. "For us" has everything and is marked Private.
 import { esc, html, FONTS } from './lib.js';
 import { makeTallies, planTargets } from './plan.js';
+import { estimates } from './projections.js';
 import { maskFor, HIDDEN_MARKS } from './safe-text.js';
 import { backLink } from './ui.js';
 
@@ -42,25 +43,16 @@ export function sharer(mask, left) {
   };
 }
 
-// What one booking of a type brings in, before IVA. The same sum as the Projections page.
-function brings(t) {
-  const i = t.inputs || {}, g = (k) => Number(i[k]) || 0;
-  return sum((t.income || []).map((l) => {
-    const n = { booking: 1, night: g('nights'), guest: g('guests'), 'guest night': g('nights') * g('guests'), 'room night': g('nights') * g('rooms'), changeover: g('changeovers') }[l.per] ?? g(l.per);
-    return (l.amount * n) / (l.includes_iva ? 1.1 : 1) * (l.share_input ? g(l.share_input) / 100 : 1);
-  }));
-}
-const groupOf = (t) => (/our own/i.test(t.name) ? t.name : /retreat/i.test(t.name) ? 'Retreats' : /whole.(house|finca)/i.test(t.name) ? 'Whole-house rentals' : t.name);
+const groupOf = (t) => (!t ? 'Other bookings' : /our own/i.test(t.name) ? t.name : /retreat/i.test(t.name) ? 'Retreats' : /whole.(house|finca)/i.test(t.name) ? 'Whole-house rentals' : t.name);
+// The low, middle and high estimates side by side. The January price never has a line of its own: it counts as a retreat.
 async function income(env, y) {
-  const row = await env.DB.prepare('SELECT data FROM projections WHERE year = ?').bind(y).first(), d = row && parse(row.data, null);
-  const v = d && (d.scenarios || []).find((s) => /marketing targets/i.test(s.name));
-  if (!v) return null;
-  const g = new Map(), put = (k, n, e) => { if (!n) return; const x = g.get(k) || { name: k, n: 0, e: 0 }; x.n += n; x.e += e; g.set(k, x); };
-  for (const t of d.types) { const n = sum((v.counts || {})[t.key] || []); put(groupOf(t), n, n * brings(t)); }
-  const books = await all(env, "SELECT kind, value_eur FROM bookings WHERE status IN ('confirmed', 'completed') AND substr(start_date, 1, 4) = ?", String(y));
-  for (const b of books) { const t = d.types.find((x) => (x.matches || []).includes(b.kind)); put(t ? groupOf(t) : 'Other bookings', 1, Number(b.value_eur) || 0); }
-  const rows = [...g.values()].filter((r) => r.e > 0).sort((a, b) => b.e - a.e);
-  return rows.length ? { rows, total: sum(rows.map((r) => r.e)), booked: books.length } : null;
+  const E = await estimates(env, y); if (!E) return null;
+  const names = [], at = (b, k, f) => sum(b.rows.filter((r) => groupOf(r.type) === k).map((r) => r[f]));
+  for (const r of [...E.bands].reverse().flatMap((b) => b.rows)) if (!names.includes(groupOf(r.type))) names.push(groupOf(r.type));
+  const unit = (k) => (E.types.find((t) => groupOf(t) === k) || {}).unit || '';
+  const rows = names.map((k) => ({ name: k, unit: /week|day/i.test(unit(k)) ? ` <small>(${esc(unit(k))})</small>` : '', n: E.bands.map((b) => at(b, k, 'n')), e: E.bands.map((b) => at(b, k, 'inc')) })).sort((a, b) => Math.max(...b.e) - Math.max(...a.e));
+  const total = E.bands.map((b) => sum(b.rows.map((r) => r.inc))), cost = E.bands.map((b) => sum(b.rows.map((r) => r.cost)));
+  return rows.length && total.some((n) => n > 0) ? { labels: E.bands.map((b) => b.label), rows, total, cost, running: E.running, own: E.own, booked: E.booked } : null;
 }
 
 async function gather(env, y) {
@@ -105,10 +97,13 @@ function build(D, us, mask) {
   }
   const I = D.income;
   if (I) {
-    // A type with one booking in it would give that booking's price away.
-    const single = !us && I.booked && I.rows.some((r) => r.n === 1 && /retreat|house|other|hire|stay/i.test(r.name));
-    out.income = p(`If we meet every target, bookings would bring in about ${eur(Math.round(I.total / 100) * 100)} in ${D.y}, before IVA and before any costs. That includes what is already booked.`) + (single ? '' : table(['Income', 'How many', 'Estimate'], I.rows.map((r) => [us || named(r.name) ? esc(r.name) : 'Other bookings', num(r.n), eur(r.e)])));
-    if (single) left.push({ where: 'Estimated income', text: 'The figure for each type', why: 'It would show the price of a single booking' });
+    const about = (n) => eur(Math.round(n / 100) * 100), line = (l, a, tot) => ({ total: tot, cells: [l, ...a] }), one = I.labels.length === 1;
+    const lone = I.labels.map((_, i) => { const l = I.rows.filter((r) => r.e[i] > 0); return !us && l.length === 1 && l[0].n[i] === 1; }); // the total would be one booking's price
+    const says = { Low: 'Low is a careful year', Middle: 'Middle is this plan’s targets', High: 'High is if more comes in than we plan for' };
+    out.income = p(`What bookings could bring in during ${D.y}, before IVA and before any costs.${one ? '' : ` ${I.labels.map((l) => says[l]).join('. ')}.`}${I.booked ? ' Everything already booked is included.' : ''}`)
+      + table(['How many', ...I.labels], [...I.rows.map((r) => line((us || named(r.name) ? esc(r.name) : 'Other bookings') + r.unit, r.n.map(num))), line('Estimated income', I.total.map((n, i) => (lone[i] ? 'Not shown' : us ? eur(n) : about(n))), true)], 'q')
+      + (us ? table(['Money', ...I.labels], [...I.rows.filter((r) => r.e.some((n) => n > 0)).map((r) => line(esc(r.name), r.e.map(eur))), line('Money in', I.total.map(eur), true), line('Booking costs', I.cost.map(eur)), line('Running costs', I.labels.map(() => eur(I.running))), line('What’s left', I.total.map((n, i) => eur(n - I.cost[i] - I.running)), true), line('Left without the retainer and travel', I.total.map((n, i) => eur(n - I.cost[i] - I.running + I.own)))], 'q') + p('The same figures as Projections.') : '');
+    if (!us) left.push({ where: 'Estimated income', text: 'The money for each type, and our costs', why: 'It could show the price of a single booking' });
   }
   if (D.campaigns.length) {
     const live = D.campaigns.filter((c) => us || (c.status !== 'idea' && c.purpose));
@@ -173,6 +168,6 @@ ${us ? '<div class="priv">Private: for Finca La Lola only</div>' : ''}<header><d
 ${backLink(`/admin/marketing?year=${y}`, 'Marketing plan')}
 <div class="top"><div><h1>Export the ${y} plan</h1><p class="lead">A clean copy of the plan, made from what’s here now. Nothing is sent to anyone.</p></div></div>
 <nav class="xv" aria-label="Who it is for">${tab('share', 'To share', 'No prices, offers, commission or names')}${tab('us', 'For us', 'Everything, marked Private')}</nav>
-${has.length ? `<form class="panel" method="get" action="/admin/marketing/export/page"><input type="hidden" name="year" value="${y}"><input type="hidden" name="for" value="${us ? 'us' : 'share'}"><h2 style="margin:0 0 10px">What to put in</h2><div class="xs">${has.map(([k, l]) => `<label><input type="checkbox" name="s" value="${k}" checked> ${esc(l)}</label>`).join('')}</div><button class="btn" type="submit">Open it</button>${out.targets ? '' : `<p class="sm" style="font-size:13px;margin:12px 0 0">There are no targets for ${y} yet. Add them in <a href="/admin/marketing?year=${y}#targets">Targets</a> and they’ll show here.</p>`}${out.income ? '' : '<p class="sm" style="font-size:13px;margin:12px 0 0">Estimated income is left out, because <a href="/admin/finances/projections">Projections</a> has no version called Marketing targets.</p>'}</form>` : `<section class="panel"><p style="margin:0">There is nothing in the ${y} plan yet.</p></section>`}
+${has.length ? `<form class="panel" method="get" action="/admin/marketing/export/page"><input type="hidden" name="year" value="${y}"><input type="hidden" name="for" value="${us ? 'us' : 'share'}"><h2 style="margin:0 0 10px">What to put in</h2><div class="xs">${has.map(([k, l]) => `<label><input type="checkbox" name="s" value="${k}" checked> ${esc(l)}</label>`).join('')}</div><button class="btn" type="submit">Open it</button>${out.targets ? '' : `<p class="sm" style="font-size:13px;margin:12px 0 0">There are no targets for ${y} yet. Add them in <a href="/admin/marketing?year=${y}#targets">Targets</a> and they’ll show here.</p>`}${out.income ? '' : `<p class="sm" style="font-size:13px;margin:12px 0 0">Estimated income is left out, because <a href="/admin/finances/projections?year=${y}">Projections</a> has no version marked Low, Middle or High for ${y}.</p>`}</form>` : `<section class="panel"><p style="margin:0">There is nothing in the ${y} plan yet.</p></section>`}
 ${us || !has.length ? '' : `<section class="panel"><h2 style="margin:0 0 6px">Left out of this version</h2><p class="lead" style="margin:0 0 8px">Have a quick look before you share it. To put a line back, reword it in the plan without the price or the name.</p><ul class="xl">${left.map((l) => `<li><b>${esc(l.where)}:</b> ${esc(l.text)}<small>${esc(l.why)}</small></li>`).join('')}</ul></section>`}`);
 }
