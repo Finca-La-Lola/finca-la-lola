@@ -5,7 +5,8 @@ import { esc, html } from './lib.js';
 import { bad } from './plan-export.js';
 import { GAP, GROUPS } from './letters.js';
 import { HIDDEN_MARKS, maskFor } from './safe-text.js';
-import { rowAttrs, rowLink, pill, popup } from './ui.js';
+import { eventDates } from './events.js';
+import { cardGroup, photoCard, pill, popPhoto, popup, rowAttrs, rowLink } from './ui.js';
 
 export const isShowing = (request) => /(^|;\s*)fll_show=1/.test(request.headers.get('cookie') || '');
 // The switch itself. Turning it on also clears the pages this browser has kept, so the Back button can't bring one up.
@@ -18,16 +19,12 @@ export const SHOW_BUTTON = '<form method="post" action="/admin/showing" style="m
 
 const all = async (env, sql) => (await env.DB.prepare(sql).all()).results;
 const eur = (n) => (Number(n) ? '€' + Number(n).toLocaleString('en-GB') : '');
-const day = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const top = (h, lead) => `<div class="top"><div><h1>${h}</h1><p class="lead">${lead}</p></div></div>`;
 const text = (s) => (s ? `<div class="txt">${esc(s)}</div>` : '');
 
 // Cards in groups, each opening a pop-up. Only what is already on the website.
-const cards = (rows, groups, line, facts) => groups.map(([k, label]) => {
-  const here = rows.filter((r) => (groups.some(([x]) => x === r.kind) ? r.kind : groups[0][0]) === k); // one with no kind goes first, as on the real page
-  if (!here.length) return '';
-  return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${esc(label)}</h2><div class="scards">${here.map((r) => `<a class="scard" href="#" data-pop="${r.id}" style="${r.photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), url('/media/${encodeURI(r.photo)}')` : 'background:#d8cfb4'}"><span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${r.short ? `<i>${esc(r.short)}</i>` : ''}<small>${esc(line(r))}</small></span></a>${popup({ id: r.id, title: r.name_en, sub: r.short || '', rows: facts(r), body: text(r.description_en) })}`).join('')}</div></section>`;
-}).join('');
+const cards = (rows, groups, line, facts) => groups.map(([k, label]) => cardGroup(label, rows.filter((r) => (groups.some(([x]) => x === r.kind) ? r.kind : groups[0][0]) === k).map((r) => photoCard({ id: r.id, photo: r.photo, title: r.name_en, sub: r.short || '', line: line(r), tag: r.tag || '' })
+  + popup({ id: r.id, title: r.name_en, sub: r.short || '', pills: r.tag || '', rows: facts(r), body: popPhoto(r.photo, r.name_en) + text(r.description_en) })))).join('');
 
 async function spaces(env) {
   const rows = await all(env, "SELECT id, name_en, CASE WHEN COALESCE(kind, '') = '' AND name_en LIKE '%Pool' THEN 'around' ELSE kind END AS kind, size, capacity, tagline_en AS short, description_en, photo FROM spaces WHERE is_public = 1 AND COALESCE(kind, '') <> 'project' ORDER BY sort, id");
@@ -44,9 +41,9 @@ async function activities(env) {
 }
 async function events(env) {
   const KIND = { festival: 'Festival', retreat: 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: 'Day event' };
-  const rows = await all(env, "SELECT id, title_en, kind, starts_on, ends_on, date_note, summary_en, status FROM events WHERE is_public = 1 AND kind <> 'private' AND status IN ('planned', 'confirmed') ORDER BY COALESCE(starts_on, '9999'), id");
-  const when = (r) => esc(r.date_note || (r.starts_on ? day(r.starts_on) + (r.ends_on && r.ends_on !== r.starts_on ? ` to ${day(r.ends_on)}` : '') : 'Date to come')), st = (r) => pill(r.status === 'confirmed' ? 'good' : 'info', r.status === 'confirmed' ? 'Confirmed' : 'Planned');
-  return top('Events', 'What’s on at the Finca.') + `<div class="panel tablebox"><table class="list"><thead><tr><th>Event</th><th>Type</th><th>When</th><th>Status</th></tr></thead><tbody>${rows.map((r) => `<tr${rowAttrs(r.id)}><td>${rowLink(r.id, '#', r.title_en)}</td><td>${esc(KIND[r.kind] || '')}</td><td>${when(r)}</td><td>${st(r)}</td></tr>`).join('') || '<tr><td colspan="4">Nothing on the website yet.</td></tr>'}</tbody></table></div>${rows.map((r) => popup({ id: r.id, title: r.title_en, pills: st(r), rows: [['When', when(r)], ['Type', esc(KIND[r.kind] || '')]], body: text(r.summary_en) })).join('')}`;
+  const rows = await all(env, "SELECT id, title_en AS name_en, kind AS type, starts_on, ends_on, date_note, summary_en AS description_en, status, series, photo FROM events WHERE is_public = 1 AND kind <> 'private' AND status IN ('planned', 'confirmed') ORDER BY COALESCE(starts_on, '9999'), id");
+  for (const r of rows) Object.assign(r, { kind: 'up', short: eventDates(r) || 'Date to come', tag: pill(r.status === 'confirmed' ? 'good' : 'wait', r.status === 'confirmed' ? 'Confirmed' : 'Planned') });
+  return top('Events', 'What’s on at the Finca.') + (cards(rows, [['up', 'Coming up']], (r) => [KIND[r.type], r.series].filter(Boolean).join(' · '), (r) => [['Type', esc(KIND[r.type] || '')], ['Dates in words', esc(r.date_note || '')]]) || '<p>Nothing on the website yet.</p>');
 }
 async function templates(env) {
   const [rows, mask] = [await all(env, 'SELECT id, grp, name, use_when, subject_en, body_en FROM email_templates ORDER BY sort, id'), await maskFor(env)];
