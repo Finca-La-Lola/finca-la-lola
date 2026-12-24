@@ -1,4 +1,9 @@
 // Finca La Lola: one Worker for the public site, the dashboard and photos.
+import figtree from '../assets/fonts/figtree.woff2';
+import figtreeExt from '../assets/fonts/figtree-ext.woff2';
+import cinzel400 from '../assets/fonts/cinzel-400.woff2';
+import cinzel700 from '../assets/fonts/cinzel-700.woff2';
+import caveat from '../assets/fonts/caveat.woff2';
 import { html, json, FONTS, getPhoto } from './lib.js';
 import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
@@ -16,6 +21,7 @@ import mapPng from '../public/explore-andalusia.png';
 import icon192 from '../public/app-icon-192.png';
 import icon512 from '../public/app-icon-512.png';
 
+const FONT = { 'figtree.woff2': figtree, 'figtree-ext.woff2': figtreeExt, 'cinzel-400.woff2': cinzel400, 'cinzel-700.woff2': cinzel700, 'caveat.woff2': caveat };
 const STATIC = { '/logo-160.png': logo160, '/logo-320.png': logo320, '/favicon.png': favicon, '/explore-andalusia.png': mapPng, '/app-icon-192.png': icon192, '/app-icon-512.png': icon512 };
 
 // Lets Backstage be installed as an app (Chrome: menu, then Install app or Add to home screen).
@@ -47,8 +53,8 @@ a{color:#A73E46;font-weight:600}
 const NEEDS_LOGIN = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Login needed</title>
 <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:80px auto;padding:0 24px;line-height:1.6;color:#191919}h1{color:#A73E46}</style></head><body>
 <h1>The dashboard is locked</h1>
-<p>The dashboard only opens for people signed in through Cloudflare Access, and Access isn't switched on for this Worker yet.</p>
-<p>In Cloudflare: Workers &amp; Pages, then <b>finca-la-lola</b>, then switch on Cloudflare Access for all traffic, and allow your email address. Then reload this page.</p>
+<p>La Casera only opens for people signed in through Cloudflare Access, and it wasn't told who you are.</p>
+<p>Reload this page and sign in if you are asked. If you still see this, the fault is in the website, not in your sign-in: tell the Backstage build chat.</p>
 </body></html>`;
 
 async function signedInEmail(ctx) {
@@ -79,10 +85,8 @@ export default {
 
     if (STATIC[p]) return new Response(STATIC[p], { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
 
-    if (/^(\/proposal)?\/fonts\/[a-z0-9-]+\.woff2$/.test(p)) {
-      const f = await env.ASSETS.fetch(new Request('https://assets.local' + p.replace('/proposal', '')));
-      return f.ok ? new Response(f.body, { headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 });
-    }
+    const font = p.match(/^(?:\/proposal)?\/fonts\/([a-z0-9-]+\.woff2)$/);
+    if (font) return FONT[font[1]] ? new Response(FONT[font[1]], { headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 });
 
     if (p === '/api/health') {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();
