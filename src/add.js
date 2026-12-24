@@ -170,7 +170,7 @@ async function sort(env, text, focuses, here) {
       const item = { type: x.type, change: x.change.slice(0, 300), what: String(x.what || text).slice(0, 4000), here: here && here.ref };
       return (await resolveChange(env, ask, item, focuses)) || { lost: item.change };
     }))) x.lost ? lost.push(x.lost) : items.push(x);
-    return { items, sorted: true, problem: lost.length ? `I couldn’t find ${lost.map((x) => `“${x}”`).join(' or ')} in Backstage. Try its name as it’s written there.` : '' };
+    return { items, sorted: true, problem: lost.length ? `I couldn’t find ${lost.map((x) => `“${x}”`).join(' or ')} in La Casera. Try its name as it’s written there.` : '' };
   }
   const [first, ...rest] = text.split('\n');
   return { items: [{ type: 'task', title: first.slice(0, 200), more: [first.length > 200 ? first : '', ...rest].join('\n').trim() }], sorted: false };
@@ -275,7 +275,7 @@ export async function addRoutes({ env, request, method, email, layout }) {
       const it = await resolveChange(env, asker(env), { type: x.it.type, change: x.it.words, what: x.it.what, cands: x.it.cands }, focuses, other[2]);
       if (it) return again('', { i, it });
     }
-    return again('That one isn’t in Backstage any more.');
+    return again('That one isn’t in La Casera any more.');
   }
   for (const x of typed) if (x.it && !x.it.skip && Object.keys(x.set).length) wrong.push(...await clashes(env, x));
   if (wrong.length) return again([...new Set(wrong)].join(' '));
