@@ -14,6 +14,7 @@ import { receiveEmail } from './intake.js';
 import { publicProposal } from './proposals.js';
 import { publicTeacher } from './teacher.js';
 import { claudePublic } from './claude.js';
+import { countVisit } from './visits.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -92,6 +93,9 @@ export default {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();
       return json({ ok: true, tables: row ? row.n : 0 });
     }
+
+    // Adds one to the website's totals. Only the public pages call it.
+    if (p === '/api/seen') return countVisit(request, env, ctx, url);
 
     if (p === '/api/friends' && request.method === 'POST') {
       const b = await request.json().catch(() => null);

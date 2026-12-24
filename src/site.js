@@ -1,5 +1,6 @@
 // The public website renderer. Pages are built from blocks stored in D1.
 // mode 'draft' shows draft_json (dashboard preview); 'live' shows live_json (the real site).
+import { COUNT_JS } from './visits.js';
 import { offSite } from './events.js';
 import { testimonialsFor, testimonialsHtml } from './testimonials.js';
 import { esc, FONTS } from './lib.js';
@@ -691,7 +692,7 @@ ${body}
 <footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}<a href="/host">${es ? 'Organiza tu retiro' : 'Run your retreat here'}</a><a href="/adentra">Adentra</a></div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${kinds.has('activities') || kinds.has('calendar') ? ACTS_JS : ''}
-${!edit ? TAG_JS : ''}
+${!edit ? TAG_JS : ''}${mode === 'live' && !liveView ? COUNT_JS : ''}
 ${!edit && body.includes('data-film=') ? FILM_JS : ''}${!edit && body.includes('data-yt=') ? VIDEO_JS : ''}${!edit && body.includes('class="gph"') ? GALLERY_JS : ''}${!edit && body.includes('data-copy') ? WORDS_JS : ''}
 ${!edit && kinds.has('contact_form') ? ENQ_JS : ''}
 ${liveView ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;width:max-content;max-width:94vw;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">La Casera</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}

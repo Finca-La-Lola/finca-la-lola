@@ -5,6 +5,7 @@ import { taskLine, taskPopup, TASK_CSS } from './tasks.js';
 import { esc, html, redirect } from './lib.js';
 import { dayIn } from './social.js';
 import { exportRoutes } from './plan-export.js';
+import { overviewRoutes } from './overview.js';
 
 const PURPOSES = ['retreats', 'stays', 'events'];
 const CSTATUS = ['idea', 'planned', 'running', 'done'];
@@ -145,8 +146,9 @@ async function save(env, d) {
     return put('marketing_posts', { week_on: w, post_on: same && !taken ? same : await dayIn(env, w, id) });
   }
   if (k === 'job') {
-    if (id && !(await one(env, "SELECT 1 FROM tasks WHERE id = ? AND area = 'marketing'", id))) return null;
-    return put('tasks', { title: text(d.title, 1000) || 'New job', due_on: date(d.due_on), campaign_id: await camp(d.campaign_id), who: text(d.who, 200), done: d.done ? 1 : 0, area: 'marketing' });
+    const was = id && await one(env, "SELECT done_on FROM tasks WHERE id = ? AND area = 'marketing'", id);
+    if (id && !was) return null;
+    return put('tasks', { done_on: d.done ? (was && was.done_on) || today() : null, title: text(d.title, 1000) || 'New job', due_on: date(d.due_on), campaign_id: await camp(d.campaign_id), who: text(d.who, 200), done: d.done ? 1 : 0, area: 'marketing' });
   }
   if (k === 'cost') {
     const m = months12(d.months), c = await one(env, 'SELECT id, name, year FROM campaigns WHERE id = ?', Number(d.campaign_id) || 0);
@@ -246,6 +248,7 @@ async function load(env, d) {
 
 // ---------- The page ----------
 export async function planRoutes({ env, request, url, parts, method, email, layout }) {
+  if (parts[2] === 'overview') return overviewRoutes({ env, request, url, method, email, layout });
   if (method === 'POST') {
     if (parts[2] === 'load') {
       const f = await request.formData(), file = f.get('file'), y = Number(f.get('year')) || new Date().getFullYear();
