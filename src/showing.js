@@ -24,12 +24,13 @@ const text = (s) => (s ? `<div class="txt">${esc(s)}</div>` : '');
 
 // Cards in groups, each opening a pop-up. Only what is already on the website.
 const cards = (rows, groups, line, facts) => groups.map(([k, label]) => {
-  const here = rows.filter((r) => r.kind === k); if (!here.length) return '';
+  const here = rows.filter((r) => (groups.some(([x]) => x === r.kind) ? r.kind : groups[0][0]) === k); // one with no kind goes first, as on the real page
+  if (!here.length) return '';
   return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${esc(label)}</h2><div class="scards">${here.map((r) => `<a class="scard" href="#" data-pop="${r.id}" style="${r.photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), url('/media/${encodeURI(r.photo)}')` : 'background:#d8cfb4'}"><span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${r.short ? `<i>${esc(r.short)}</i>` : ''}<small>${esc(line(r))}</small></span></a>${popup({ id: r.id, title: r.name_en, sub: r.short || '', rows: facts(r), body: text(r.description_en) })}`).join('')}</div></section>`;
 }).join('');
 
 async function spaces(env) {
-  const rows = await all(env, "SELECT id, name_en, kind, size, capacity, tagline_en AS short, description_en, photo FROM spaces WHERE is_public = 1 AND COALESCE(kind, '') <> 'project' ORDER BY sort, id");
+  const rows = await all(env, "SELECT id, name_en, CASE WHEN COALESCE(kind, '') = '' AND name_en LIKE '%Pool' THEN 'around' ELSE kind END AS kind, size, capacity, tagline_en AS short, description_en, photo FROM spaces WHERE is_public = 1 AND COALESCE(kind, '') <> 'project' ORDER BY sort, id");
   return top('Facilities', 'Where people practise, swim, eat and rest.') + cards(rows, [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['house', 'The house & practical']], (r) => [r.size, r.capacity && `Up to ${r.capacity} people`].filter(Boolean).join(' · '), (r) => [['Size', esc(r.size || '')], ['Room for', r.capacity ? `Up to ${Number(r.capacity)} people` : '']]);
 }
 async function rooms(env) {
