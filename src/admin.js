@@ -9,6 +9,7 @@ import { campaignRoutes } from './campaigns.js';
 import { templateRoutes } from './letters.js';
 import { agreementRoutes } from './agreements.js';
 import { socialRoutes } from './social.js';
+import { eventPlanPage, eventTabs, plansPage, seriesPage } from './event-plans.js';
 import { policyRoutes } from './policies.js';
 import { proposalRoutes } from './proposals.js';
 import { newsRoutes } from './news.js';
@@ -124,7 +125,7 @@ function nav(active, email) {
     ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/proposals', 'Proposals', 'proposals', 'file'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
     ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/agreements', 'Agreements', 'agreements', 'file'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
     ['People', [['/admin/people', 'Everyone', 'people', 'person'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
-    ['Events', [['/admin/events', 'All events', 'events', 'event']]],
+    ['Events', [['/admin/events', 'All events', 'events', 'event'], ['/admin/events/plans', 'Event plans', 'event_plans', 'task']]],
     ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
     ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
     ['Finances', [['/admin/finances', 'The year', 'finances', 'year'], ['/admin/finances/running', 'Running Costs', 'finances_running', 'running'], ['/admin/finances/projections', 'Projections', 'finances_projections', 'quote'], ['/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier'], ['/admin/finances/lines', 'All lines', 'finances_lines', 'lines']]],
@@ -258,7 +259,7 @@ async function editPage(env, name, id, email, saved) {
   const fields = t.fields.filter((f) => f[0] !== 'check_note').map((f) => field(f, r, media, links)).join('');
   const check = t.fields.find((f) => f[0] === 'check_note');
   return layout(title, name, email, `
-${backLink('/admin/' + name, 'All ' + t.title.toLowerCase())}
+${backLink('/admin/' + name, 'All ' + t.title.toLowerCase())}${name === 'events' && r ? eventTabs(r.id, 'details') : ''}
 <div class="top"><h1>${esc(title)}</h1></div>
 ${saved ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
 ${r && r.check_note ? `<div class="note"><b>To check:</b> ${esc(r.check_note)}</div>` : ''}
@@ -459,10 +460,11 @@ export async function handleAdmin(request, env, url, email) {
   }
   if (TABLES[section]) {
     const id = parts[2];
+    if (section === 'events' && (id === 'plans' || id === 'series' || parts[3] === 'plan')) return (id === 'plans' ? plansPage : id === 'series' ? seriesPage : eventPlanPage)({ env, request, url, parts, method, email, css: BRIEF_CSS, layout });
     if (!id) return section === 'events' ? eventsPage(env, email, url, layout) : listPage(env, section, email, url);
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
-      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id)]); return redirect('/admin/' + section); }
+      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id), ...(section === 'events' ? [env.DB.prepare('DELETE FROM event_plans WHERE key = ?').bind(String(id))] : [])]); return redirect('/admin/' + section); }
       const fd = await request.formData();
       if (section === 'events' && fd.get('quick') && id !== 'new') return saveEventStatus(env, id, fd);
       const newId = await saveRecord(env, section, id, fd);
