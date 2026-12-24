@@ -19,6 +19,11 @@ export const reach = (p) => [p.email && `<a href="mailto:${esc(p.email)}">${esc(
 // A line opens its pop-up from anywhere on it. The name is a link, so it works from the keyboard, and in a new tab opens the full page.
 export const rowAttrs = (id) => ` data-pop="${esc(id)}"`;
 export const rowLink = (id, href, text) => `<a class="rowlink" data-pop="${esc(id)}" href="${esc(href)}" aria-haspopup="dialog">${esc(text)}</a>`;
+// A photo card that opens its pop-up. tag: html for a small label at the top. The same on Rooms, Facilities, Activities and Events, and while showing someone.
+const cssUrl = (key) => `url('/media/${encodeURI(key).replace(/'/g, '%27')}')`;
+export const photoCard = ({ id, href = '#', photo, title, sub = '', line = '', tag = '' }) => `<a class="scard" data-pop="${esc(id)}" href="${esc(href)}" aria-haspopup="dialog" style="${photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), ${cssUrl(photo)}` : 'background:#d8cfb4'}">${tag ? `<span class="badges">${tag}</span>` : ''}<span class="txt" style="color:${photo ? '#FBF8EF' : '#191919'}"><b>${esc(title)}</b>${sub ? `<i>${esc(sub)}</i>` : ''}<small>${esc(line)}</small></span></a>`;
+export const cardGroup = (label, cards) => (cards.length ? `<section style="display:flex;flex-direction:column;gap:12px"><h2>${esc(label)}</h2><div class="scards">${cards.join('')}</div></section>` : '');
+export const popPhoto = (photo, title) => (photo ? `<div role="img" aria-label="${esc(title)}" style="height:240px;border-radius:12px;background:#e6dcc0 ${cssUrl(photo)} center/cover"></div>` : '');
 // icon: html before the sub-heading. rows: [label, html]; empty ones are left out. body: html after them.
 export const popup = ({ id, icon = '', title, sub = '', pills = '', rows = [], notes = '', body = '', wide = false, href, open = 'Open the full page' }) => {
   const shown = rows.filter(([, v]) => v || v === 0);

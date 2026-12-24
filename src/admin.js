@@ -16,7 +16,7 @@ import { proposalRoutes } from './proposals.js';
 import { deletePages, teacherRoutes, wroteCount } from './teacher.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
-import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
+import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy, cardGroup, photoCard, popPhoto } from './ui.js';
 import { saveSnapshot } from './snapshot.js';
 import { peopleRoutes, reviewCount } from './people.js';
 import { bookingsRoutes } from './bookings.js';
@@ -168,32 +168,24 @@ function cell(name, v) {
   return esc(v ?? '');
 }
 
-async function photoCounts(env, name) {
-  const { results } = await env.DB.prepare('SELECT record_id, count(*) AS n FROM photo_links WHERE record_type = ? GROUP BY record_id').bind(name).all();
-  return Object.fromEntries(results.map((r) => [r.record_id, r.n]));
-}
-
-async function cardsPage(env, name, email, results, onlyCheck, nCheck, saved) {
-  const t = TABLES[name];
-  const counts = await photoCounts(env, name);
-  const groups = t.groups;
-  const card = (r) => {
-    const img = r.photo ? `background-image:linear-gradient(to top, rgba(25,25,25,.82), rgba(25,25,25,.15) 65%), url('/media/${encodeURI(r.photo)}');` : 'background:#d8cfb4;';
-    const facts = [r.size, r.capacity ? 'Up to ' + r.capacity + ' people' : '', r.guide_price || r.price_band, r.duration].filter(Boolean).join(' · ');
-    return `<a class="scard" href="/admin/${name}/${r.id}" style="${img}">
-<span class="badges">${r.check_note ? '<span class="chip check">To check</span>' : ''}${r.is_public ? '' : '<span class="chip" style="background:#fff">Hidden</span>'}<span class="chip" style="background:rgba(255,255,255,.9)">${counts[r.id] || 0} photo${counts[r.id] === 1 ? '' : 's'}</span></span>
-${r.photo ? '' : '<span class="nophoto">No main photo yet</span>'}
-<span class="txt" style="color:${r.photo ? '#FBF8EF' : '#191919'}"><b>${esc(r.name_en)}</b>${(r.tagline_en || r.short_en) ? `<i>${esc(r.tagline_en || r.short_en)}</i>` : ''}<small>${esc(facts)}</small></span></a>`;
-  };
-  const body = groups.map(([k, label]) => {
-    const rows = results.filter((r) => (r.kind || groups[0][0]) === k);
-    if (!rows.length) return '';
-    return `<section style="display:flex;flex-direction:column;gap:12px"><h2>${label}</h2><div class="scards">${rows.map(card).join('')}</div></section>`;
-  }).join('');
+// What a card and its pop-up show. Everything else, the Spanish included, is on the edit page.
+const CARD = {
+  rooms: { sub: () => '', line: (r) => [r.sleeps && `Sleeps ${r.sleeps}`, Number(r.price_night) ? `€${Number(r.price_night).toLocaleString('en-GB')} a night` : ''] },
+  spaces: { sub: (r) => r.tagline_en, line: (r) => [r.size, r.capacity && `Up to ${r.capacity} people`] },
+  activities: { sub: (r) => r.short_en, line: (r) => [r.guide_price || r.price_band, r.duration] },
+};
+const NOT_IN_POP = ['name_en', 'kind', 'tagline_en', 'short_en', 'description_en', 'sort', 'beds24_id', 'is_public', 'photos'];
+function cardsPage(name, email, results, onlyCheck, nCheck, saved) {
+  const t = TABLES[name], c = CARD[name], first = t.groups[0][0], groupOf = (r) => (t.groups.some(([k]) => k === r.kind) ? r.kind : first);
+  const card = (r) => photoCard({ id: r.id, href: `/admin/${name}/${r.id}`, photo: r.photo, title: r.name_en, sub: c.sub(r) || '', line: [...c.line(r), !r.is_public && 'Not on the website', r.check_note && 'To check'].filter(Boolean).join(' · ') });
+  const body = t.groups.map(([k, label]) => cardGroup(label, results.filter((r) => groupOf(r) === k).map(card))).join('');
+  const pops = results.map((r) => popup({ id: r.id, title: r.name_en, sub: c.sub(r) || '', pills: ['is_public', 'check_note'].map((f) => cell(f, r[f])).join(' '), href: `/admin/${name}/${r.id}`, open: 'Edit',
+    rows: t.fields.filter((f) => !NOT_IN_POP.includes(f[0]) && !/_es$/.test(f[0]) && r[f[0]] !== null && r[f[0]] !== undefined && r[f[0]] !== '').map((f) => [f[0] === 'check_note' ? 'To check' : f[1].replace(' (English)', ''), /^price_(night|week|2weeks)$/.test(f[0]) ? cell(f[0], r[f[0]]) : `<span class="txt">${esc(KIND[r[f[0]]] || r[f[0]])}</span>`]),
+    body: popPhoto(r.photo, r.name_en) + (r.description_en ? `<div class="txt">${esc(r.description_en)}</div>` : '') })).join('');
   return layout(t.title, name, email, `
-<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a><a class="btn i i-plus" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
+<div class="top"><div><h1>${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${nCheck || onlyCheck ? `<a class="btn2" href="/admin/${name}${onlyCheck ? '' : '?check=1'}">${onlyCheck ? 'Show all' : `Only things to check (${nCheck})`}</a>` : ''}<a class="btn i i-plus" href="/admin/${name}/new">Add ${/^[aeiou]/.test(t.single) ? 'an' : 'a'} ${esc(t.single)}</a></div></div>
 ${saved ? '<div class="note" style="background:#dfe7d8">Saved.</div>' : ''}
-${body || '<p>Nothing here yet.</p>'}`);
+${body || '<p>Nothing here yet.</p>'}${pops}`);
 }
 
 async function listPage(env, name, email, url) {
@@ -202,7 +194,7 @@ async function listPage(env, name, email, url) {
   const { results } = await env.DB.prepare(`SELECT * FROM ${name} WHERE ${t.where || '1'}${onlyCheck ? " AND COALESCE(check_note,'') <> ''" : ''} ORDER BY ${t.order}`).all();
   const labels = Object.fromEntries(t.fields.map((f) => [f[0], f[1]]));
   const nCheck = (await env.DB.prepare(`SELECT count(*) AS n FROM ${name} WHERE ${t.where || '1'} AND COALESCE(check_note,'') <> ''`).first()).n;
-  if (t.cards) return cardsPage(env, name, email, results, onlyCheck, nCheck, url.searchParams.get('saved'));
+  if (t.cards) return cardsPage(name, email, results, onlyCheck, nCheck, url.searchParams.get('saved'));
   const head = t.list.map((c) => `<th>${esc(c === 'check_note' ? '' : (labels[c] || c).replace(' (English)', '').replace(' (e.g. Spring Saturdays)', '').replace('Price per night (€)', 'Night').replace('Price for a week (€)', 'Week').replace('Price for two weeks (€)', '2 weeks').replace('Show on the website', 'Website').replace(/^photo$/, 'Photo'))}</th>`).join('');
   // The line's name opens the pop-up: the first column, or the label where the first column is only a group.
   const main = name === 'facts' ? 'label' : t.list[0], nice = (c, v) => (/^\d{4}-\d\d-\d\d$/.test(v || '') ? dmy(v) : cell(c, v));

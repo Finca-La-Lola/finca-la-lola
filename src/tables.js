@@ -2,8 +2,9 @@
 export const YESNO = 'bool';
 export const TABLES = {
   rooms: {
-    title: 'Rooms', single: 'room', section: 'finca', order: 'sort, id',
-    intro: 'Every room, bell tent and pitch. Prices before IVA. These feed the website, Beds24 and proposals.',
+    title: 'Rooms', single: 'room', section: 'finca', cards: 'kind', order: 'sort, id',
+    groups: [['room', 'Rooms'], ['apartment', 'Apartment'], ['bell_tent', 'Bell tents'], ['pitch', 'Pitches']],
+    intro: 'Every room, bell tent and pitch. Prices are before IVA.',
     list: ['name_en', 'kind', 'beds', 'bathroom', 'sleeps', 'price_night', 'price_week', 'price_2weeks', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
@@ -22,7 +23,7 @@ export const TABLES = {
     groups: [['practice', 'Practice spaces'], ['around', 'Around the Finca'], ['house', 'The house & practical']], order: "CASE kind WHEN 'practice' THEN 0 WHEN 'around' THEN 1 ELSE 2 END, sort, id",
     // Places that aren't built yet are only in Projects.
     where: "COALESCE(kind, '') <> 'project'",
-    intro: 'Practice spaces, the places around the Finca that guests use, and practical things such as the kitchen and parking.',
+    intro: 'Where people practise, swim, eat and rest.',
     list: ['name_en', 'kind', 'size', 'capacity', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
@@ -38,7 +39,7 @@ export const TABLES = {
     title: 'Activities', single: 'activity', section: 'finca', cards: 'kind',
     groups: [['workshop', 'Workshops & classes'], ['treatment', 'Treatments'], ['city', 'Cities & culture'], ['trip', 'Trips & days out'], ['food', 'Food & evenings']],
     order: "CASE kind WHEN 'workshop' THEN 0 WHEN 'treatment' THEN 1 WHEN 'city' THEN 2 WHEN 'trip' THEN 3 ELSE 4 END, sort, id",
-    intro: 'Workshops, treatments, trips and evenings guests can add to their stay. These show on the website as pop-ups, and later get booked against guests.',
+    intro: 'Workshops, treatments, trips and evenings guests can add to their stay.',
     list: ['name_en', 'kind', 'guide_price', 'duration', 'photo', 'is_public', 'check_note'],
     fields: [
       ['name_en', 'Name (English)', 'text'], ['name_es', 'Name (Spanish)', 'text'],
