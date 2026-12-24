@@ -68,7 +68,7 @@ export async function planNotes(env) {
   for (const r of await all(env, "SELECT key, data FROM event_plans WHERE key NOT LIKE 'series:%'")) { const p = clean(parse(r.data, {})), s = sums(p); M.set(Number(r.key), { open: openQ(p), late: late(p), even: evenSay(s, p), any: s.any, places: p.places, full: s.any && p.places ? money(s.full) : '' }); }
   return M;
 }
-export const eventTabs = (id, on) => tabBar('This event', on, [['details', `/admin/events/${id}`, 'Details and website'], ['plan', `/admin/events/${id}/plan`, 'The plan']]);
+export const eventTabs = (id, on) => tabBar('This event', on, [['details', `/admin/events/${id}`, 'Details and website'], ['plan', `/admin/events/${id}/plan`, 'The plan'], ['proposal', `/admin/events/${id}/proposal`, 'Teacher proposal']]);
 
 const CSS = `<style>
 .neg{color:#A73E46}.n{text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}.sm{font-size:13px;color:#4a4a42}

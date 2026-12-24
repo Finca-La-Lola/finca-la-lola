@@ -12,6 +12,7 @@ import { socialRoutes } from './social.js';
 import { eventPlanPage, eventTabs, plansPage, seriesPage } from './event-plans.js';
 import { policyRoutes } from './policies.js';
 import { proposalRoutes } from './proposals.js';
+import { teacherRoutes, wroteCount } from './teacher.js';
 import { newsRoutes } from './news.js';
 import { addBox, addRoutes, addPopup, ADD_CSS } from './add.js';
 import { UI_CSS, UI_JS, backLink, popup, rowAttrs, rowLink, dmy } from './ui.js';
@@ -116,6 +117,7 @@ function firstName(email) {
 function nav(active, email) {
   const L = (href, label, key, pic, out) => `<a class="sub i i-${pic} ${key && active === key ? 'on' : ''}" href="${href}"${out ? ' target="_blank"' : ''}>${label}</a>`;
   const waiting = nav.review ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.review}</span>` : '';
+  const wrote = nav.wrote ? ` <span class="chip check" style="padding:1px 8px;margin-left:4px">${nav.wrote}</span>` : '';
   const PIC = { Dashboard: 'home', Website: 'web', Marketing: 'plan', Enquiries: 'enquiry', Bookings: 'booking', People: 'people', Events: 'event', 'Finca La Lola': 'house', Projects: 'project', Finances: 'euro', Admin: 'settings' };
   // [heading, its pages, its own page]. Only the section you're in starts open.
   const sections = [
@@ -125,7 +127,7 @@ function nav(active, email) {
     ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/proposals', 'Proposals', 'proposals', 'file'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
     ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/agreements', 'Agreements', 'agreements', 'file'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
     ['People', [['/admin/people', 'Everyone', 'people', 'people'], ['/admin/people?view=leaders', 'Retreat leaders', 'people_leaders', 'flower'], ['/admin/people?view=customers', 'Customers', 'people_customers', 'person'], ['/admin/people?view=subscribers', 'Subscribers', 'people_subscribers', 'mail'], ['/admin/organisations', 'Organisations', 'organisations', 'org'], ['/admin/organisations?kind=agency', 'Agencies', 'agencies', 'agency'], ['/admin/friends', 'Friends of La Lola', 'friends', 'heart']]],
-    ['Events', [['/admin/events', 'All events', 'events', 'event'], ['/admin/events/plans', 'Event plans', 'event_plans', 'task']]],
+    ['Events', [['/admin/events', 'All events', 'events', 'event'], ['/admin/events/plans', 'Event plans', 'event_plans', 'task'], ['/admin/events/proposals', 'Teacher proposals' + wrote, 'teacher_proposals', 'file']], null, wrote],
     ['Finca La Lola', [['/admin/rooms', 'Rooms', 'rooms', 'bed'], ['/admin/spaces', 'Facilities', 'spaces', 'space'], ['/admin/activities', 'Activities', 'activities', 'activity'], ['/admin/facts', 'House info', 'facts', 'info']]],
     ['Projects', [['/admin/projects', 'All projects', 'projects', 'project']]],
     ['Finances', [['/admin/finances', 'The year', 'finances', 'year'], ['/admin/finances/running', 'Running Costs', 'finances_running', 'running'], ['/admin/finances/projections', 'Projections', 'finances_projections', 'quote'], ['/admin/finances/suppliers', 'Suppliers', 'finances_suppliers', 'supplier'], ['/admin/finances/lines', 'All lines', 'finances_lines', 'lines']]],
@@ -142,7 +144,7 @@ ${sections}
 }
 
 async function layoutAsync(env, title, active, email, content) {
-  nav.review = await reviewCount(env);
+  [nav.review, nav.wrote] = await Promise.all([reviewCount(env), wroteCount(env)]);
   return layout(title, active, email, content);
 }
 function layout(title, active, email, content, extraHead = '', full = false) {
@@ -338,7 +340,7 @@ export async function handleAdmin(request, env, url, email) {
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const parts = path.split('/').filter(Boolean); // ['admin', ...]
   const method = request.method;
-  nav.review = await reviewCount(env);
+  [nav.review, nav.wrote] = await Promise.all([reviewCount(env), wroteCount(env)]);
 
   // JSON API used by the website editor
   if (parts[0] === 'api') {
@@ -460,11 +462,12 @@ export async function handleAdmin(request, env, url, email) {
   }
   if (TABLES[section]) {
     const id = parts[2];
+    if (section === 'events' && (id === 'proposals' || parts[3] === 'proposal')) return teacherRoutes({ env, request, url, parts, method, email, css: BRIEF_CSS, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (section === 'events' && (id === 'plans' || id === 'series' || parts[3] === 'plan')) return (id === 'plans' ? plansPage : id === 'series' ? seriesPage : eventPlanPage)({ env, request, url, parts, method, email, css: BRIEF_CSS, layout });
     if (!id) return section === 'events' ? eventsPage(env, email, url, layout) : listPage(env, section, email, url);
     if (id !== 'new' && !/^\d+$/.test(id)) return html('Not found', 404);
     if (method === 'POST') {
-      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id), ...(section === 'events' ? [env.DB.prepare('DELETE FROM event_plans WHERE key = ?').bind(String(id))] : [])]); return redirect('/admin/' + section); }
+      if (parts[3] === 'delete' && id !== 'new') { await env.DB.batch([env.DB.prepare(`DELETE FROM ${section} WHERE id = ?`).bind(id), env.DB.prepare('DELETE FROM photo_links WHERE record_type = ? AND record_id = ?').bind(section, id), ...(section === 'events' ? [env.DB.prepare('DELETE FROM event_plans WHERE key = ?').bind(String(id)), env.DB.prepare('DELETE FROM teacher_proposals WHERE event_id = ?').bind(Number(id))] : [])]); return redirect('/admin/' + section); }
       const fd = await request.formData();
       if (section === 'events' && fd.get('quick') && id !== 'new') return saveEventStatus(env, id, fd);
       const newId = await saveRecord(env, section, id, fd);

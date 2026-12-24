@@ -7,6 +7,7 @@ import { upsertPerson, addTimeline } from './people.js';
 import { campaignForTag } from './plan.js';
 import { receiveEmail } from './intake.js';
 import { publicProposal } from './proposals.js';
+import { publicTeacher } from './teacher.js';
 import { claudePublic } from './claude.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
@@ -146,6 +147,7 @@ export default {
     if (p === '/mcp' || p.startsWith('/mcp/') || p.startsWith('/.well-known/')) return (await claudePublic(request, env, url)) || new Response('Not found', { status: 404 });
 
     // A guest's own proposal. It only opens with its long private link, and only while that link is on.
+    if (p.startsWith('/proposal/t/')) return publicTeacher(env, url, request); // a teacher's, where they can also save their ideas
     if (p.startsWith('/proposal/')) return publicProposal(env, url, request.method);
 
     // Everything below shows drafts or changes data: signed-in people only.
