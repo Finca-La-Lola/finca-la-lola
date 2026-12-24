@@ -22,7 +22,7 @@ export const SECTIONS = [['short', 'The plan in short'], ['targets', 'Targets'],
 // Anything about the January price, another reduced price, or what agents are paid.
 const PRICE = /(€\s*750|\b750\s*(€|eur|a night|per night|\+|plus)|\bjanuary\s+(price|offer|rate|deal|discount)|\b(reduced|special|lower|discounted)\s+(rate|price)|\bdiscount|\bthe offer\b|\bprice\s+(returns|goes back|back)\b|\binstead of €)/i;
 const TERMS = /(\d\s*%[^.]*\b(commission|venue hire|hire fee)|\bcommission\b[^.]*\d\s*%|\bagent terms\b)/i;
-const bad = (s) => PRICE.test(s) || TERMS.test(s);
+export const bad = (s) => PRICE.test(s) || TERMS.test(s);
 
 // Keeps what can be shared from one typed line. Whatever goes is written down, so Jordan can see it first.
 export function sharer(mask, left) {

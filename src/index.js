@@ -15,6 +15,7 @@ import { publicProposal } from './proposals.js';
 import { publicTeacher } from './teacher.js';
 import { claudePublic } from './claude.js';
 import { countVisit } from './visits.js';
+import { isShowing } from './showing.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -173,7 +174,7 @@ export default {
         const out = await renderPage(env, slug, { mode: 'live', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', liveView: true });
         return out ? html(out) : html('Page not found', 404);
       }
-      if (p.startsWith('/preview/')) {
+      if (p.startsWith('/preview/') && !isShowing(request)) {
         const slug = p.slice(9).replace(/\/+$/, '') || 'home';
         const out = await renderPage(env, slug, { mode: 'draft', lang: url.searchParams.get('lang') === 'es' ? 'es' : 'en', edit: url.searchParams.get('edit') === '1' });
         if (out) return html(out);
