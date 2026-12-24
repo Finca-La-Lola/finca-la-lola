@@ -1,0 +1,129 @@
+/* The interactive map: draws the Finca, moves about, and opens a card for each place.
+   Used by the website (/map and The Finca) and by the Map page in La Casera, always inside a frame of its own size. */
+const B=MAP.B,Z=MAP.Z,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* ---------- the drawing ---------- */
+const P=(d,f,x='')=>`<path d="${d}" fill="${f}" ${x}/>`,S=(d,c,w,x='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`;
+const at=(k,a,s)=>`<g transform="translate(${B[k][0]} ${B[k][1]}) rotate(${a})">${s}</g>`;
+const box=(w,h,f,x='')=>`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${f}" ${x}/>`;
+const roof=(w,h,a,b)=>`<rect x="${-w/2+3}" y="${-h/2+4}" width="${w}" height="${h}" fill="#2d2220" opacity=".22"/>`+box(w,h,a)+`<path d="M${-w/2} ${h/2}L${-w/2+h/2} 0H${w/2-h/2}L${w/2} ${h/2}Z" fill="${b}"/><path d="M${-w/2+h/2} 0H${w/2-h/2}" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>`;
+const pool=(w,h,r)=>`<rect x="${-w/2-4}" y="${-h/2-4}" width="${w+8}" height="${h+8}" rx="${r+2}" fill="#fff"/>`+box(w,h,'#29abe2',`rx="${r}"`)+`<path d="M${-w/2+5} ${-h/6}q4 -3 8 0t8 0M${-w/2+11} ${h/5}q4 -3 8 0t8 0" stroke="#fff" stroke-opacity=".75" fill="none" stroke-width="1.3"/>`;
+const tent=([x,y])=>`<g transform="translate(${x} ${y})"><circle cx="1.5" cy="2.5" r="8" fill="#2d2220" opacity=".25"/><circle r="8" fill="#fffaf0" stroke="#b08d62" stroke-width="1"/><path d="M0 0L0 8M0 0L-7 3.5M0 0L-7 -4M0 0L0 -8M0 0L7 -4M0 0L7 3.5" stroke="#c9ac84" stroke-width=".8"/><circle r="1.4" fill="#a4363e"/></g>`;
+const dome=(k,r)=>`<g transform="translate(${B[k]})"><circle cx="3" cy="4" r="${r}" fill="#2d2220" opacity=".22"/><circle r="${r}" fill="#fffdf4" stroke="#a4363e" stroke-width="2"/>${[0,1,2,3,4,5].map(i=>`<path transform="rotate(${i*60})" d="M0 0V${-r}M0 ${-r*.55}L${r*.476} ${-r*.275}M0 ${-r*.55}L${r*.5} ${-r*.866}M0 ${-r*.55}L${-r*.5} ${-r*.866}" stroke="#a4363e" stroke-width=".9" fill="none"/>`).join('')}</g>`;
+const drawing=t=>S(MAP.roadO,'#fbb03b',19)+S(MAP.roadR,'#a4363e',20)
++P(MAP.land,'#c9b883','transform="translate(5 9)"')+P(MAP.land,'#ecd8a3','stroke="#808080" stroke-width="4"')
++P(MAP.sage,'#a3ae95')+P(MAP.sageN,'#a3ae95','stroke="#808080" stroke-width="3.5"')+P(MAP.plough,'#96683d')
++S(MAP.stream,'#c3bca2',13)+P(MAP.pond,'#5b7197','stroke="#fffdf4" stroke-width="2"')
++P(Z.carpark,'#cdbb8b')+P(Z.lolita,'#bcc68c')+P(Z.domo,'#dbe0c4')+P(Z.mill,'#dfb08f')+P(MAP.sun,'#f0c877')
++S(MAP.fence,'#8d8b84',3)+S(MAP.path+MAP.pathN,'#c69c6d',7)+S(MAP.drive,'#b0834f',12)+P(MAP.court,'#b0834f')
++P(MAP.yard,'#fbf6e4')+P(MAP.compound,'#fbf6e4','stroke="#d8c791" stroke-width="1.5"')
++P(MAP.tSh,'#2d2220','opacity=".18"')+P(MAP.woods,'#40543d')+P(MAP.w,'#4e634a')+P(MAP.wHi,'#5f7758')+P(MAP.t,'#4e634a')+P(MAP.tHi,'#66805e')
++P(MAP.banana,'#c98a4c','stroke="#fffdf4" stroke-width="1.5"')
++at('house',-38,roof(92,42,'#b5523f','#c96a4d')+`<rect x="-20" y="-33" width="42" height="14" fill="#fbb03b" opacity=".85"/>`)
++at('bar',-28,roof(19,20,'#a4363e','#b94c50'))+at('pool',-19,pool(42,20,2))+at('quiet',-52,pool(18,11,2))+at('shala',-42,box(44,20,'#fffdf4','rx="2"')+box(38,14,'#d9b98a','rx="1"'))
++`<g transform="translate(${B.fountain})"><circle r="8" fill="#fffdf4"/><circle r="5.5" fill="#29abe2"/></g>`
++`<g transform="translate(${B.plaza})"><circle cx="3" cy="4" r="34" fill="#2d2220" opacity=".2"/><circle r="34" fill="#fffdf4"/><circle r="31" fill="#e9b765" stroke="#a4363e" stroke-width="4.5"/><circle r="19" fill="none" stroke="#d29f4f" stroke-width="1.2" stroke-dasharray="4 5"/>${[20,140,260].map(a=>`<rect transform="rotate(${a})" x="-5" y="-35" width="10" height="7" rx="1" fill="#a4363e" stroke="#fffdf4"/>`).join('')}</g>`
++at('office',14,roof(30,13,'#a4363e','#b94c50'))+at('clubhouse',15,roof(14,32,'#a4363e','#a4363e'))+at('barn',15,`<rect x="-19" y="-27" width="38" height="54" rx="4" fill="#a3ae95" stroke="#a4363e" stroke-width="4" stroke-dasharray="7 4"/>`)
++at('shed',-20,roof(40,20,'#a4363e','#b94c50'))+at('lolita',65,roof(38,20,'#a4363e','#b94c50'))+dome('c1',14)+dome('c2',14)+dome('domo',25)
++['wc1','wc2','wc3','wc4'].map((k,i)=>at(k,[-5,-45,-25,38][i],roof(15,9,'#5d4b44','#75615a'))).join('')
++MAP.tents.map(tent).join('')
++`<g font-family="Figtree,sans-serif" font-size="25" font-weight="600" fill="#a4363e"><text transform="translate(420 1975) rotate(-7)">← ${esc(t.west)}</text><text transform="translate(1800 1430) rotate(-36)">${esc(t.east)} →</text></g>`;
+
+const W=2330,H=1960;
+/* root: the frame. o: {places, areas, t (words), mode: 'full' | 'gentle', edit: {select, move}} */
+window.fincaMap=(root,o)=>{
+const t=o.t,edit=o.edit,gentle=o.mode==='gentle',full=o.mode==='full';
+const mk=(tag,cls,html)=>{const e=document.createElement(tag);e.className=cls;if(html)e.innerHTML=html;root.append(e);return e};
+const map=mk('div','fm-map','<svg aria-hidden="true"><g></g></svg><div class="fm-pins"></div>'),g=map.querySelector('g'),pins=map.querySelector('.fm-pins');
+map.tabIndex=0;map.setAttribute('role','group');map.setAttribute('aria-label',t.label);g.innerHTML=drawing(t);
+const hint=mk('div','fm-hint');hint.hidden=true;hint.setAttribute('role','status');
+const card=mk('section','fm-card');card.hidden=true;card.tabIndex=-1;
+const zoom=mk('div','fm-zoom',`<button type="button" class="fm-bt" aria-label="${esc(t.zin)}">+</button><button type="button" class="fm-bt" aria-label="${esc(t.zout)}">−</button>`);
+const areas=mk('div','fm-areas');areas.setAttribute('role','group');areas.setAttribute('aria-label',t.parts);
+const peek=mk('div','fm-peek');peek.hidden=true;
+const cw=()=>root.clientWidth,ch=()=>root.clientHeight,wideFrame=()=>cw()>700;
+/* ---------- moving about ---------- */
+let v={x:0,y:0,k:1},fit=1,raf=0,on=null,fly=0;
+let places=o.places.map(p=>({...p}));
+const pad=()=>wideFrame()?{t:20,b:80}:{t:full?56:16,b:80};
+const home=()=>{const p=pad(),w=cw(),h=ch()-p.t-p.b,k=Math.min(w/2200,h/1880);return{k,x:w/2-1130*k,y:p.t+h/2-995*k}};
+const show=(x,y,wd)=>{const open=!card.hidden,side=wideFrame()&&open?390:0,low=!wideFrame()&&open,k=Math.min((cw()-side)/wd,ch()*.72/(wd*.8));return{k,x:side+(cw()-side)/2-x*k,y:ch()*(low?.24:.48)-y*k}};
+const draw=()=>{raf=0;g.setAttribute('transform',`translate(${v.x} ${v.y}) scale(${v.k})`);
+ const z=v.k/fit,used=[];
+ for(const p of [...places].sort((a,b)=>(b===on)-(a===on)||a.near-b.near)){const e=p.el,X=p.x*v.k+v.x,Y=p.y*v.k+v.y;
+  e.hidden=p.near>1&&z<2.6&&!edit&&p!==on;if(e.hidden)continue;
+  e.style.transform=`translate(${X}px,${Y}px)`;
+  const w=p.name.length*7.6+26,r=[X-w/2,Y+10,X+w/2,Y+36],hit=used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]);
+  e.classList.toggle('quiet',hit);used.push([X-10,Y-10,X+10,Y+10]);if(!hit)used.push(r)}};
+const paint=()=>{raf=raf||requestAnimationFrame(draw)};
+const stop=()=>cancelAnimationFrame(fly);
+const to=(a2,ms=650)=>{stop();if(calm){v=a2;return paint()}const a={...v},s=performance.now(),cx=cw()/2,cy=ch()/2,
+ A=[(cx-a.x)/a.k,(cy-a.y)/a.k],E=[(cx-a2.x)/a2.k,(cy-a2.y)/a2.k];
+ const step=n=>{let u=Math.min(1,Math.max(0,(n-s)/ms));u=u<.5?4*u*u*u:1-Math.pow(2-2*u,3)/2;const k=a.k*Math.pow(a2.k/a.k,u),q=Math.abs(a2.k-a.k)<1e-6?u:(1/a.k-1/k)/(1/a.k-1/a2.k);
+  v={k,x:cx-(A[0]+(E[0]-A[0])*q)*k,y:cy-(A[1]+(E[1]-A[1])*q)*k};paint();if(u<1)fly=requestAnimationFrame(step)};fly=requestAnimationFrame(step)};
+const hold=()=>{const m=Math.min(120,cw()/3);v.x=Math.min(cw()-m,Math.max(m-W*v.k,v.x));v.y=Math.min(ch()-m,Math.max(m-H*v.k,v.y))};
+const zoomAt=(x,y,f)=>{stop();const k=Math.min(fit*16,Math.max(fit*.8,v.k*f));v={k,x:x-(x-v.x)*k/v.k,y:y-(y-v.y)*k/v.k};hold();paint()};
+const pan=(dx,dy)=>{stop();v.x+=dx;v.y+=dy;hold();paint()};
+const spot=e=>{const r=root.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+let ht,said=0;const say=(s,once)=>{if(once&&said++>5)return;clearTimeout(ht);hint.textContent=s;hint.hidden=false;ht=setTimeout(()=>{hint.hidden=true},1800)};
+map.addEventListener('wheel',e=>{if(gentle&&!e.ctrlKey&&!e.metaKey)return say(/Mac|iPhone|iPad/.test(navigator.platform)?t.wheelMac:t.wheel,true);
+ e.preventDefault();peek.hidden=true;zoomAt(...spot(e),Math.exp(-e.deltaY*(e.ctrlKey&&Math.abs(e.deltaY)<50?.01:.0016)))},{passive:false});
+/* Pinching a trackpad in Safari. */
+let gs=1,touching=false;
+map.addEventListener('gesturestart',e=>{e.preventDefault();gs=1});
+map.addEventListener('gesturechange',e=>{e.preventDefault();if(touching)return;zoomAt(...spot(e),e.scale/gs);gs=e.scale});
+const pts=new Map();let moved=0,grab=null;
+const two=(o1,q1,o2,q2)=>{const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(o2[0]+q2[0])/2,(o2[1]+q2[1])/2],m0=[(o1[0]+q1[0])/2,(o1[1]+q1[1])/2];v.x+=m[0]-m0[0];v.y+=m[1]-m0[1];zoomAt(m[0],m[1],d(o2,q2)/Math.max(1,d(o1,q1)));moved=99};
+map.addEventListener('pointerdown',e=>{if(e.button)return;if(!pts.size)moved=0;const b=e.target.closest('.fm-pin'),drag=b&&edit?places.find(p=>p.el===b):null;
+ /* On The Finca one finger belongs to the page; two fingers are handled below. */
+ if(gentle&&e.pointerType==='touch'&&!drag)return;
+ pts.set(e.pointerId,spot(e));stop();grab=pts.size===1?drag:null});
+addEventListener('pointermove',e=>{const a=pts.get(e.pointerId);if(!a)return;const n=spot(e);
+ if(pts.size===2){const q=[...pts].find(x=>x[0]!==e.pointerId)[1];two(a,q,n,q)}
+ else{const dx=n[0]-a[0],dy=n[1]-a[1];moved+=Math.abs(dx)+Math.abs(dy);if(moved>5){peek.hidden=true;if(grab){grab.x=Math.min(W,Math.max(0,grab.x+dx/v.k));grab.y=Math.min(H,Math.max(0,grab.y+dy/v.k));paint()}else{pan(dx,dy);map.classList.add('drag')}}}
+ pts.set(e.pointerId,n)});
+const up=e=>{if(!pts.delete(e.pointerId))return;map.classList.remove('drag');if(grab&&moved>5){grab.x=Math.round(grab.x);grab.y=Math.round(grab.y);edit.move(grab)}grab=null};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+if(gentle){let last=null,from=null;const both=e=>[...e.touches].slice(0,2).map(spot);
+ map.addEventListener('touchstart',e=>{touching=true;if(e.touches.length===2){e.preventDefault();stop();last=both(e);from=null}else{last=null;from=spot(e.touches[0])}},{passive:false});
+ map.addEventListener('touchmove',e=>{if(last&&e.touches.length>1){e.preventDefault();const n=both(e);two(last[0],last[1],n[0],n[1]);last=n}
+  else if(from&&!grab){const n=spot(e.touches[0]);if(Math.abs(n[0]-from[0])>30){from=null;say(t.fingers,true)}}},{passive:false});
+ const end=e=>{touching=e.touches.length>0;if(e.touches.length<2)last=null};map.addEventListener('touchend',end);map.addEventListener('touchcancel',end)}
+const ARROW={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+map.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;const a=ARROW[e.key],b=e.target.closest('.fm-pin');
+ if(a&&b&&edit){e.preventDefault();const p=places.find(q=>q.el===b);p.x-=a[0]*4;p.y-=a[1]*4;paint();edit.move(p)}
+ else if(a){e.preventDefault();pan(a[0]*60,a[1]*60)}
+ else if(e.key==='+'||e.key==='='){e.preventDefault();zoomAt(cw()/2,ch()/2,1.5)}else if(e.key==='-'){e.preventDefault();zoomAt(cw()/2,ch()/2,1/1.5)}});
+/* A pin reached with the keyboard is brought into the frame; the browser must not scroll the frame itself. */
+root.addEventListener('scroll',()=>{root.scrollTop=root.scrollLeft=0});pins.addEventListener('scroll',()=>{pins.scrollTop=pins.scrollLeft=0});
+pins.addEventListener('focusin',e=>{const p=places.find(q=>q.el===e.target);if(!p||!e.target.matches(':focus-visible'))return;const X=p.x*v.k+v.x,Y=p.y*v.k+v.y;if(X<30||Y<30||X>cw()-30||Y>ch()-60)pan(cw()/2-X,ch()/2-Y)});
+/* ---------- labels and cards ---------- */
+const label=p=>{const e=document.createElement('button');e.className='fm-pin';e.type='button';e.append(document.createElement('i'),document.createElement('b'));e.lastChild.textContent=p.name;p.el=e;e.classList.toggle('off',!!p.off);
+ e.onclick=x=>{if(x.detail&&moved>5){moved=0;return}open(p,true,!x.detail)};
+ e.onpointerenter=x=>{if(x.pointerType!=='mouse'||edit||p===on||pts.size)return;peek.replaceChildren();if(p.photos.length){const i=new Image;i.src=p.photos[0];i.alt='';peek.append(i)}const s=document.createElement('span');s.textContent=p.fact||t.more;peek.append(s);peek.hidden=false;const X=p.x*v.k+v.x,Y=p.y*v.k+v.y,h=peek.offsetHeight;peek.style.left=Math.max(8,Math.min(cw()-208,X-100))+'px';peek.style.top=(Y-h-18>8?Y-h-18:Y+44)+'px'};
+ e.onpointerleave=()=>{peek.hidden=true};pins.append(e)};
+const close=()=>{const was=on;on=null;card.hidden=true;root.classList.remove('has-card');if(was)was.el.classList.remove('on');paint();return was};
+const flyTo=p=>{const a=show(p.x,p.y,p.w||(p.near>1?300:460));if(!p.w&&v.k>a.k){const f=v.k/a.k,x=a.x+p.x*a.k,y=a.y+p.y*a.k;a.k*=f;a.x=x-p.x*a.k;a.y=y-p.y*a.k}to(a)};
+const open=(p,go=true,keys=false)=>{peek.hidden=true;hint.hidden=true;if(on)on.el.classList.remove('on');on=p;p.el.classList.add('on');
+ if(edit){edit.select(p);if(go==='fly')flyTo(p);return paint()}
+ const ph=p.photos;
+ card.setAttribute('aria-label',p.name);
+ card.innerHTML=`<button type="button" class="fm-x" aria-label="${esc(t.close)}">×</button>`+(ph.length?`<div class="fm-ph" tabindex="0" role="group" aria-label="${esc(t.photos)}">${ph.map((f,i)=>`<img src="${esc(f)}" alt="${esc(p.name)}"${i?' loading="lazy"':''}>`).join('')}</div>`+(ph.length>1?`<div class="fm-dots"><button type="button" aria-label="${esc(t.prev)}">‹</button><span>1 / ${ph.length}</span><button type="button" aria-label="${esc(t.next)}">›</button></div>`:''):'')
+ +`<div class="fm-bd${ph.length?'':' bare'}"><h2>${esc(p.name)}</h2>${p.fact?`<p class="f">${esc(p.fact)}</p>`:''}${p.text?`<p>${esc(p.text).replace(/\n/g,'<br>')}</p>`:''}</div>`;
+ card.hidden=false;root.classList.add('has-card');card.scrollTop=0;card.querySelector('.fm-x').onclick=()=>{close();p.el.focus({preventScroll:true})};
+ const st=card.querySelector('.fm-ph');if(st&&ph.length>1){const d=card.querySelector('.fm-dots'),n=()=>Math.round(st.scrollLeft/st.clientWidth),mv=x=>st.scrollTo({left:((n()+x+ph.length)%ph.length)*st.clientWidth,behavior:calm?'auto':'smooth'});d.firstChild.onclick=()=>mv(-1);d.lastChild.onclick=()=>mv(1);st.onscroll=()=>{d.children[1].textContent=`${n()+1} / ${ph.length}`}}
+ if(keys)card.focus({preventScroll:true});if(go)flyTo(p);paint()};
+root.addEventListener('keydown',e=>{if(e.key==='Escape'&&on&&!edit){const p=close();p.el.focus({preventScroll:true})}});
+if(full)addEventListener('keydown',e=>{if(e.key==='Escape'&&on&&!root.contains(e.target))close()});
+zoom.firstChild.onclick=()=>zoomAt(cw()/2,ch()/2,1.5);zoom.lastChild.onclick=()=>zoomAt(cw()/2,ch()/2,1/1.5);
+areas.append(...o.areas.map(a=>{const b=document.createElement('button');b.type='button';b.className='fm-bt';b.textContent=a[0];b.onclick=()=>{if(!edit)close();to(a[1]?show(a[1],a[2],a[3]):home(),900)};return b}));
+places.forEach(label);
+let sized=false;const start=()=>{if(!cw()||!ch())return;const was=fit,h=home();fit=h.k;if(!sized||v.k/was<1.05)v=h;sized=true;hold();paint()};
+new ResizeObserver(start).observe(root);start();root.classList.add('ready');
+/* For the Map page in La Casera. */
+return{open:p=>open(p,'fly'),close,paint,find:id=>places.find(p=>p.id===id),middle:()=>({x:Math.round((cw()/2-v.x)/v.k),y:Math.round((ch()/2-v.y)/v.k),near:v.k/fit>2.6?2:1}),
+ add:p=>{p={...p};places.push(p);label(p);paint();return p},remove:p=>{if(on===p)close();places=places.filter(q=>q!==p);p.el.remove();paint()},
+ update:p=>{p.el.lastChild.textContent=p.name;p.el.classList.toggle('off',!!p.off);paint()}}};
+
+/* The website's own maps start themselves from the data beside them. */
+document.querySelectorAll('.fm[data-fm]').forEach(r=>{const d=JSON.parse(r.querySelector('script').textContent);window.fincaMap(r,{...d,mode:r.dataset.fm})});

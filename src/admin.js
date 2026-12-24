@@ -26,6 +26,7 @@ import { financesRoutes } from './finances.js';
 import { adminPanel } from './tasks.js';
 import { planRoutes, marketingPanel } from './plan.js';
 import { testimonialRoutes } from './testimonials.js';
+import { mapRoutes } from './finca-map.js';
 import { mediaApi, uploadFiles, libraryHtml, photoListCsv, LIB_CSS, normTags, cap, QUICK_UPLOAD_JS } from './photos.js';
 
 const R = '#A73E46', G = '#3B4E3E', LY = '#F1DDA9', BG = '#F1EFDC';
@@ -124,7 +125,7 @@ function nav(active, email) {
   // [heading, its pages, its own page]. Only the section you're in starts open.
   const sections = [
     ['Dashboard', [['/admin/tasks', 'Tasks', 'tasks', 'task']], 'home'],
-    ['Website', [['/live/home', 'View live site', '', 'web', true], ['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/media', 'Photo library', 'media', 'photo']]],
+    ['Website', [['/live/home', 'View live site', '', 'web', true], ['/admin/website', 'Edit mode', 'website', 'edit'], ['/admin/map', 'Map', 'map', 'map'], ['/admin/media', 'Photo library', 'media', 'photo']]],
     ['Marketing', [['/admin/marketing/overview', 'Overview', 'marketing_overview', 'year'], ['/admin/marketing', 'Plan', 'marketing', 'plan'], ['/admin/social', 'Social Media', 'social', 'photo'], ['/admin/campaigns', 'Email campaigns', 'campaigns', 'send'], ['/admin/newsletters', 'Newsletters', 'newsletters', 'mail'], ['/admin/templates', 'Template emails', 'templates', 'copy'], ['/admin/listings', 'Listings & platforms', 'listings', 'listing'], ['/admin/listings?kind=press', 'Press & promotion', 'listings_press', 'press'], ['/admin/testimonials', 'Testimonials', 'testimonials', 'quote']]],
     ['Enquiries', [['/admin/enquiries', 'All enquiries', 'enquiries', 'enquiry'], ['/admin/proposals', 'Proposals', 'proposals', 'file'], ['/admin/review', 'To review' + waiting, 'review', 'review'], ['/admin/ideas', 'Ideas', 'ideas', 'idea'], ['/admin/import', 'Import a list', 'import', 'upload']], null, waiting],
     ['Bookings', [['/admin/bookings', 'All bookings', 'bookings', 'booking'], ['/admin/agreements', 'Agreements', 'agreements', 'file'], ['/admin/calendar', 'Calendar', 'calendar', 'calendar']]],
@@ -344,6 +345,7 @@ export async function handleAdmin(request, env, url, email) {
   // JSON API used by the website editor
   if (parts[0] === 'api') {
     if (parts[2] === 'media') return mediaApi(request, env, parts, url);
+    if (parts[2] === 'map') return mapRoutes({ env, request, parts });
     if (parts[2] === 'recphoto' && method === 'POST') {
       // Edit mode: a photo clicked on a room, space, activity or event card becomes that record's main photo.
       const b = await request.json().catch(() => null);
@@ -417,6 +419,7 @@ export async function handleAdmin(request, env, url, email) {
     const out = await opsRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
     if (out) return out;
   }
+  if (section === 'map') return mapRoutes({ env, request, parts, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'add') return addRoutes({ env, request, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'claude') return claudeRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });
   if (section === 'testimonials') return testimonialRoutes({ env, request, url, parts, method, email, layout: (t, act, em, c) => layoutAsync(env, t, act, em, c) });

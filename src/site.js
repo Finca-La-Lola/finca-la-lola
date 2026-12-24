@@ -4,10 +4,11 @@ import { COUNT_JS } from './visits.js';
 import { offSite } from './events.js';
 import { testimonialsFor, testimonialsHtml } from './testimonials.js';
 import { esc, FONTS } from './lib.js';
+import { mapBlock, MAP_CSS } from './finca-map.js';
 import { pickBest, allMedia, QUICK_UPLOAD_JS } from './photos.js';
-import { MORE_CSS, FILM_JS, VIDEO_JS, GALLERY_JS, WORDS_JS, vimeoId, src, call, plain, video, gallery, landMap, words } from './site-more.js';
+import { MORE_CSS, FILM_JS, VIDEO_JS, GALLERY_JS, WORDS_JS, vimeoId, src, call, plain, video, gallery, words } from './site-more.js';
 
-const MORE = { call, plain, video, gallery, land_map: landMap, words };
+const MORE = { call, plain, video, gallery, words };
 // Pages we send to people ourselves: no menu, and search engines are asked to leave them out.
 const UNLISTED = ['for-retreat-leaders'];
 
@@ -228,7 +229,7 @@ function editScript() {
   var slug=document.body.dataset.slug,lang=document.body.dataset.lang;
   function go(s,l){location.href='/preview/'+s+'?edit=1&lang='+(l||lang);}
   function slugOf(href){try{var u=new URL(href,location.href);if(u.origin!==location.origin)return null;var p=u.pathname.replace(/^[/]+|[/]+$/g,'');if(p.indexOf('preview/')===0)p=p.slice(8);return p||'home';}catch(e){return null;}}
-  document.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(e){if(a.closest('#ebar'))return;e.preventDefault();if(e.target.closest('[data-field]'))return;var s=slugOf(a.getAttribute('href')||'');if(s)go(s);else say('Links to other sites only work on the live site');});});
+  document.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(e){if(a.closest('#ebar')||a.target==='_top')return;e.preventDefault();if(e.target.closest('[data-field]'))return;var s=slugOf(a.getAttribute('href')||'');if(s)go(s);else say('Links to other sites only work on the live site');});});
   try{parent.postMessage({fll:'page',slug:slug,lang:lang},'*');}catch(e){}
   var pub=document.getElementById('epub');
   function show(n){pub.textContent=n?'Publish · '+n:'All live';pub.title=n?(n+(n===1?' section changed':' sections changed')+' since this page was last published'):'Nothing waiting to publish on this page';pub.disabled=!n;}
@@ -365,7 +366,7 @@ const SUB = {
   '/retreats': [['Retreats at Finca La Lola', '/retreats-here', 'Retiros en Finca La Lola'], ['Run your retreat here', '/host', 'Organiza tu retiro aquí']],
   '/events': [['The Cosmic Dance', '/cosmic-dance', 'The Cosmic Dance'], ['Spring Saturdays', '/spring-saturdays', 'Sábados de primavera'], ['Run your event here', '/run-your-event', 'Organiza tu evento']],
   '/stay': [['Holistic Holidays', '/holistic-holidays', 'Holistic Holidays'], ['Rooms and tents', '/rooms', 'Habitaciones y tiendas'], ['Rent the Finca', '/rent', 'Alquila la finca']],
-  '/about': [['The Finca', '/the-finca', 'La finca'], ['Getting here', '/getting-here', 'Cómo llegar'], ['Projects', '/projects', 'Proyectos']],
+  '/about': [['The Finca', '/the-finca', 'La finca'], ['Map', '/map', 'Mapa'], ['Getting here', '/getting-here', 'Cómo llegar'], ['Projects', '/projects', 'Proyectos']],
 };
 const MENU_ES = { Retreats: 'Retiros', Events: 'Eventos', Stay: 'Alójate', About: 'Sobre nosotros', Contact: 'Contacto' };
 
@@ -438,6 +439,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     if (b === spot && b.kind !== 'past') { body += testimonialsHtml(tms, es, edit); if (b.kind === 'quote') continue; }
     const d = b.data ? JSON.parse(b.data) : {};
     const T = makeT(b, d, lang, edit);
+    if (b.kind === 'land_map' || b.kind === 'finca_map') { body += await mapBlock(env, { b, T, es, edit, mode }); continue; }
     if (MORE[b.kind]) {
       body += MORE[b.kind]({ b, d, T, photo, es, edit, link, captions });
     } else if (b.kind === 'hero') {
@@ -684,18 +686,20 @@ ${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}
     const n = (pl.find((x) => x.slug === slug) || {}).nd || 0;
     editBar = `<div id="ebar" role="toolbar" aria-label="Edit mode"><select id="epage" aria-label="Go to page">${pl.map((x) => `<option value="${esc(x.slug)}"${x.slug === slug ? ' selected' : ''}>${esc(x.title_en)}${x.nd ? ' •' : ''}</option>`).join('')}</select><span class="eblang"><a href="/preview/${esc(slug)}?edit=1&lang=en" class="${es ? '' : 'on'}">EN</a><a href="/preview/${esc(slug)}?edit=1&lang=es" class="${es ? 'on' : ''}">ES</a></span><button type="button" id="epub" data-n="${n}">Publish</button><button type="button" id="epuball" data-p="${pl.filter((x) => x.nd).length}" title="Publish the drafts on every page">All pages</button></div>`;
   }
+  // The map's own page is the menu and the map, with nothing below it.
+  const full = kinds.has('finca_map');
   const menu = MENU.map(([t, h]) => `<a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>`).join('');
   const topMenu = MENU.map(([t, h]) => `<span class="mitem"><a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>${SUB[h] ? `<span class="msub">${SUB[h].map(([n, u, ne]) => `<a href="${u}">${esc(es ? ne : n)}</a>`).join('')}</span>` : ''}</span>`).join('');
-  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${UNLISTED.includes(slug) ? '<meta name="robots" content="noindex,nofollow">' : ''}<title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
+  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${UNLISTED.includes(slug) ? '<meta name="robots" content="noindex,nofollow">' : ''}<title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}${kinds.has('land_map') || full ? MAP_CSS : ''}</style></head><body${full ? ' class="mapfull"' : ''} data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
 ${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${topMenu}</nav>${edit ? '<div style="width:450px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
 ${body}
-<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}<a href="/host">${es ? 'Organiza tu retiro' : 'Run your retreat here'}</a><a href="/adentra">Adentra</a></div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
+${full ? '' : `<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}<a href="/host">${es ? 'Organiza tu retiro' : 'Run your retreat here'}</a><a href="/adentra">Adentra</a></div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>`}
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${kinds.has('activities') || kinds.has('calendar') ? ACTS_JS : ''}
 ${!edit ? TAG_JS : ''}${mode === 'live' && !liveView ? COUNT_JS : ''}
 ${!edit && body.includes('data-film=') ? FILM_JS : ''}${!edit && body.includes('data-yt=') ? VIDEO_JS : ''}${!edit && body.includes('class="gph"') ? GALLERY_JS : ''}${!edit && body.includes('data-copy') ? WORDS_JS : ''}
 ${!edit && kinds.has('contact_form') ? ENQ_JS : ''}
-${liveView ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;width:max-content;max-width:94vw;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">La Casera</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}
+${liveView ? `<div class="lvbar" style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;width:max-content;max-width:94vw;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">La Casera</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}
 ${edit ? QUICK_UPLOAD_JS + '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><div style="display:flex;gap:10px;margin-top:10px;align-items:center;flex-wrap:wrap"><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;flex:1 1 260px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><label class="pup">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden></label></div><p id="pupmsg" style="margin:8px 0 0;font-size:14px;color:#3B4E3E"></p><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Upload new ones here: they are made web-sized, tagged for this spot and described automatically.</p></div></div>' + editScript() : ''}
 </body></html>`;
 }

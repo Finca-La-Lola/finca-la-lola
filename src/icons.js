@@ -2,6 +2,7 @@
 // They are drawn with CSS, so any link or button gets one with class="i i-plus".
 const DRAW = {
   plus: "<path d='M5 12h14'/><path d='M12 5v14'/>",
+  map: "<path d='M14.1 5.6 9.9 3.4a2 2 0 0 0-1.8 0L3.6 5.700A1 1 0 0 0 3 6.600v12.800a1 1 0 0 0 1.4.900l3.7-1.800a2 2 0 0 1 1.8 0l4.2 2.100a2 2 0 0 0 1.8 0l4.5-2.300a1 1 0 0 0 .6-.900V4.600a1 1 0 0 0-1.4-.900l-3.7 1.900a2 2 0 0 1-1.8 0z'/><path d='M15 5.800v15'/><path d='M9 3.200v15'/>",
   print: "<path d='M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2'/><path d='M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6'/><rect x='6' y='14' width='12' height='8' rx='1'/>",
   download: "<path d='M12 15V3'/><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><path d='m7 10 5 5 5-5'/>",
   upload: "<path d='M12 3v12'/><path d='m17 8-5-5-5 5'/><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/>",

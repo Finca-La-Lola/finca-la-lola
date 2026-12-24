@@ -16,6 +16,7 @@ import { publicTeacher } from './teacher.js';
 import { claudePublic } from './claude.js';
 import { countVisit } from './visits.js';
 import { isShowing } from './showing.js';
+import { mapScript } from './finca-map.js';
 import logo160 from '../public/logo-160.png';
 import logo320 from '../public/logo-320.png';
 import favicon from '../public/favicon.png';
@@ -89,6 +90,9 @@ export default {
 
     const font = p.match(/^(?:\/proposal)?\/fonts\/([a-z0-9-]+\.woff2)$/);
     if (font) return FONT[font[1]] ? new Response(FONT[font[1]], { headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 });
+
+    // The drawing of the Finca. It holds no places or words: those come with the page.
+    if (p === '/finca-map.js') return mapScript(url);
 
     if (p === '/api/health') {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();
