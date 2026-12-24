@@ -1,5 +1,5 @@
 // Finca La Lola: one Worker for the public site, the dashboard and photos.
-import { html, json } from './lib.js';
+import { html, json, FONTS, getPhoto } from './lib.js';
 import { handleAdmin } from './admin.js';
 import { renderPage } from './site.js';
 import { saveSnapshot } from './snapshot.js';
@@ -28,7 +28,7 @@ const MANIFEST = JSON.stringify({
 const HOLDING = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Finca La Lola</title><link rel="icon" href="/favicon.png">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+${FONTS}
 <style>
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#FBF8EF;color:#191919;font-family:Figtree,sans-serif}
 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 24px;gap:14px}
@@ -78,6 +78,11 @@ export default {
     if (p === '/manifest.webmanifest') return new Response(MANIFEST, { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } });
 
     if (STATIC[p]) return new Response(STATIC[p], { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
+
+    if (/^(\/proposal)?\/fonts\/[a-z0-9-]+\.woff2$/.test(p)) {
+      const f = await env.ASSETS.fetch(new Request('https://assets.local' + p.replace('/proposal', '')));
+      return f.ok ? new Response(f.body, { headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 });
+    }
 
     if (p === '/api/health') {
       const row = await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type='table'").first();
@@ -138,7 +143,7 @@ export default {
     if (p.startsWith('/media/')) {
       const key = decodeURIComponent(p.slice(7));
       if (key.startsWith('private/')) return new Response('Not found', { status: 404 }); // emails' attachments: only through Backstage
-      const obj = await env.MEDIA.get(key);
+      const obj = await getPhoto(env, key);
       if (!obj) return new Response('Not found', { status: 404 });
       return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable' } });
     }

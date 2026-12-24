@@ -1,7 +1,7 @@
 // Events > Teacher proposals: one page for an event, which Jordan can edit and make again as often as needed.
 // Each person has their own link and their own answers. Links are off until Jordan switches them on, and nothing is sent from here.
 // People with a link see the last page that was made, not half-finished edits. Our costs and break-even are never on it.
-import { esc, html, json, redirect } from './lib.js';
+import { esc, html, json, redirect, getPhoto } from './lib.js';
 import { backLink, dmy, pill } from './ui.js';
 import { eventDates } from './events.js';
 import { eventTabs } from './event-plans.js';
@@ -66,7 +66,7 @@ export async function publicTeacher(env, url, request) {
   }
   if (!['GET', 'HEAD'].includes(method)) return new Response('Not found', { status: 404 });
   if (kind === 'photo') {
-    const key = /^\d+$/.test(n || '') ? pics[Number(n)] : null, obj = key && !key.startsWith('private/') ? await env.MEDIA.get(key) : null;
+    const key = /^\d+$/.test(n || '') ? pics[Number(n)] : null, obj = key && !key.startsWith('private/') ? await getPhoto(env, key) : null;
     return obj ? new Response(obj.body, { headers: { ...SAFE, 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'private, max-age=300' } }) : new Response('Not found', { status: 404 });
   }
   if (kind) return new Response('Not found', { status: 404 });

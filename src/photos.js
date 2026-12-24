@@ -29,7 +29,9 @@ export function pickBest(media, wanted, exclude) {
   const w = normTags(wanted);
   if (!w.length) return null;
   let best = null, bestScore = 0;
-  for (const m of media) {
+  // The photos that came with the website only fill gaps: anything of Jordan's own with a matching tag wins.
+  for (const m of media.filter((x) => !x.r2_key.startsWith('site/')).concat(null, media.filter((x) => x.r2_key.startsWith('site/')))) {
+    if (!m) { if (best) return best; continue; }
     if (exclude && exclude.has(m.r2_key)) continue;
     const t = new Set(normTags(m.tags));
     let s = 0;
