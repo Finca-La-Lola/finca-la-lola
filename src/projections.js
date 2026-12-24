@@ -9,6 +9,15 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const num = (v, lo = 0, hi = 1e7) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : 0; };
 const KINDS = ['stay', 'rental', 'venue_hire', 'flexible_retreat', 'exclusive_hire', 'retreat', 'event', 'day_event', 'holistic_holiday', 'festival', 'other'];
+// Which version is the low, middle and high estimate in the marketing plan. It stays with the version when it's renamed.
+// Versions from before this was kept are told by the names they came with.
+export const BANDS = [['low', 'Low', /^careful$/i], ['mid', 'Middle', /^marketing targets$/i], ['high', 'High', /^hopeful$/i]];
+function withBands(list) {
+  const used = new Set();
+  const out = list.map((s) => { const b = BANDS.some(([k]) => k === s.band) && !used.has(s.band) ? s.band : ''; if (b) used.add(b); return { ...s, band: b, asked: s.band !== undefined }; });
+  for (const s of out) { const b = !s.asked && BANDS.find(([k, , was]) => !used.has(k) && was.test(String(s.name || '').trim())); if (b) { s.band = b[0]; used.add(b[0]); } delete s.asked; }
+  return out;
+}
 const okYear = (y) => y > 2000 && y < 2100;
 
 // Only known fields are kept, whether they come from the page or from a file.
@@ -23,8 +32,35 @@ function clean(d) {
   }
   const twelve = (a) => Array.from({ length: 12 }, (_, i) => Math.round(num(a && a[i], 0, 99)));
   const byKey = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => keys.has(k)).map(([k, a]) => [k, twelve(a)]));
-  const scenarios = d.scenarios.map((s) => ({ name: str(s && s.name, 80) || 'Version', note: str(s && s.note, 400), counts: byKey(s && s.counts) }));
+  const scenarios = withBands(d.scenarios.map((s) => ({ name: str(s && s.name, 80) || 'Version', note: str(s && s.note, 400), counts: byKey(s && s.counts), ...(s && s.band !== undefined ? { band: s.band } : {}) })));
   return scenarios.length ? { types, scenarios, ...(d.seen ? { seen: byKey(d.seen) } : {}) } : null;
+}
+
+const banded = (d) => (d && Array.isArray(d.scenarios) ? { ...d, scenarios: withBands(d.scenarios) } : d);
+
+// The low, middle and high estimates for a year, for the marketing plan. The same sums as in CLIENT below: change both together.
+export async function estimates(env, y) {
+  const [row, books, run] = await Promise.all([
+    env.DB.prepare('SELECT data FROM projections WHERE year = ?').bind(y).first(),
+    all(env, "SELECT kind, start_date, end_date, guests, value_eur FROM bookings WHERE status IN ('confirmed', 'completed') AND substr(start_date, 1, 4) = ?", String(y)),
+    all(env, 'SELECT name, months, state, is_on FROM running_costs WHERE year = ?', y),
+  ]);
+  const d = row && banded(parse(row.data, null)); if (!d || !Array.isArray(d.types) || !d.scenarios) return null;
+  const sum = (a) => a.reduce((x, n) => x + (Number(n) || 0), 0);
+  const line = (l, t, inc, own) => {
+    const i = t.inputs || {}, g = (k) => (own && own[k] ? own[k] : Number(i[k]) || 0);
+    const n = { booking: 1, night: g('nights'), guest: g('guests'), 'guest night': g('nights') * g('guests'), 'room night': g('nights') * g('rooms'), changeover: g('changeovers'), '% of income': inc / 100, '% of price with IVA': (inc * 1.1) / 100 }[l.per] ?? (Number(i[l.per]) || 0);
+    return ((l.amount * n) / (l.includes_iva ? 1.1 : 1)) * (l.share_input ? (Number(i[l.share_input]) || 0) / 100 : 1);
+  };
+  const each = (t, own) => { const inc = own ? own.value : sum((t.income || []).map((l) => line(l, t, 0))); return { inc, cost: sum((t.costs || []).map((l) => line(l, t, inc, own))) }; };
+  const booked = books.map((b) => {
+    const t = d.types.find((x) => (x.matches || []).includes(b.kind) || (b.kind === 'event' && (x.matches || []).includes('festival')));
+    const own = { nights: b.end_date ? Math.max(0, Math.round((Date.parse(b.end_date) - Date.parse(b.start_date)) / 864e5)) : 0, guests: b.guests || 0, value: Number(b.value_eur) || 0 };
+    return { type: t || null, n: 1, ...(t ? each(t, own) : { inc: own.value, cost: 0 }) };
+  });
+  const on = run.filter((c) => c.state === 'planned' || c.is_on).map((c) => ({ name: c.name, n: sum(parse(c.months, [])) }));
+  const bands = BANDS.map(([key, label]) => { const v = d.scenarios.find((s) => s.band === key); return v && { key, label, counts: v.counts || {}, rows: [...booked, ...d.types.map((t) => { const n = sum((v.counts || {})[t.key] || []), e = each(t); return { type: t, n, inc: n * e.inc, cost: n * e.cost }; }).filter((r) => r.n)] }; }).filter(Boolean);
+  return bands.length ? { types: d.types, bands, booked: books.length, running: sum(on.map((c) => c.n)), own: sum(on.filter((c) => /retainer|travel/i.test(c.name)).map((c) => c.n)) } : null;
 }
 
 export async function projectionsPost({ env, request, sub }) {
@@ -72,7 +108,7 @@ export async function projectionsPage({ env, y, url, email, layout, tabs, picker
   const bookings = books.map((b) => ({ id: b.id, kind: b.kind || 'other', title: b.title || b.organisation || 'Booking', start: b.start_date, end: b.end_date || '', nights: b.end_date ? Math.max(0, Math.round((Date.parse(b.end_date) - Date.parse(b.start_date)) / 864e5)) : 0, guests: b.guests || 0, value: Number(b.value_eur) || 0, pay: beforeIva(b) }));
   const post = (action, inner, attrs = '') => `<form method="post" action="/admin/finances/projections/${action}"${attrs} style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0"><input type="hidden" name="year" value="${y}">${inner}</form>`;
   const upload = (rep) => post('upload', `<input type="file" name="file" accept=".json,application/json" required aria-label="Projections file"><button class="btn2 i i-upload">Load it</button>${rep ? '<label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" name="replace" value="1"> Replace what’s here</label>' : ''}`, ' enctype="multipart/form-data"');
-  const err = url.searchParams.get('err'), data = row && JSON.stringify({ year: yr, rev: row.rev, d: parse(row.data, {}), bookings, costs: on, planned: costs.length > 0 }).replace(/</g, '\\u003c');
+  const err = url.searchParams.get('err'), data = row && JSON.stringify({ year: yr, rev: row.rev, d: banded(parse(row.data, {})), bookings, costs: on, planned: costs.length > 0 }).replace(/</g, '\\u003c');
   return layout('Projections', 'finances_projections', email, `${css}${RC_CSS}${CSS}
 ${tabs}
 <div class="top"><div><h1>Projections</h1><p class="lead">Try different numbers of retreats, events and stays, and see how ${y} would go. Nothing here changes bookings, Running Costs or the other Finances pages. All before IVA.</p></div>${picker}</div>
@@ -137,7 +173,7 @@ function lowSay(w){return w.low<0?red(w.low)+' in '+M[w.lowM]:'Never below zero'
 function draw(){var s=S.scenarios[at],w=work(s);
 $('pj-tabs').innerHTML=S.scenarios.map(function(x,i){return '<button type="button" data-v="'+i+'"'+(i===at?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+E(x.name)+'</button>'}).join('')+'<button type="button" data-do="newv">+ New version</button>';
 $('pj-keys').innerHTML=[[eur(w.I),'Money in'],[eur(w.C),'Booking costs'],[eur(w.R),'Running costs'],[eur(w.L),'What’s left',w.L],[eur(w.L+NOT),'Left without the retainer and travel',w.L+NOT],[w.low<0?eur(w.low):'€0',w.low<0?'Lowest point as money arrives, in '+M[w.lowM]:'Never goes below zero',w.low]].map(function(x){return '<div><b'+(Math.round(x[2]||0)<0?' class="neg"':'')+'>'+x[0]+'</b><span>'+x[1]+'</span></div>'}).join('');
-$('pj-ver').innerHTML='<a class="rowlink btn2" href="#version" data-pop="pjv">Rename, copy or delete “'+E(s.name)+'”</a>'+pop('pjv',s.name,'A version of '+YR,'<div class="pl" data-ver><label>Name<input data-vk="name" value="'+E(s.name)+'"></label><label>What it assumes<input data-vk="note" value="'+E(s.note)+'"></label></div><div class="go"><button class="btn2 i i-copy" type="button" data-do="copyv">Copy it</button>'+(S.scenarios.length>1?'<button class="btn-del i i-bin" type="button" data-do="delv">Delete it</button>':'')+'</div>');
+$('pj-ver').innerHTML='<a class="rowlink btn2" href="#version" data-pop="pjv">Rename, copy or delete “'+E(s.name)+'”</a>'+pop('pjv',s.name,'A version of '+YR,'<div class="pl" data-ver><label>Name<input data-vk="name" value="'+E(s.name)+'"></label><label>What it assumes<input data-vk="note" value="'+E(s.note)+'"></label><label>Estimate in the marketing plan<select data-vk="band">'+[['','Not used'],['low','Low'],['mid','Middle'],['high','High']].map(function(o){return '<option value="'+o[0]+'"'+((s.band||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></label></div><div class="go"><button class="btn2 i i-copy" type="button" data-do="copyv">Copy it</button>'+(S.scenarios.length>1?'<button class="btn-del i i-bin" type="button" data-do="delv">Delete it</button>':'')+'</div>');
 drawCount(s,w);drawMon(w);drawTypes();
 $('pj-cmp').innerHTML=table([['Version'],['Money in','n'],['What’s left','n'],['Without the retainer and travel','n'],['Lowest point','n']],S.scenarios.map(function(x,i){var q=work(x);return {name:x.name,tag:i===at?' <span class="chip pub">Open now</span>':'',sub:E(x.note),cells:[eur(q.I),'<b>'+red(q.L)+'</b>',red(q.L+NOT),lowSay(q)]}}));
 bar(w)}
@@ -203,7 +239,7 @@ if(d.step){pickM=(pickM+Number(d.step)+12)%12;return draw()}
 if(d.c){var c=s.counts[d.k]||(s.counts[d.k]=N0()),n=Math.max(0,Math.min(99,c[d.n]+Number(d.c)));if(n===c[d.n])return;c[d.n]=n;return changed()}
 if(!d.do)return;var box=b.closest('[data-t]'),t=box&&type(box.dataset.t);
 if(d.do==='retry')return send();
-if(d.do==='newv'||d.do==='copyv'){S.scenarios.push(d.do==='newv'?{name:'Version '+(S.scenarios.length+1),note:'',counts:{}}:JSON.parse(JSON.stringify(Object.assign({},s,{name:s.name+' (copy)'}))));at=S.scenarios.length-1;changed();return openPop('pjv')}
+if(d.do==='newv'||d.do==='copyv'){S.scenarios.push(d.do==='newv'?{name:'Version '+(S.scenarios.length+1),note:'',band:'',counts:{}}:JSON.parse(JSON.stringify(Object.assign({},s,{name:s.name+' (copy)',band:''}))));at=S.scenarios.length-1;changed();return openPop('pjv')}
 if(d.do==='delv'){if(!confirm('Delete the version "'+s.name+'"?'))return;S.scenarios.splice(at,1);at=0;shut();return changed()}
 if(d.do==='newtype'||d.do==='copytype'){var k=key();T.push(t?Object.assign(JSON.parse(JSON.stringify(t)),{key:k,name:t.name+' (copy)',matches:[]}):{key:k,name:'New type',unit:'bookings',inputs:{nights:1,guests:10},income:[{name:'Price',amount:0,per:'night'}],costs:[],payment:{kind:'same'},weeks_used:1,check:'',matches:[]});changed();return openPop('pjt-'+k)}
 if(d.do==='deltype'){if(!confirm('Remove "'+t.name+'" from every version?'))return;T.splice(T.indexOf(t),1);S.scenarios.forEach(function(x){delete x.counts[t.key]});shut();return changed()}
@@ -212,7 +248,7 @@ if(d.do==='delline'){t[d.l].splice(Number(d.i),1);changed();return openPop('pjt-
 if(d.do==='take'||d.do==='keep'){if(d.do==='take')S.scenarios.forEach(function(x){var c=x.counts[d.x];if(c)c[d.n]=Math.max(0,c[d.n]-Number(d.more))});(S.seen[d.k]=S.seen[d.k]||N0())[d.n]=Number(d.now);changed();return news()}});
 function edit(e){var x=e.target,d=x.dataset,box=x.closest('[data-t]'),v=x.value,n;
 if(d.mp!=null){pickM=Number(v);return draw()}
-if(d.vk){S.scenarios[at][d.vk]=v;var hh=x.closest('dialog');if(hh&&d.vk==='name')hh.querySelector('#pop-h').textContent=v;return changed()}
+if(d.vk){if(d.vk==='band'&&v)S.scenarios.forEach(function(x){if(x.band===v)x.band=''});S.scenarios[at][d.vk]=v;var hh=x.closest('dialog');if(hh&&d.vk==='name')hh.querySelector('#pop-h').textContent=v;return changed()}
 if(!box)return;var t=type(box.dataset.t);if(!t)return;
 var isNum=d.in!=null||d.f==='amount'||d.tk==='weeks_used'||(d.p&&d.p!=='kind');if(isNum){n=parse(v);x.classList.toggle('bad',n===null);if(n===null)return;v=n}
 if(d.in!=null)t.inputs[d.in]=v;else if(d.tk)t[d.tk]=v;else if(d.l)t[d.l][d.i][d.f]=d.f==='includes_iva'?x.checked:v;

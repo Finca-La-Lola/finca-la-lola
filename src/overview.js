@@ -2,6 +2,7 @@
 // the numbers by a rule. A figure with no record behind it is left out or says so. Each section below stands on its own.
 import { esc, redirect } from './lib.js';
 import { makeTallies, planTargets } from './plan.js';
+import { estimates } from './projections.js';
 import { pill } from './ui.js';
 import { isSkipped, madrid, skipCookie, sourceOf } from './visits.js';
 
@@ -165,12 +166,18 @@ function engagement(D, F, r) {
 async function against(env, D) {
   const y = D.planYear, none = (t) => `<section class="panel"><h2>Against the plan</h2><p class="lead" style="margin:6px 0 0">${t}</p></section>`;
   if (!y) return none('There is no marketing plan yet. <a href="/admin/marketing">Start one</a>.');
-  const row = await env.DB.prepare('SELECT targets FROM marketing_plans WHERE year = ?').bind(y).first(), T = planTargets(row && row.targets), t = await makeTallies(env, y), planned = sum(D.costs.filter((c) => c.year === y).map((c) => sum(c.months))), spent = sum(D.spend.filter((m) => m.d.startsWith(String(y))).map((m) => m.n));
+  const row = await env.DB.prepare('SELECT targets FROM marketing_plans WHERE year = ?').bind(y).first(), T = planTargets(row && row.targets), [t, est] = await Promise.all([makeTallies(env, y), estimates(env, y)]), planned = sum(D.costs.filter((c) => c.year === y).map((c) => sum(c.months))), spent = sum(D.spend.filter((m) => m.d.startsWith(String(y))).map((m) => m.n));
   const goals = T.targets.filter((x) => x.target > 0), s = t.sums(T), q = T.enquiries;
   // How far through its time a target is, against how much of it is done.
   const state = (n, of, a, b) => { if (n >= of) return ['good', 'Done']; if (!a || !b || D.today < a) return ['off', 'Not started']; if (D.today > b) return ['act', 'Behind']; const due = of * ((Date.parse(D.today) - Date.parse(a)) / Math.max(864e5, Date.parse(b) - Date.parse(a))); return n === 0 && due < 1 ? ['off', 'Nothing yet'] : n >= due ? ['good', 'On track'] : n >= due * 0.7 ? ['wait', 'Close'] : ['act', 'Behind']; };
   const start = q.from || `${y}-01-01`, card = (name, n, of, text, note, p) => `<div><div class="ov-h"><b>${esc(name)}</b>${pill(...p)}</div><strong>${text}</strong><span class="bar" role="img" aria-label="${Math.round(of ? Math.min(100, (n / of) * 100) : 0)}%"><i style="width:${of ? Math.min(100, (n / of) * 100) : 0}%"></i></span><small>${note}</small></div>`;
-  const cards = goals.map((x) => { const y2 = t.tally(x), u = x.counts === 'house' ? 'weeks ' : ''; return card(x.name, y2.booked, x.target, `${num(y2.booked)} of ${num(x.target)}`, `${u ? 'Weeks booked' : 'Booked'}${x.by ? ` by ${say(x.by)}` : ''}${y2.held ? `, and ${num(y2.held)} on hold` : ''}`, state(y2.booked, x.target, start, x.by)); });
+  // The low, middle and high estimates from Projections for the same kind of booking in the same months, with what is booked.
+  const range = (x, booked) => {
+    const m = [x.from, x.to].map((d) => (d && d.startsWith(String(y)) ? Number(d.slice(5, 7)) : 0)); if (!est || est.bands.length < 2 || !m[0] || !m[1]) return '';
+    const mine = est.types.filter((k) => (x.counts === 'house' ? /whole.(house|finca)/i.test(k.name) : /retreat/i.test(k.name) && !/our own/i.test(k.name)));
+    return `. ${est.bands.map((b) => `${b.label} ${num(booked + sum(mine.map((k) => sum((b.counts[k.key] || []).slice(m[0] - 1, m[1])))))}`).join(', ')}`;
+  };
+  const cards = goals.map((x) => { const y2 = t.tally(x), u = x.counts === 'house' ? 'weeks ' : ''; return card(x.name, y2.booked, x.target, `${num(y2.booked)} of ${num(x.target)}`, `${u ? 'Weeks booked' : 'Booked'}${x.by ? ` by ${say(x.by)}` : ''}${y2.held ? `, and ${num(y2.held)} on hold` : ''}${range(x, y2.booked)}`, state(y2.booked, x.target, start, x.by)); });
   if (goals.length && s.need) { const want = Math.max(0, s.need - q.start), got = s.got.length; if (want) cards.push(card('New retreat enquiries', got, want, `${num(got)} of ${num(want)}`, q.by ? `By ${say(q.by)}` : 'No date set', state(got, want, q.from, q.by))); }
   if (planned) cards.push(card('Spending', spent, planned, `${eur(spent)} of ${eur(planned)}`, `Planned for ${y}, before IVA`, spent > planned ? ['act', 'Over the plan'] : spent ? ['good', 'Within the plan'] : ['off', 'Nothing yet']));
   return `<section class="panel"><h2>Against the ${y} plan</h2><p class="lead" style="margin:4px 0 14px">Always the whole plan, whichever dates you pick above.${goals.length ? '' : ` There are no targets for ${y} yet. <a href="/admin/marketing?year=${y}#targets">Add them</a> or load your plan file.`}</p>${cards.length ? `<div class="ov-a">${cards.join('')}</div>` : ''}</section>`;
