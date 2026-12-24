@@ -2,7 +2,7 @@
   "name": "finca-la-lola",
   "private": true,
   "scripts": {
-    "deploy": "wrangler d1 migrations apply fll-db --remote && wrangler deploy",
+    "deploy": "node scripts/website-photos.mjs check && wrangler d1 migrations apply fll-db --remote && wrangler deploy && node scripts/website-photos.mjs",
     "dev": "wrangler dev"
   },
   "devDependencies": {

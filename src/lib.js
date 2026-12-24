@@ -8,10 +8,5 @@ const EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,
 const fonts = (base, more = '') => `<style>${face(base, 'Figtree', '300 900', 'figtree')}${face(base, 'Figtree', '300 900', 'figtree-ext', EXT)}${face(base, 'Cinzel Decorative', '400', 'cinzel-400')}${face(base, 'Cinzel Decorative', '700', 'cinzel-700')}${more}</style>`;
 export const FONTS = fonts('/fonts');
 export const PROPOSAL_FONTS = fonts('/proposal/fonts', face('/proposal/fonts', 'Caveat', '400 700', 'caveat'));
-// A photo by its key. Ones under site/ come with the website's own files (assets/site); all the others are in the Photo library's storage.
-export async function getPhoto(env, key) {
-  const o = await env.MEDIA.get(key);
-  if (o || !key.startsWith('site/') || !env.ASSETS) return o;
-  const a = await env.ASSETS.fetch(new Request('https://assets.local/' + key));
-  return a.ok ? { body: a.body, httpMetadata: { contentType: a.headers.get('content-type') } } : null;
-}
+// A photo by its key. The website's own ones, under site/, are put there at each deploy by scripts/website-photos.mjs.
+export const getPhoto = (env, key) => env.MEDIA.get(key);

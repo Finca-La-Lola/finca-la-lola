@@ -2,12 +2,12 @@
   // Finca La Lola: website and dashboard (one Worker)
   "name": "finca-la-lola",
   "main": "src/index.js",
-  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
+  "rules": [{ "type": "Data", "globs": ["**/*.png", "**/*.woff2"], "fallthrough": true }],
   "compatibility_date": "2026-12-01",
   // Sunday 17:35 UTC: save a Backstage snapshot just before the Sunday review
   "triggers": { "crons": ["35 17 * * SUN"] },
-  // The website's own photos and fonts. Only the Worker hands them out, so the rules for who sees what stay in one place.
-  "assets": { "directory": "./assets", "binding": "ASSETS", "run_worker_first": true },
+  // Never add "assets" here: it stops Cloudflare Access telling the Worker who is signed in, and locks everyone out.
+  // The website's own photos go into the media bucket at each deploy (scripts/website-photos.mjs); the fonts are part of the Worker.
   "d1_databases": [
     {
       "binding": "DB",
