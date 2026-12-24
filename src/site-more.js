@@ -1,4 +1,4 @@
-// Website sections added on 24 December 2026: the call to run a retreat, video, photo gallery, map of the land, words to copy and plain text.
+// Website sections added on 24 December 2026: the call to run a retreat, video, photo gallery, words to copy and plain text.
 // Each one gets { b, d, T, photo, es, edit, link, captions } from renderPage in site.js and returns its HTML.
 import { esc } from './lib.js';
 
@@ -33,7 +33,6 @@ export const MORE_CSS = `
 header.site nav{gap:10px 20px}}
 `;
 
-const HIDE = (es) => (es ? 'Cerrar' : 'Close');
 // Film behind the first picture of Home. It is only asked for on larger screens, and never when someone has motion or data turned down.
 export const vimeoId = (v) => (/(?:vimeo\.com\/(?:video\/)?)?(\d{6,})/.exec(String(v || '')) || [])[1] || '';
 export const FILM_JS = `<script>(function(){var f=document.querySelector('[data-film]');if(!f||!matchMedia('(min-width:900px)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches||(navigator.connection&&navigator.connection.saveData))return;var i=document.createElement('iframe');i.src='https://player.vimeo.com/video/'+f.dataset.film+'?background=1&autoplay=1&muted=1&loop=1&dnt=1';i.allow='autoplay';i.tabIndex=-1;i.setAttribute('aria-hidden','true');i.title='';
@@ -95,15 +94,6 @@ Promise.all(links.map(function(a){return fetch(a.href).then(function(r){if(!r.ok
 })();</script>`;
 
 // The illustrated map of the land. Nothing shows to visitors until a map has been chosen and published.
-export function landMap({ b, d, T, photo, es, edit }) {
-  if (!d.photo && !edit) return '';
-  const id = 'land' + b.id, alt = es ? 'Mapa ilustrado de la finca, con la casa, las piscinas, la plaza, el domo, las tiendas y los paseos.' : 'Illustrated map of the Finca, showing the house, the pools, the bullring, the dome, the bell tents and the walks.';
-  let map;
-  if (edit) { const p = photo(b, d, 'photo', 'photo_label', '', 'aspect-ratio:11/7;'); map = `${p.open}${p.label}</div>`; }
-  else map = `<button type="button" class="mapbtn" onclick="document.getElementById('${id}').showModal()" aria-label="${es ? 'Ver el mapa más grande' : 'See the map bigger'}"><img src="${esc(src(d.photo))}" alt="${esc(alt)}" loading="lazy"></button><dialog id="${id}" class="mapdlg" onclick="if(event.target===this||event.target.closest('.dclose'))this.close()"><button type="button" class="dclose" aria-label="${HIDE(es)}">×</button><img src="${esc(src(d.photo))}" alt="${esc(alt)}"></dialog>`;
-  return `<section${bg(d)}><div class="wrap" style="display:flex;flex-direction:column;gap:24px">${head(T)}${map}</div></section>`;
-}
-
 export function words({ d, T, es, edit }) {
   return `<section${bg(d)}><div class="wrap" style="display:flex;flex-direction:column;gap:28px">${head(T)}<div class="words">${[1, 2, 3, 4].filter((i) => d['x' + i + '_en']).map((i) => `<div class="word">${T('b', 't' + i)}${T('p', 'x' + i, '', true)}${edit ? '' : `<button type="button" data-copy>${es ? 'Copiar' : 'Copy'}</button>`}</div>`).join('')}</div></div></section>`;
 }
