@@ -1,6 +1,6 @@
 // Enquiries > Proposals: a private page for one enquiry, with photos, price and payment dates.
 // The guest's link only opens while it is switched on. Nothing is sent from here.
-import { esc, html, redirect, FONTS } from './lib.js';
+import { esc, html, redirect, PROPOSAL_FONTS, getPhoto } from './lib.js';
 import { CANCEL_SHORT, OVER_LIMIT, USUAL_LIMIT } from './contract.js';
 import { wording } from './agreements.js';
 import { asker, madeUp, NEVER, noDash, RULES } from './ai.js';
@@ -152,7 +152,7 @@ table{width:100%;border-collapse:collapse}td{padding:12px 0;border-top:1px solid
 @media(max-width:760px){.w{padding:0 20px}section{padding:46px 0}.two{grid-template-columns:minmax(0,1fr);gap:32px}.hero{min-height:440px}.hero h1{font-size:36px}h2{font-size:27px}.letter{font-size:17px}.lead1{padding:0}.lead1 img{aspect-ratio:3/2;border-radius:16px 16px 0 0}.lead1>div{position:static;width:auto;border-radius:0 0 16px 16px;padding:20px 22px}.tiles.n2,.tiles.n3{grid-template-columns:minmax(0,1fr)}.tiles figure,.tiles.n1 figure{min-height:300px}.fd.ph{grid-template-columns:minmax(0,1fr);gap:24px}.big{font-size:18px}}
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{margin:12mm}body{font-size:12px}section{padding:18px 0}.hero{min-height:300px}.hero h1{font-size:34px}h2{font-size:21px;margin-bottom:10px;break-after:avoid}.letter{font-size:13px}.sp{grid-template-columns:repeat(3,1fr);gap:14px}.sp>div,.rm img,tr,.facts,.go{break-inside:avoid}.sp p,td small,.facts small{font-size:11px}.rm{grid-template-columns:repeat(3,1fr)}.pre{break-after:avoid}table,.beds li,.acts li,.menu>div,.steps li,.lead1,figure{break-inside:avoid}ul.beds{grid-template-columns:1fr 1fr}.acts{grid-template-columns:repeat(3,1fr);gap:6px}.acts li{padding:7px 9px;gap:8px}.acts i{width:16px;height:16px}.acts .on i:after{left:4px;top:1px;width:3px;height:7px;border-width:0 2px 2px 0}.acts small,.acts span{font-size:10px}.beds li{padding:4px 0}.beds small,.steps small,.fine,.menu p,.lead1 p,.tiles p{font-size:11px}.grp{margin:12px 0 6px;break-after:avoid}.lead1{padding-bottom:24px}.lead1>div{padding:12px 16px}.lead1 h3,.tiles h3{font-size:15px}.tiles{gap:10px;margin-top:12px}.tiles.n3{grid-template-columns:repeat(3,1fr)}.tiles figure{min-height:190px}.tiles figcaption{padding:40px 12px 12px}.also{font-size:11px}.also span{font-size:11px;padding:2px 9px}.big{font-size:13px}.fd.ph{grid-template-columns:1.4fr 1fr;gap:20px}.menu{grid-template-columns:repeat(4,1fr);gap:8px}.menu>div{padding:10px 12px}.steps li{padding:2px 0 10px 40px}.steps li:before{width:24px;height:24px}.steps li:not(:last-child):after{left:11px;top:24px}h3{font-size:14px}.tot td{font-size:15px}.noprint{display:none!important}.two{gap:24px}}`;
 export const SAFE = { 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' };
-export const shell = (lang, title, body, icon = '') => `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)}</title>${icon ? `<link rel="icon" href="${esc(icon)}">` : ''}${FONTS}<style>${PAGE_CSS}</style></head><body>${body}</body></html>`;
+export const shell = (lang, title, body, icon = '') => `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)}</title>${icon ? `<link rel="icon" href="${esc(icon)}">` : ''}${PROPOSAL_FONTS}<style>${PAGE_CSS}</style></head><body>${body}</body></html>`;
 export const photosOf = (d) => [...new Set([d.hero, ...d.spaces.map((s) => s.photo), ...(d.rooms || []), d.foodPhoto].filter(Boolean))];
 const payTerms = (d, W) => (totals(d).gross <= DEPOSIT ? W.tIva : [W.t500, d.pay.some((p) => p[0] === W.all) ? W.tSoon : d.pay.some((p) => p[0] === W.halfNow) ? W.tLate : W.tHalf, W.tIva].filter(Boolean).join(' '));
 function bedTable(beds, lang, max) {
@@ -203,7 +203,7 @@ export async function publicProposal(env, url, method) {
   if (!p || !['GET', 'HEAD'].includes(method)) return html(shell('en', WORDS.en.off, `<section><div class="w"><h1 style="font-size:40px">${WORDS.en.off}</h1><p style="margin-top:16px">${WORDS.en.offText}</p><p>${WORDS.es.off}. ${WORDS.es.offText}</p></div></section>`), 404, SAFE);
   const d = read(p), pics = photosOf(d);
   if (kind === 'photo') {
-    const key = /^\d+$/.test(n || '') ? pics[Number(n)] : null, obj = key && !key.startsWith('private/') ? await env.MEDIA.get(key) : null;
+    const key = /^\d+$/.test(n || '') ? pics[Number(n)] : null, obj = key && !key.startsWith('private/') ? await getPhoto(env, key) : null;
     return obj ? new Response(obj.body, { headers: { ...SAFE, 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'private, max-age=86400' } }) : new Response('Not found', { status: 404 });
   }
   if (kind === 'logo') return new Response(logo, { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400' } });

@@ -1,9 +1,14 @@
 // The public website renderer. Pages are built from blocks stored in D1.
 // mode 'draft' shows draft_json (dashboard preview); 'live' shows live_json (the real site).
-import { offSite, OFF_SITE_SQL } from './events.js';
+import { offSite } from './events.js';
 import { testimonialsFor, testimonialsHtml } from './testimonials.js';
 import { esc, FONTS } from './lib.js';
 import { pickBest, allMedia, QUICK_UPLOAD_JS } from './photos.js';
+import { MORE_CSS, FILM_JS, VIDEO_JS, GALLERY_JS, WORDS_JS, vimeoId, src, call, plain, video, gallery, landMap, words } from './site-more.js';
+
+const MORE = { call, plain, video, gallery, land_map: landMap, words };
+// Pages we send to people ourselves: no menu, and search engines are asked to leave them out.
+const UNLISTED = ['for-retreat-leaders'];
 
 const R = '#A73E46', Y = '#F0A33A', LY = '#F1DDA9', CR = '#FBF8EF', INK = '#191919', GREY = '#4a4a42';
 
@@ -25,7 +30,7 @@ header.site nav a{color:${INK};text-decoration:none}
 .logo img{width:64px;height:64px;display:block}
 .photo{position:relative;background:#e6dcc0;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;color:${GREY};font-size:14px;text-align:center;border-radius:6px;overflow:hidden}
 .photo.has-img .ph-label{display:none}
-.hero{position:relative;height:640px;display:flex;align-items:flex-end}
+.hero{position:relative;min-height:640px;display:flex;align-items:flex-end}
 .hero .photo{position:absolute;inset:0;border-radius:0;align-items:flex-start;padding-top:32px;background-color:#d8cfb4}
 .hero .over{position:relative;width:100%;padding:160px max(40px, calc(50% - 560px)) 72px;background:linear-gradient(to top,rgba(25,25,25,.78),rgba(25,25,25,.4) 60%,rgba(25,25,25,0));color:${CR}}
 .hero h1{font-size:60px;line-height:1.05;margin:0;max-width:820px}
@@ -176,8 +181,8 @@ ol.steps{margin:0;padding-left:22px;font-size:17px;line-height:1.6;display:flex;
 .mapdlg{border:0;border-radius:14px;padding:0;width:min(1500px,96vw);max-height:96vh;overflow:auto}
 .mapdlg::backdrop{background:rgba(25,25,25,.7)}
 .mapdlg .dclose{position:absolute;top:12px;right:12px}
-@media (max-width:700px){.hero h1{font-size:40px}.hero{height:560px}h2.big{font-size:32px}.wrap{padding:56px 22px}header.site{padding:14px 20px}.figs .g>div+div{border-left:0;margin-top:24px}}
-`;
+@media (max-width:700px){.hero h1{font-size:40px}.hero{min-height:560px!important}.hero.sm{min-height:380px!important}.hero .over{padding-top:110px;padding-bottom:40px}.hero.sm .eye{font-size:12px;letter-spacing:1.5px}h2.big{font-size:32px}.wrap{padding:56px 22px}header.site{padding:14px 20px}.figs .g>div+div{border-left:0;margin-top:24px}}
+${MORE_CSS}`;
 
 const EDIT_CSS = `
 [data-field]{cursor:text;border-radius:3px}
@@ -257,7 +262,8 @@ function editScript() {
   });
   function choose(key){var m={r2_key:key};picker.style.display='none';target.style.backgroundImage='url(/media/'+encodeURI(m.r2_key)+')';target.classList.add('has-img');
             if(target.dataset.rec){var p=target.dataset.rec.split(':');fetch('/api/admin/recphoto',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({table:p[0],id:Number(p[1]),key:m.r2_key})}).then(function(r){if(!r.ok)throw new Error();say('Photo saved. It shows on the website straight away');}).catch(function(){say('Could not save, try again');});}
-            else save(target.dataset.block,{field:target.dataset.photo,value:m.r2_key,raw:true});}
+            else save(target.dataset.block,{field:target.dataset.photo,value:m.r2_key,raw:true}).then(function(){if(target.closest('.gal'))location.reload();});}
+  document.querySelectorAll('[data-clear]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();var p=b.dataset.clear.split(':');save(p[0],{field:p[1],value:''}).then(function(){location.reload();});});});
   var pfile=document.getElementById('pfile'),pmsg=document.getElementById('pupmsg');
   pfile.addEventListener('change',function(){var files=[].slice.call(pfile.files);pfile.value='';if(!files.length||!target)return;
     var folder={rooms:'rooms',spaces:'spaces'}[(target.dataset.rec||'').split(':')[0]]||'other',got=[],chain=Promise.resolve();
@@ -273,14 +279,28 @@ function photoBase(block, d, field, labelField, cls, extra, media, used, edit) {
   let key = d[field];
   let auto = false;
   if (!key && media) {
-    const m = pickBest(media, d[field + '_tags'], used);
+    // Never guess at a face: on About, a person only gets a photo Jordan has picked for them.
+    const m = block.kind === 'team' ? null : pickBest(media, d[field + '_tags'], used) || (!edit && pickBest(media, d[field + '_tags']));
     if (m) { key = m.r2_key; auto = true; }
   }
+  // A page never opens on an empty box: with nothing chosen or tagged, visitors get a picture of the land.
+  if (!key && !edit && ['hero', 'page_hero'].includes(block.kind) && used) key = ['site/mountain-at-sunset.jpg', 'site/house.jpg', 'site/drive.jpg'].find((k) => !used.has(k)) || '';
   if (key && used) used.add(key);
   const style = key ? `background-image:url('/media/${encodeURI(key)}');` : '';
   const tagsAttr = d[field + '_tags'] ? ` data-tags="${esc(d[field + '_tags'])}"` : '';
   const hint = edit && auto ? `<span class="autotag">Suggested by tags: ${esc(d[field + '_tags'])}. Click to choose.</span>` : (edit && !key && d[field + '_tags'] ? `<span class="autotag">Wants a photo tagged: ${esc(d[field + '_tags'])}</span>` : '');
-  return { open: `<div class="photo ${cls || ''} ${key ? 'has-img' : ''}" style="${style}${extra || ''}" data-block="${block.id}" data-photo="${field}"${tagsAttr}>${hint}`, label: `<span class="ph-label">${esc(d[labelField] || 'Photo')}</span>` };
+  return { has: !!key, open: `<div class="photo ${cls || ''} ${key ? 'has-img' : ''}" style="${style}${extra || ''}" data-block="${block.id}" data-photo="${field}"${tagsAttr}>${hint}`, label: edit ? `<span class="ph-label">${esc(d[labelField] || 'Photo')}</span>` : '' };
+}
+
+// Notes to ourselves in [square brackets] never reach visitors. The sentence holding one goes, and a line left with nothing in it goes too.
+export function tidy(v) {
+  const t = String(v ?? '');
+  if (!/\[[^\]]*\]/.test(t)) return t;
+  return t.split('\n').map((line) => {
+    if (!/\[[^\]]*\]/.test(line)) return line;
+    const notes = [], masked = line.replace(/\[[^\]]*\]/g, (m) => `[${notes.push(m) - 1}]`);
+    return masked.split(/(?<=[.!?])\s+/).filter((x) => !/\[\d+\]/.test(x)).join(' ').trim() || null;
+  }).filter((x) => x !== null).join('\n');
 }
 
 function makeT(block, d, lang, edit) {
@@ -290,6 +310,7 @@ function makeT(block, d, lang, edit) {
     if (field === 'eyebrow') {
       // The small red label shows in both languages, whichever is selected; the selected one comes first.
       const en = d.eyebrow_en || '', sp = d.eyebrow_es || '';
+      if (!edit && !en && !sp) return '';
       const span = (k, v, extra) => `<span${k === 'eyebrow_es' ? ' lang="es"' : ''}${edit ? ` data-block="${block.id}" data-field="${k}"` : ''}${extra || ''}>${esc(v)}</span>`;
       const parts = [span('eyebrow_en', en)];
       if (edit && en) parts.push(span('eyebrow_es', sp || 'Español', sp ? '' : ' data-missing="1"'));
@@ -307,6 +328,7 @@ function makeT(block, d, lang, edit) {
     } else {
       shown = d[field] ?? '';
     }
+    if (!edit) { shown = tidy(shown); if (!shown && (tag === 'p' || tag === 'h2')) return ''; }
     const miss = (isMissing && edit) ? ' data-missing="1"' : '';
     const ed = edit ? ` data-block="${block.id}" data-field="${key}"${multi ? ' data-multi="1"' : ''}` : '';
     return `<${tag}${attrs ? ' ' + attrs : ''}${miss}${ed}>${esc(shown)}</${tag}>`;
@@ -319,7 +341,7 @@ const ACTS_JS = `<script>document.querySelectorAll('.afilter').forEach(function(
 document.querySelectorAll('[data-dlg]').forEach(function(b){b.addEventListener('click',function(){var d=document.getElementById(b.dataset.dlg);if(d&&d.showModal)d.showModal();});});
 document.querySelectorAll('.actdlg').forEach(function(d){d.addEventListener('click',function(e){if(e.target===d)d.close();});d.querySelector('.dclose').addEventListener('click',function(){d.close();});d.querySelectorAll('.dthumbs button').forEach(function(t){t.addEventListener('click',function(){var m=d.querySelector('.dmain');m.style.backgroundImage='url('+t.dataset.src+')';m.classList.add('has-img');});});});</script>`;
 
-const ENQ_JS = `<script>(function(){var f=document.querySelector('form[data-enquiry]');if(!f)return;var about=new URLSearchParams(location.search).get('about');if(about){var m=f.querySelector('textarea');m.value='About: '+about+'\\n\\n';var t=f.querySelector('select');[].forEach.call(t.options,function(o,i){if(i===4)t.selectedIndex=4;});}
+const ENQ_JS = `<script>(function(){var f=document.querySelector('form[data-enquiry]');if(!f)return;var qs=new URLSearchParams(location.search),about=qs.get('about'),want=['stay','retreat','event','rent','activity','help'].indexOf(qs.get('topic'));if(want>=0)f.querySelector('select').selectedIndex=want;['dates','people'].forEach(function(k){if(qs.get(k))f.elements[k].value=qs.get(k).slice(0,80);});if(about){var m=f.querySelector('textarea');m.value='About: '+about+'\\n\\n';var t=f.querySelector('select');if(want<0)t.selectedIndex=4;}
 f.addEventListener('submit',function(e){e.preventDefault();var d=new FormData(f),msg=f.querySelector('.fmsg');msg.textContent='...';var body={};d.forEach(function(v,k){body[k]=v;});body.lang=document.documentElement.lang;if(window.fllTag)window.fllTag(body);fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){if(j.ok){f.innerHTML='<b class="serif ftitle" style="padding-right:0">'+j.title+'</b><p style="font-size:17px;line-height:1.6;margin:0">'+j.message+'</p><span class="fz" aria-hidden="true"><i></i><i></i></span>';}else{msg.textContent=j.error;}}).catch(function(){msg.textContent='Something went wrong. Please email info@fincalalola.com';});});})();</script>`;
 
 // Keeps a campaign link's tag while someone moves round the site, so their enquiry can be counted.
@@ -338,6 +360,12 @@ topic:'Event: '+d.get('kind'),message:(d.get('exclusive')?'Interested in hiring 
 fetch('/api/enquiry',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){if(j.ok){f.innerHTML='<b class="serif ftitle">'+j.title+'</b><p>'+j.message+'</p>';}else{msg.textContent=j.error||'Something went wrong.';}}).catch(function(){msg.textContent='Something went wrong. Please try again.';});});});})();</script>`;
 
 const MENU = [['Retreats', '/retreats'], ['Events', '/events'], ['Stay', '/stay'], ['About', '/about'], ['Contact', '/contact']];
+const SUB = {
+  '/retreats': [['Retreats at Finca La Lola', '/retreats-here', 'Retiros en Finca La Lola'], ['Run your retreat here', '/host', 'Organiza tu retiro aquí']],
+  '/events': [['The Cosmic Dance', '/cosmic-dance', 'The Cosmic Dance'], ['Spring Saturdays', '/spring-saturdays', 'Sábados de primavera'], ['Run your event here', '/run-your-event', 'Organiza tu evento']],
+  '/stay': [['Holistic Holidays', '/holistic-holidays', 'Holistic Holidays'], ['Rooms and tents', '/rooms', 'Habitaciones y tiendas'], ['Rent the Finca', '/rent', 'Alquila la finca']],
+  '/about': [['The Finca', '/the-finca', 'La finca'], ['Getting here', '/getting-here', 'Cómo llegar'], ['Projects', '/projects', 'Proyectos']],
+};
 const MENU_ES = { Retreats: 'Retiros', Events: 'Eventos', Stay: 'Alójate', About: 'Sobre nosotros', Contact: 'Contacto' };
 
 const MAP_ALT = 'Illustrated map of Andalucía with drive times from Finca La Lola: Antequera 15 minutes, Málaga 45 minutes, Granada 45 minutes, Córdoba 1 hour, Ronda 1 hour, Marbella 1 hour, Seville 2 hours.';
@@ -352,16 +380,26 @@ const SMALL = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 
 const tc = (s) => String(s || '').split(' ').map((w, i) => (i > 0 && SMALL.has(w.toLowerCase().replace(/[(),:]/g, ''))) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 const eur = (n) => Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
-function fmtDates(e) { return e.date_note || e.starts_on || ''; }
+const MONTHS = { en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] };
+// An event in a series shows only its month until its status is Confirmed. The exact date we're aiming for stays in La Casera.
+export function fmtDates(e, es) {
+  if (e.series && e.status !== 'confirmed' && e.starts_on) { const [y, m] = e.starts_on.split('-'); return es ? `${cap1(MONTHS.es[m - 1])} de ${y}` : `${MONTHS.en[m - 1]} ${y}`; }
+  return e.date_note || e.starts_on || '';
+}
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const slugOf = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Where an event's card goes: its own page, or its ticket or booking page. With neither, it isn't a link.
+const eventHref = (e) => (e.page_slug ? '/' + e.page_slug : /^https:\/\//.test(e.ticket_url || '') ? e.ticket_url : '');
+const openTag = (cls, href, more = '') => (href ? `<a class="${cls}"${more} href="${esc(href)}"${/^https:/.test(href) ? ' target="_blank" rel="noopener"' : ''}>` : `<div class="${cls}"${more}>`);
+const closeTag = (href) => (href ? '</a>' : '</div>');
 
 export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit = false, liveView = false } = {}) {
   const page = await env.DB.prepare('SELECT * FROM pages WHERE slug = ?').bind(slug).first();
   if (!page) return null;
   const col = mode === 'draft' ? 'draft_json' : 'live_json';
   const { results: blocks } = await env.DB.prepare(`SELECT id, kind, sort, is_hidden, ${col} AS data FROM blocks WHERE page_slug = ? ORDER BY sort`).bind(slug).all();
-  const { results: events } = await env.DB.prepare("SELECT * FROM events WHERE is_public = 1 AND COALESCE(status,'') NOT IN (" + OFF_SITE_SQL + ") AND COALESCE(kind,'') <> 'holistic_holiday' ORDER BY COALESCE(starts_on,'9999') LIMIT 4").all();
   const es = lang === 'es';
-  const media = await allMedia(env);
+  const media = await allMedia(env), captions = new Map(media.map((m) => [m.r2_key, m.caption_en || '']));
   const used = new Set();
   const photo = (block, d, field, labelField, cls, extra) => photoBase(block, d, field, labelField, cls, extra, media, used, edit);
   // In Edit mode, photos that come from Rooms, Spaces, Activities or Events can be changed by clicking them; the choice is saved on that record.
@@ -369,6 +407,10 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   const kinds = new Set(blocks.map((b) => b.kind));
   const spaces = kinds.has('spaces') ? (await env.DB.prepare("SELECT * FROM spaces WHERE is_public = 1 AND COALESCE(kind,'practice') <> 'project' ORDER BY sort, id").all()).results : [];
   const { results: allEvents } = await env.DB.prepare('SELECT * FROM events WHERE is_public = 1 OR status = \'past\' ORDER BY COALESCE(starts_on,\'9999\')').all();
+  const today = new Date().toISOString().slice(0, 10);
+  const coming = allEvents.filter((e) => e.is_public && !offSite(e) && e.status !== 'cancelled' && e.kind !== 'holistic_holiday' && (e.ends_on || e.starts_on || '9999') >= today);
+  const pageSlugs = new Set((await env.DB.prepare('SELECT slug FROM pages').all()).results.map((p) => p.slug));
+  const seriesPage = (name) => { const x = slugOf(name); return x && pageSlugs.has(x) && x !== slug ? '/' + x : ''; };
   let acts = [], actPhotos = {};
   if (kinds.has('activities')) {
     acts = (await env.DB.prepare("SELECT * FROM activities WHERE is_public = 1 ORDER BY CASE kind WHEN 'workshop' THEN 0 WHEN 'treatment' THEN 1 WHEN 'city' THEN 2 WHEN 'trip' THEN 3 ELSE 4 END, sort, id").all()).results;
@@ -383,7 +425,7 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
   }
   const fact = (k) => { const f = facts[k]; if (!f || !f.is_public) return ''; return (es && f.value_es) ? f.value_es : (f.value_en || ''); };
   const links = { '/retreats-here': '/retreats-here', '/host': '/host', '/stay': '/stay', '/rooms': '/rooms', '/holistic-holidays': '/holistic-holidays', '/rent': '/rent', '/retreats': '/retreats', '/events': '/events', '/contact': '/contact' };
-  const link = (v) => links[v] || (/^\/[a-z0-9-]*$/.test(String(v || '')) ? v : '/contact');
+  const link = (v) => links[v] || (/^\/[a-z0-9-]*(\?topic=[a-z]+)?$/.test(String(v || '')) ? v : '/contact');
   let body = '';
   // Testimonials chosen for this page take the place of a typed-in quote. A page without one gets them before its last call to action.
   const tms = await testimonialsFor(env, slug, es, media);
@@ -395,17 +437,34 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     if (b === spot && b.kind !== 'past') { body += testimonialsHtml(tms, es, edit); if (b.kind === 'quote') continue; }
     const d = b.data ? JSON.parse(b.data) : {};
     const T = makeT(b, d, lang, edit);
-    if (b.kind === 'hero') {
-      const p = photo(b, d, 'photo', 'photo_label');
-      body += `<section class="hero">${p.open}${p.label}</div><div class="over" style="pointer-events:none">${T('h1', 'title', 'class="serif" style="pointer-events:auto"')}${T('p', 'sub', 'style="pointer-events:auto"')}<div style="display:flex;flex-wrap:wrap;gap:12px;pointer-events:auto"><a class="btn" href="/events">${T('span', 'btn1')}</a><a class="btn2" href="/retreats">${T('span', 'btn2')}</a></div></div></section><div class="band1"></div><div class="band2"></div>`;
+    if (MORE[b.kind]) {
+      body += MORE[b.kind]({ b, d, T, photo, es, edit, link, captions });
+    } else if (b.kind === 'hero') {
+      const p = photo(b, d, 'photo', 'photo_label'), film = vimeoId(d.film);
+      body += `<section class="hero">${p.open}${p.label}${film && !edit ? `<div class="film" data-film="${film}"></div>` : ''}</div><div class="over" style="pointer-events:none">${T('h1', 'title', 'class="serif" style="pointer-events:auto"')}${T('p', 'sub', 'style="pointer-events:auto"')}<div style="display:flex;flex-wrap:wrap;gap:12px;pointer-events:auto"><a class="btn" href="${esc(link(d.link1 || '/events'))}">${T('span', 'btn1')}</a><a class="btn2" href="${esc(link(d.link2 || '/retreats'))}">${T('span', 'btn2')}</a></div>${edit ? `<p style="font-size:13px;margin:16px 0 0;pointer-events:auto">Film on larger screens (Vimeo link, or empty for none): ${T('span', 'film', 'style="background:rgba(25,25,25,.6);padding:3px 8px;display:inline-block;min-width:120px"')}</p>` : ''}</div></section><div class="band1"></div><div class="band2"></div>`;
     } else if (b.kind === 'intro') {
       body += `<section class="wrap" style="padding-bottom:32px;text-align:center">${T('p', 'eyebrow', 'class="eye" style="margin-bottom:12px"')}${T('h2', 'title', 'class="serif big"')}</section>`;
     } else if (b.kind === 'doors') {
       const links = ['/retreats', '/events', '/stay'];
       body += `<section class="wrap" style="padding-top:16px"><div class="doors">${[1, 2, 3].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/5;'); return `<a href="${links[i - 1]}" style="text-decoration:none;color:inherit;display:block">${p.open}${p.label}</div>${T('h3', 't' + i, 'class="serif"')}${T('p', 'x' + i)}</a>`; }).join('')}</div></section>`;
     } else if (b.kind === 'events') {
-      const evs = d.kind ? allEvents.filter((e) => e.is_public && d.kind.split(',').includes(e.kind) && !offSite(e)) : events;
-      body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">${T('h2', 'title', 'class="serif big"')}<a href="/events" style="font-weight:600">${T('span', 'link')}</a></div>${d.intro_en ? T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:760px"') : ''}<div class="cards">${evs.map((e) => `<a class="card" href="${e.page_slug ? '/' + esc(e.page_slug) : '/events'}"><small>${esc(fmtDates(e))}</small><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(es && e.summary_es ? e.summary_es : (e.summary_en || ''))}</span></a>`).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These cards come from Events in the dashboard. Change dates and wording there.</p>' : ''}</div></section>`;
+      // Confirmed ones first, then by date. A whole series can show as one card that leads to its own page.
+      const mine = coming.filter((e) => !d.kind || d.kind.split(',').includes(e.kind)).sort((x, y) => (y.status === 'confirmed') - (x.status === 'confirmed'));
+      const cards = [], seen = new Set();
+      mine.forEach((e) => {
+        const to = d.series_card === '1' && seriesPage(e.series);
+        if (!to) return cards.push({ when: fmtDates(e, es), name: es && e.title_es ? e.title_es : e.title_en, text: es && e.summary_es ? e.summary_es : e.summary_en, href: eventHref(e), photo: e.photo || (pickBest(media, String(e.title_en).toLowerCase(), used) || {}).r2_key, rec: recAttr('events', e.id, String(e.title_en).toLowerCase()) });
+        if (seen.has(e.series)) return undefined;
+        seen.add(e.series);
+        const all = mine.filter((x) => x.series === e.series && x.starts_on), ms = [...new Set(all.map((x) => x.starts_on.slice(0, 7)))], M = MONTHS[es ? 'es' : 'en'], name = (m) => M[Number(m.slice(5)) - 1];
+        const y = ms.length ? ms[ms.length - 1].slice(0, 4) : '', w = ms.map(name), withPhoto = all.find((x) => x.photo);
+        return cards.push({ when: w.length ? `${cap1(w.length > 1 ? w[0] + (es ? ' y ' : ' and ') + w[w.length - 1] : w[0])} ${es ? 'de ' : ''}${y}` : '', name: es && d.series_name_es ? d.series_name_es : e.series, text: (es && d.series_text_es) || d.series_text_en || '', href: to, photo: d.series_photo || (withPhoto && withPhoto.photo), rec: '' });
+      });
+      if (!d.kind) cards.splice(4);
+      const own = d.own_title_en ? `<a class="card ecard own" href="${esc(link(d.own_link))}">${d.own_photo ? `<div class="ei" style="background-image:url('${esc(src(d.own_photo))}')"></div>` : ''}<div class="et">${T('b', 'own_title')}${T('span', 'own_text')}<em>${T('span', 'own_btn')} →</em></div></a>` : '';
+      cards.forEach((c) => { if (c.photo) used.add(c.photo); });
+      const pics = cards.some((c) => c.photo);
+      body += `<section${d.bg === 'none' ? '' : ' style="background:#F5EEDB"'}><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">${T('h2', 'title', 'class="serif big"')}${d.link_en ? `<a href="${esc(link(d.link_to || '/events'))}" style="font-weight:600">${T('span', 'link')}</a>` : ''}</div>${d.intro_en ? T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:760px"') : ''}<div class="cards"${cards.length + (own ? 1 : 0) < 3 ? ` style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))${cards.length + (own ? 1 : 0) === 1 ? ';max-width:560px' : ''}"` : ''}>${cards.map((c) => `${openTag('card ecard', c.href)}${pics ? `<div class="ei"${c.photo ? ` style="background-image:url('${esc(src(c.photo))}')"` : ''}${c.rec}></div>` : ''}<div class="et"><small>${esc(c.when)}</small><b>${esc(c.name)}</b><span>${esc(tidy(c.text))}</span>${c.href ? `<em>${es ? 'Más información' : 'Find out more'} →</em>` : ''}</div>${closeTag(c.href)}`).join('')}${own}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These cards come from Events in La Casera. Change dates and wording there.</p>' : ''}</div></section>`;
     } else if (b.kind === 'day') {
       const p = photo(b, d, 'photo', 'photo_label', '', 'aspect-ratio:4/5;');
       body += `<section class="wrap split">${p.open}${p.label}</div><div style="display:flex;flex-direction:column;gap:18px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('div', 'rows', 'class="rows"', true)}<a class="btn" href="/stay" style="align-self:flex-start">${T('span', 'btn')}</a></div></section>`;
@@ -415,21 +474,21 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       body += `<section class="quote">${T('p', 'quote')}${T('div', 'who', 'style="font-size:15px;color:#4a4a42;margin-top:16px"')}</section>`;
     } else if (b.kind === 'cta') {
       const p = photo(b, d, 'photo', 'photo_label');
-      body += `<section class="cta"><div class="split"><div class="txt">${T('p', 'eyebrow', 'class="eye" style="color:#191919"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.55;margin:0"')}<a class="btn" href="/retreats" style="align-self:flex-start">${T('span', 'btn')}</a></div>${p.open}${p.label}</div></div></section>`;
+      body += `<section class="cta"><div class="split"><div class="txt">${T('p', 'eyebrow', 'class="eye" style="color:#191919"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.55;margin:0"')}<a class="btn" href="${esc(link(d.link || '/host'))}" style="align-self:flex-start">${T('span', 'btn')}</a></div>${p.open}${p.label}</div></div></section>`;
     } else if (b.kind === 'spaces') {
       const list = spaces.filter((x) => !d.only || d.only.split(',').includes(x.kind || 'practice'));
       body += `<section${d.bg === 'white' ? ' style="background:#F5EEDB"' : ''}><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="${d.style === 'feature' ? 'fspaces' : 'spaces'}">${list.map((x) => {
         let ph = x.photo;
-        if (!ph) { const tag = String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim(); const m = pickBest(media, tag, used); if (m) { ph = m.r2_key; used.add(ph); } }
+        if (!ph) { const tag = String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim(); const m = pickBest(media, tag, used); if (m) { ph = m.r2_key; used.add(ph); } else if (!edit) ph = (pickBest(media, tag) || {}).r2_key; }
         const facts2 = [x.size, x.capacity ? (es ? 'Hasta ' + x.capacity + ' personas' : 'Up to ' + x.capacity + ' people') : ''].filter(Boolean).join(' · ');
         const name = String(es && x.name_es ? x.name_es : x.name_en).replace(/\s*\(.*\)\s*/g, ' ').trim();
         const tag = es && x.tagline_es ? x.tagline_es : x.tagline_en;
         const desc = es && x.description_es ? x.description_es : x.description_en;
         if (d.style === 'feature') {
           const chips = [x.capacity ? (es ? 'Hasta ' + x.capacity + ' personas' : 'Up to ' + x.capacity + ' people') : '', x.size].filter(Boolean).map((c) => `<span class="chip">${esc(c)}</span>`).join('');
-          return `<article class="fspace"><div class="photo ${ph ? 'has-img' : ''}" style="${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"${recAttr('spaces', x.id, String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim())}><span class="ph-label">${esc(name)}</span></div><div class="ft"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${desc ? `<span>${esc(desc)}</span>` : ''}<div class="chips">${chips}</div></div></article>`;
+          return `<article class="fspace">${!ph && !edit ? '' : `<div class="photo ${ph ? 'has-img' : ''}" style="${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"${recAttr('spaces', x.id, String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim())}><span class="ph-label">${esc(name)}</span></div>`}<div class="ft"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${tidy(desc) ? `<span>${esc(tidy(desc))}</span>` : ''}<div class="chips">${chips}</div></div></article>`;
         }
-        return `<article class="space"><div class="photo ${ph ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"${recAttr('spaces', x.id, String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim())}><span class="ph-label">${esc(name)}</span></div><div class="st"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${facts2 ? `<small>${esc(facts2)}</small>` : ''}${desc ? `<span>${esc(desc)}</span>` : ''}</div></article>`;
+        return `<article class="space">${!ph && !edit ? '' : `<div class="photo ${ph ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${ph ? `background-image:url('/media/${encodeURI(ph)}')` : ''}"${recAttr('spaces', x.id, String(x.name_en || '').toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim())}><span class="ph-label">${esc(name)}</span></div>`}<div class="st"><b class="serif">${esc(name)}</b>${tag ? `<i>${esc(tag)}</i>` : ''}${facts2 ? `<small>${esc(facts2)}</small>` : ''}${tidy(desc) ? `<span>${esc(tidy(desc))}</span>` : ''}</div></article>`;
       }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Facilities in La Casera: names, headlines, descriptions, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
     } else if (b.kind === 'past') {
       const evs = allEvents.filter((e) => e.status === 'past' && (!d.kind || d.kind.split(',').includes(e.kind)));
@@ -438,19 +497,20 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
     } else if (b.kind === 'options') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="opts">${[1, 2, 3].map((i) => { const f = d['f' + i] ? fact(d['f' + i]) : ''; return `<div class="opt opt${i}">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}<strong>${esc(f || (es ? 'Precio a consultar' : 'Ask us for a price'))}</strong></div>`; }).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">Prices come from House info (Prices). Empty ones show "Ask us for a price".</p>' : ''}</section>`;
     } else if (b.kind === 'steps') {
-      const rows = String((es && d.rows_es) ? d.rows_es : (d.rows_en || '')).split('\n').filter(Boolean);
+      const rows = (edit ? String : tidy)((es && d.rows_es) ? d.rows_es : (d.rows_en || '')).split('\n').filter(Boolean);
       body += `<section${d.bg === 'white' ? ' style="background:#F5EEDB"' : ''}><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div>${edit ? T('div', 'rows', 'class="steps" style="white-space:pre-line;line-height:2;font-size:17px"', true) : `<ol class="steps">${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>`}</div></div></section>`;
     } else if (b.kind === 'contact_cta') {
       body += `<section class="friends"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}</div><div><a class="btn" href="/contact" style="font-weight:700">${T('span', 'btn')}</a></div></div></section>`;
     } else if (b.kind === 'points') {
-      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="points${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).length === 4 ? ' four' : ''}">${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}</div>`).join('')}</div></section>`;
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="points${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).length === 4 ? ' four' : ''}">${[1, 2, 3, 4, 5, 6].filter((i) => d['t' + i + '_en']).map((i) => `<div class="pt">${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}${d['l' + i] ? `<a href="${esc(link(d['l' + i]))}" style="font-weight:700;margin-top:auto">${es ? 'Más información' : 'Find out more'} →</a>` : ''}</div>`).join('')}</div></section>`;
     } else if (b.kind === 'values') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:32px"><div style="text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0;max-width:680px"')}</div><div class="vals">${[1, 2, 3, 4, 5, 6].map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:4/3;'); return `<div class="val">${p.open}${p.label}</div>${T('h3', 'v' + i, 'class="serif"')}${T('p', 'x' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'page_hero') {
       const p = photo(b, d, 'photo', 'photo_label');
-      body += `<section class="hero" style="height:440px">${p.open}${p.label}</div><div class="over" style="pointer-events:none;padding-bottom:52px">${T('p', 'eyebrow', 'class="eye" style="color:#F1DDA9;pointer-events:auto;margin-bottom:10px"')}${T('h1', 'title', 'class="serif" style="pointer-events:auto"')}${T('p', 'sub', 'style="pointer-events:auto;margin-bottom:0"')}</div></section><div class="band1"></div><div class="band2"></div>`;
+      body += `<section class="hero sm" style="min-height:${d.btn_en ? 500 : 440}px">${p.open}${p.label}</div><div class="over" style="pointer-events:none;padding-bottom:52px">${T('p', 'eyebrow', 'class="eye" style="color:#F1DDA9;pointer-events:auto;margin-bottom:10px"')}${T('h1', 'title', 'class="serif" style="pointer-events:auto"')}${T('p', 'sub', 'style="pointer-events:auto;margin-bottom:0"')}${d.btn_en ? `<a class="btn" href="${esc(link(d.link))}" style="pointer-events:auto;margin-top:22px">${T('span', 'btn')}</a>` : ''}</div></section><div class="band1"></div><div class="band2"></div>`;
     } else if (b.kind === 'booking') {
-      body += `<section id="book" style="max-width:1200px;margin:0 auto;padding:36px 40px 0"><form class="booking" onsubmit="return false"><label>${es ? 'Llegada' : 'Arrive'}<input type="date"></label><label>${es ? 'Salida' : 'Leave'}<input type="date"></label><label>${es ? 'Personas' : 'Guests'}<input type="number" min="1" value="2"></label><button class="btn" type="submit" style="border:0;font:inherit;font-weight:600;cursor:pointer">${es ? 'Ver disponibilidad' : 'Check availability'}</button>${T('span', 'note', 'class="bnote"')}</form></section>`;
+      // Until Beds24 is connected this only starts a message to us, with the dates filled in.
+      body += `<section id="book" style="max-width:1200px;margin:0 auto;padding:36px 40px 0"><form class="booking" data-ask="${slug === 'rent' ? 'rent' : 'stay'}" onsubmit="return false"><label>${es ? 'Llegada' : 'Arrive'}<input type="date" name="from"></label><label>${es ? 'Salida' : 'Leave'}<input type="date" name="to"></label><label>${es ? 'Personas' : 'Guests'}<input type="number" name="people" min="1" value="2"></label><button class="btn" type="submit" style="border:0;font:inherit;font-weight:600;cursor:pointer">${es ? 'Pregunta por estas fechas' : 'Ask about these dates'}</button>${T('span', 'note', 'class="bnote"')}</form></section>${edit ? '' : `<script>document.querySelector('form[data-ask]').addEventListener('submit',function(e){e.preventDefault();var f=e.target,d=function(v){return v?v.split('-').reverse().join('/'):''},w=[d(f.from.value),d(f.to.value)].filter(Boolean).join(' ${es ? 'a' : 'to'} ');location.href=(location.pathname.indexOf('/live/')===0?'/live':location.pathname.indexOf('/preview/')===0?'/preview':'')+'/contact?topic='+f.dataset.ask+(w?'&dates='+encodeURIComponent(w):'')+'&people='+encodeURIComponent(f.people.value||'')})</script>`}`;
     } else if (b.kind === 'tiles') {
       body += `<section class="wrap"><div class="tiles">${[1, 2, 3].map((i) => { if (!d['t' + i + '_en'] && !d['t' + i]) return ''; const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:3/2;border-radius:0;'); const bg = i === 1 ? '#F0A33A' : (i === 3 ? '#A73E46' : '#FFFCF5'); const fg = i === 3 ? '#FBF8EF' : '#191919'; return `<a class="tile" href="${link(d['l' + i])}" style="background:${bg};color:${fg}">${p.open}${p.label}</div><div class="tt">${T('small', 'e' + i)}${T('b', 't' + i, 'class="serif"')}${T('span', 'x' + i)}<em>${es ? 'Ver más' : 'Read more'} →</em></div></a>`; }).join('')}</div></section>`;
     } else if (b.kind === 'text_photo') {
@@ -460,7 +520,9 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const txt = `<div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0;white-space:pre-line"', true)}${f ? `<p class="factline">${esc(f)}</p>` : ''}${d.btn_en ? `<a class="btn" href="${link(d.link)}" style="align-self:flex-start">${T('span', 'btn')}</a>` : ''}</div>`;
       body += `<section${d.bg ? ` style="background:${d.bg === 'white' ? '#F5EEDB' : '#F1DDA9'}"` : ''}><div class="wrap split">${flip ? txt + p.open + p.label + '</div>' : p.open + p.label + '</div>' + txt}</div></section>`;
     } else if (b.kind === 'rooms') {
-      const raw = d.only ? rooms.filter((r) => d.only.split(',').includes(r.kind)) : rooms;
+      const listed = d.only ? rooms.filter((r) => d.only.split(',').includes(r.kind)) : rooms;
+      // The price table on Host with Us shows rooms as groups use them: where "For groups" is filled in, it replaces the holiday beds and note.
+      const raw = d.style === 'table' ? listed.map((r) => (r.group_sleeps != null ? { ...r, sleeps: r.group_sleeps, beds: r.group_beds || r.beds, price_note: r.group_note || '' } : r)) : listed;
       // Rooms that are the same type, layout, bathroom and price show as one card ("4 like this").
       const BATH_ES = { 'en-suite': 'baño privado', shared: 'baño compartido', 'own toilet': 'aseo propio', 'shower block': 'duchas compartidas' };
       const groups = new Map();
@@ -491,10 +553,9 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       if (d.style === 'table') {
         // The shared-tent bed is a way of selling a tent, not extra beds, so it is left out of the totals.
         const counted = raw.filter((r) => ['room', 'apartment', 'bell_tent'].includes(r.kind) && !(r.kind === 'bell_tent' && Number(r.sleeps) === 1));
-        const beds = counted.reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
         const houseBeds = counted.filter((r) => r.kind !== 'bell_tent').reduce((n, r) => n + (Number(r.sleeps) || 0), 0);
         const label = (r) => r.count > 1 ? `${r.count} × ${r.name_en}` : r.name_en;
-        body += `<section style="background:#F5EEDB"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div><div><b class="serif">${beds}</b><span>${es ? 'en total, con tiendas' : 'in total, with tents'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Noche' : 'Night'}</span><span>${es ? 'Semana' : 'Week'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom || r.price_note ? `<small>${esc([r.beds, r.bathroom, r.price_note].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(eur(r.price_night)) : ''}</span><span>${r.price_week ? '€' + esc(eur(r.price_week)) : ''}</span></div>`).join('')}</div></div></section>`;
+        body += `<section style="background:#F5EEDB"><div class="wrap split" style="align-items:start"><div style="display:flex;flex-direction:column;gap:16px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.6;margin:0"')}<div class="bigfigs"><div><b class="serif">${houseBeds}</b><span>${es ? 'camas en la casa' : 'beds in the house'}</span></div></div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}</div><div class="rtable"><div class="rhead"><span>${es ? 'Alojamiento' : 'Sleeping'}</span><span>${es ? 'Personas' : 'Sleeps'}</span><span>${es ? 'Noche' : 'Night'}</span><span>${es ? 'Semana' : 'Week'}</span></div>${list.map((r) => `<div class="rrow"><span><b>${esc(label(r))}</b>${r.beds || r.bathroom || r.price_note ? `<small>${esc([r.beds, r.bathroom, r.price_note].filter(Boolean).join(' · '))}</small>` : ''}</span><span>${esc(r.count > 1 ? r.count * (Number(r.sleeps) || 0) : (r.sleeps || ''))}</span><span>${r.price_night ? '€' + esc(eur(r.price_night)) : ''}</span><span>${r.price_week ? '€' + esc(eur(r.price_week)) : ''}</span></div>`).join('')}</div></div></section>`;
         continue;
       }
       body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="rooms">${list.map((r) => { const img = r.photo ? `background-image:url('/media/${encodeURI(r.photo)}')` : ''; const meta = [r.beds, r.bathroom, r.sleeps ? (es ? 'Hasta ' + r.sleeps + (r.sleeps > 1 ? ' personas' : ' persona') : 'Sleeps ' + r.sleeps) : '', r.count > 1 ? (es ? r.count + ' como esta' : r.count + ' like this') : ''].filter(Boolean).join(' · '); return `<div class="room"><div class="photo ${r.photo ? 'has-img' : ''}" style="aspect-ratio:3/2;border-radius:0;${img}"${recAttr('rooms', r.id, 'bell tent, rooms')}><span class="ph-label">${esc(r.name_en)}</span></div><div class="rt"><b>${esc(es && r.name_es ? r.name_es : r.name_en)}</b><small>${esc(meta)}</small>${r.description_en ? `<span>${esc(es && r.description_es ? r.description_es : r.description_en)}</span>` : ''}${r.price_night ? `<strong>€${esc(eur(r.price_night))}<i> ${es ? 'por noche' : 'a night'}</i></strong>` : ''}${r.price_week ? `<span class="wk">€${esc(eur(r.price_week))} ${es ? 'por semana' : 'a week'}${r.price_2weeks ? ` · €${esc(eur(r.price_2weeks))} ${es ? 'por dos semanas' : 'for two weeks'}` : ''}</span>` : ''}${r.price_note ? `<span class="wk">${esc(r.price_note)}</span>` : ''}</div></div>`; }).join('')}</div>${T('p', 'note', 'style="font-size:14px;color:#4a4a42;margin:0"')}${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Rooms in La Casera: names, prices, photos and the "Show on the website" switch.</p>' : ''}</div></section>`;
@@ -506,27 +567,27 @@ export async function renderPage(env, slug, { mode = 'live', lang = 'en', edit =
       const rowsHtml = keys.map((k) => { const f = facts[k]; const v = fact(k); if (!f || !v) return ''; return `<div class="frow"><b>${esc(f.label)}</b><span>${esc(v)}</span></div>`; }).join('');
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:20px;padding-top:56px">${T('h2', 'title', 'class="serif big"')}<div class="flist">${rowsHtml}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These lines come from House info in the dashboard.</p>' : ''}</section>`;
     } else if (b.kind === 'series') {
-      const evs = allEvents.filter((e) => e.is_public && e.series === d.series && !offSite(e));
-      body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="carnav" aria-hidden="false"><button type="button" data-car="-1" aria-label="${es ? 'Anterior' : 'Previous'}">‹</button><button type="button" data-car="1" aria-label="${es ? 'Siguiente' : 'Next'}">›</button></div><div class="series car" tabindex="0" aria-label="${esc(d.series || '')}">${evs.map((e, i) => { const m = e.photo ? { r2_key: e.photo } : pickBest(media, String(e.title_en || '').toLowerCase() + ', ' + (d.tags || ''), used); if (m) used.add(m.r2_key); return `<article class="sev"><div class="photo ${m ? 'has-img' : ''}" style="aspect-ratio:1/1;border-radius:0;${m ? `background-image:url('/media/${encodeURI(m.r2_key)}')` : ''}"${recAttr('events', e.id, String(e.title_en || '').toLowerCase())}><span class="ph-label">${esc(e.title_en)}</span><span class="snum serif">${i + 1}</span></div><div class="st"><small>${esc(e.date_note || e.starts_on || '')}</small><b class="serif">${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(es && e.summary_es ? e.summary_es : (e.summary_en || ''))}</span><em>${esc(e.price_note || '')}</em>${e.page_slug ? `<a class="smore" href="/${esc(e.page_slug)}">${es ? 'Más información' : 'Find out more'} →</a>` : ''}</div></article>`; }).join('')}${d.finale_en ? `<article class="sev finale"><div class="st"><small>${T('span', 'finale_date')}</small><b class="serif">${T('span', 'finale')}</b><span>${T('span', 'finale_text')}</span><a class="btn" href="/cosmic-dance" style="align-self:flex-start;margin-top:8px">${es ? 'Más información' : 'Find out more'}</a></div></article>` : ''}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Events in the dashboard: any public event with this series name.</p>' : ''}</div></section>`;
+      const evs = coming.filter((e) => e.series === d.series), whole = d.style !== 'grid' && seriesPage(d.series);
+      body += `<section style="background:#F5EEDB"><div class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}${whole ? `<a href="${esc(whole)}" style="font-weight:700">${es ? 'Ver la serie completa' : 'See the whole series'} →</a>` : ''}</div>${d.style === 'grid' ? '' : `<div class="carnav" aria-hidden="false"><button type="button" data-car="-1" aria-label="${es ? 'Anterior' : 'Previous'}">‹</button><button type="button" data-car="1" aria-label="${es ? 'Siguiente' : 'Next'}">›</button></div>`}<div class="series ${d.style === 'grid' ? 'grid' : 'car'}" tabindex="0" aria-label="${esc(d.series || '')}">${evs.map((e, i) => { const m = e.photo ? { r2_key: e.photo } : pickBest(media, String(e.title_en || '').toLowerCase() + ', ' + (d.tags || ''), used); if (m) used.add(m.r2_key); return `<article class="sev"><div class="photo ${m ? 'has-img' : ''}" style="aspect-ratio:1/1;border-radius:0;${m ? `background-image:url('/media/${encodeURI(m.r2_key)}')` : ''}"${recAttr('events', e.id, String(e.title_en || '').toLowerCase())}>${edit ? `<span class="ph-label">${esc(e.title_en)}</span>` : ''}<span class="snum serif">${i + 1}</span></div><div class="st"><small>${esc(fmtDates(e, es))}</small><b class="serif">${esc(es && e.title_es ? e.title_es : e.title_en)}</b><span>${esc(es && e.summary_es ? e.summary_es : (e.summary_en || ''))}</span><em>${esc(e.price_note || '')}</em>${e.page_slug ? `<a class="smore" href="/${esc(e.page_slug)}">${es ? 'Más información' : 'Find out more'} →</a>` : ''}</div></article>`; }).join('')}${d.finale_en ? `<article class="sev finale"><div class="st"><small>${T('span', 'finale_date')}</small><b class="serif">${T('span', 'finale')}</b><span>${T('span', 'finale_text')}</span><a class="btn" href="/cosmic-dance" style="align-self:flex-start;margin-top:8px">${es ? 'Más información' : 'Find out more'}</a></div></article>` : ''}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">These come from Events in the dashboard: any public event with this series name.</p>' : ''}</div></section>`;
       body += CAR_JS;
     } else if (b.kind === 'calendar') {
-      const evs = allEvents.filter((e) => e.is_public && !offSite(e) && e.kind !== 'holistic_holiday' && !(e.series && !e.starts_on));
+      const evs = coming.filter((e) => !(e.series && !e.starts_on));
       const KL = { festival: es ? 'Festival' : 'Festival', retreat: es ? 'Retiro' : 'Retreat', holistic_holiday: 'Holistic Holidays', day_event: es ? 'Día especial' : 'Day event', private: es ? 'Privado' : 'Private' };
       const MON = es ? ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       const groups = new Map();
       evs.forEach((e) => { const k = e.starts_on ? e.starts_on.slice(0, 7) : 'zzzz'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
       const keys = [...groups.keys()].sort();
-      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="afilter" role="group">${[['', es ? 'Todo' : 'Everything'], ...Object.entries(KL)].filter(([k]) => !k || evs.some((e) => e.kind === k)).map(([k, l], i) => `<button type="button" data-k="${k}"${i === 0 ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div><div class="cal">${keys.map((k) => `<div class="cmonth"><h3 class="serif">${k === 'zzzz' ? (es ? 'Fechas por confirmar' : 'Dates to come') : esc(MON[Number(k.slice(5, 7)) - 1] + ' ' + k.slice(0, 4))}</h3>${groups.get(k).map((e) => `<a class="crow act" data-kind="${esc(e.kind)}" href="${e.page_slug ? '/' + esc(e.page_slug) : '/events'}"><small>${esc(e.date_note || e.starts_on || '')}</small><span><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b>${e.summary_en ? `<i>${esc(es && e.summary_es ? e.summary_es : e.summary_en)}</i>` : ''}</span><em>${esc(KL[e.kind] || '')}</em></a>`).join('')}</div>`).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">The calendar comes from Events in the dashboard: public events, apart from ideas and those that are on hold or past.</p>' : ''}</section>`;
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}<div class="afilter" role="group">${[['', es ? 'Todo' : 'Everything'], ...Object.entries(KL)].filter(([k]) => !k || evs.some((e) => e.kind === k)).map(([k, l], i) => `<button type="button" data-k="${k}"${i === 0 ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div><div class="cal">${keys.map((k) => `<div class="cmonth"><h3 class="serif">${k === 'zzzz' ? (es ? 'Fechas por confirmar' : 'Dates to come') : esc(MON[Number(k.slice(5, 7)) - 1] + ' ' + k.slice(0, 4))}</h3>${groups.get(k).map((e) => { const h = eventHref(e); return `${openTag('crow act', h, ` data-kind="${esc(e.kind)}"`)}<small>${esc(fmtDates(e, es))}</small><span><b>${esc(es && e.title_es ? e.title_es : e.title_en)}</b>${e.summary_en ? `<i>${esc(tidy(es && e.summary_es ? e.summary_es : e.summary_en))}</i>` : ''}</span><em>${esc(KL[e.kind] || '')}</em>${closeTag(h)}`; }).join('')}</div>`).join('')}</div>${edit ? '<p style="margin:0;font-size:13px;color:#4a4a42">The calendar comes from Events in the dashboard: public events, apart from ideas and those that are on hold or past.</p>' : ''}</section>`;
     } else if (b.kind === 'event_detail') {
       const e = allEvents.find((x) => x.title_en === d.event);
-      const rows = e ? [[es ? 'Cuándo' : 'When', e.date_note || e.starts_on], [es ? 'Entradas' : 'Tickets', e.price_note], [es ? 'Dónde' : 'Where', fact('address')]].filter((x) => x[1]) : [];
-      body += `<section style="background:#F0A33A"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye" style="color:#7a2a31"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}${e && e.ticket_url ? `<a class="btn" href="${esc(e.ticket_url)}" style="align-self:flex-start">${es ? 'Comprar entradas' : 'Get tickets'}</a>` : `<span class="btn" style="align-self:flex-start;opacity:.85">${es ? 'Entradas próximamente' : 'Tickets on sale soon'}</span>`}</div><div class="flist" style="background:#FFFCF5;border-radius:12px;padding:8px 24px;border:0">${rows.map(([k, v]) => `<div class="frow" style="grid-template-columns:120px minmax(0,1fr)"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div></div>${edit ? '<p class="wrap" style="margin:0;padding-top:0;font-size:13px;color:#4a4a42">Dates, prices and the ticket link come from this event in Events.</p>' : ''}</section>`;
+      const rows = e ? [[es ? 'Cuándo' : 'When', fmtDates(e, es)], [es ? 'Entradas' : 'Tickets', e.price_note], [es ? 'Dónde' : 'Where', fact('address')]].filter((x) => x[1]) : [];
+      body += `<section style="background:#F0A33A"><div class="wrap split"><div style="display:flex;flex-direction:column;gap:14px">${T('p', 'eyebrow', 'class="eye" style="color:#7a2a31"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'text', 'style="font-size:18px;line-height:1.6;margin:0"')}${e && e.ticket_url ? `<a class="btn" href="${esc(e.ticket_url)}" style="align-self:flex-start">${es ? 'Comprar entradas' : 'Get tickets'}</a>` : `<span class="btn" style="align-self:flex-start;opacity:.85">${es ? 'Entradas próximamente' : 'Tickets on sale soon'}</span>`}${e && seriesPage(e.series) ? `<a href="${esc(seriesPage(e.series))}" style="color:#191919;font-weight:700">${es ? 'Ver toda la serie' : `See all the ${esc(e.series)}`} →</a>` : ''}</div><div class="flist" style="background:#FFFCF5;border-radius:12px;padding:8px 24px;border:0">${rows.map(([k, v]) => `<div class="frow" style="grid-template-columns:120px minmax(0,1fr)"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div></div>${edit ? '<p class="wrap" style="margin:0;padding-top:0;font-size:13px;color:#4a4a42">Dates, prices and the ticket link come from this event in Events.</p>' : ''}</section>`;
     } else if (b.kind === 'map') {
       body += `<section class="wrap" style="display:flex;flex-direction:column;gap:24px;padding-bottom:40px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div>${mapHtml(es, 'map' + b.id)}</section>`;
     } else if (b.kind === 'team') {
-      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="team">${[1, 2, 3, 4, 5, 6].filter((i) => d['n' + i]).map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:1/1;border-radius:50%;'); return `<div class="tm">${p.open}${p.label}</div>${T('b', 'n' + i, 'class="serif"')}${T('span', 'r' + i)}</div>`; }).join('')}</div></section>`;
+      body += `<section class="wrap" style="display:flex;flex-direction:column;gap:28px"><div style="display:flex;flex-direction:column;gap:12px;max-width:760px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${T('p', 'intro', 'style="font-size:18px;line-height:1.55;margin:0"')}</div><div class="team">${[1, 2, 3, 4, 5, 6].filter((i) => d['n' + i]).map((i) => { const p = photo(b, d, 'p' + i, 'p' + i + '_label', '', 'aspect-ratio:1/1;border-radius:50%;'); return `<div class="tm">${edit || p.has ? `${p.open}${p.label}</div>` : ''}${T('b', 'n' + i, 'class="serif"')}${T('span', 'r' + i)}</div>`; }).join('')}</div></section>`;
     } else if (b.kind === 'faq') {
-      const items = String((es && d.items_es) ? d.items_es : (d.items_en || '')).split('\n').filter((x) => x.includes('|')).map((x) => x.split('|').map((y) => y.trim()));
+      const items = String((es && d.items_es) ? d.items_es : (d.items_en || '')).split('\n').filter((x) => x.includes('|')).map((x) => x.split('|').map((y) => y.trim())).map(([q, a]) => [q, edit ? a : tidy(a)]).filter(([, a]) => edit || a);
       body += `<section${d.bg === 'white' ? ' style="background:#F5EEDB"' : ''}><div class="wrap" style="display:flex;flex-direction:column;gap:20px;max-width:900px">${T('p', 'eyebrow', 'class="eye"')}${T('h2', 'title', 'class="serif big"')}${edit ? `<p style="margin:0;font-size:13px;color:#4a4a42">One question per line: question | answer</p>${T('div', 'items', 'class="rows" style="background:#fff;border:1px dashed #cfc8a6;padding:12px;border-radius:8px;line-height:1.7"', true)}` : `<div class="faqs">${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a || '')}</p></details>`).join('')}</div>`}</div></section>`;
     } else if (b.kind === 'contact_form') {
       const phone = fact('phone');
@@ -623,15 +684,17 @@ ${facts2.length ? `<dl>${facts2.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}
     editBar = `<div id="ebar" role="toolbar" aria-label="Edit mode"><select id="epage" aria-label="Go to page">${pl.map((x) => `<option value="${esc(x.slug)}"${x.slug === slug ? ' selected' : ''}>${esc(x.title_en)}${x.nd ? ' •' : ''}</option>`).join('')}</select><span class="eblang"><a href="/preview/${esc(slug)}?edit=1&lang=en" class="${es ? '' : 'on'}">EN</a><a href="/preview/${esc(slug)}?edit=1&lang=es" class="${es ? 'on' : ''}">ES</a></span><button type="button" id="epub" data-n="${n}">Publish</button><button type="button" id="epuball" data-p="${pl.filter((x) => x.nd).length}" title="Publish the drafts on every page">All pages</button></div>`;
   }
   const menu = MENU.map(([t, h]) => `<a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>`).join('');
-  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
-${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${menu}</nav>${edit ? '<div style="width:450px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
+  const topMenu = MENU.map(([t, h]) => `<span class="mitem"><a href="${h}">${esc(es ? MENU_ES[t] : t)}</a>${SUB[h] ? `<span class="msub">${SUB[h].map(([n, u, ne]) => `<a href="${u}">${esc(es ? ne : n)}</a>`).join('')}</span>` : ''}</span>`).join('');
+  return `<!doctype html><html lang="${es ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${UNLISTED.includes(slug) ? '<meta name="robots" content="noindex,nofollow">' : ''}<title>${esc(page.title_en)} · Finca La Lola</title><link rel="icon" href="/favicon.png">${FONTS}<style>${SITE_CSS}${edit ? EDIT_CSS : ''}</style></head><body data-slug="${esc(slug)}" data-lang="${es ? 'es' : 'en'}">
+${edit ? editBar : ''}<header class="site"><a class="logo" href="/"><span>Finca La Lola</span></a><nav>${topMenu}</nav>${edit ? '<div style="width:450px" aria-hidden="true"></div>' : `<div style="display:flex;align-items:center;gap:14px"><span style="font-size:14px;color:#4a4a42"><b style="color:#191919">${es ? 'ES' : 'EN'}</b></span><a class="btn" href="/stay" style="padding:12px 20px;font-size:15px">${es ? 'Reservar' : 'Book a stay'}</a></div>`}</header>
 ${body}
-<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}</div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
+<footer class="site"><div class="band1"></div><div class="cols"><div class="fcol"><span class="serif" style="font-size:30px;line-height:1.15;color:#FBF8EF;margin-bottom:6px">Finca La Lola</span><span>Venta Aguas Malas, A-7200<br>29315 Archidona, Málaga</span><a href="mailto:info@fincalalola.com">info@fincalalola.com</a></div><div class="fcol"><b>${es ? 'Explora' : 'Explore'}</b>${menu}<a href="/host">${es ? 'Organiza tu retiro' : 'Run your retreat here'}</a><a href="/adentra">Adentra</a></div><div class="fcol"><b>${es ? 'Amigos de La Lola' : 'Friends of La Lola'}</b><span>${es ? 'Noticias, fechas y un 10% de descuento en tus reservas de 2027.' : 'News, dates and 10% off your 2027 bookings.'}</span><a class="fbtn" href="/#friends">${es ? 'Hazte Amigo' : 'Become a Friend'}</a></div></div><div class="fbase"><span>© Osiris Retreats S.L.</span><a href="/privacy">${es ? 'Privacidad' : 'Privacy'}</a><a href="/terms">${es ? 'Condiciones de reserva' : 'Booking terms'}</a></div></footer>
 ${!edit && kinds.has('friends') ? FRIENDS_JS : ''}
 ${kinds.has('activities') || kinds.has('calendar') ? ACTS_JS : ''}
 ${!edit ? TAG_JS : ''}
+${!edit && body.includes('data-film=') ? FILM_JS : ''}${!edit && body.includes('data-yt=') ? VIDEO_JS : ''}${!edit && body.includes('class="gph"') ? GALLERY_JS : ''}${!edit && body.includes('data-copy') ? WORDS_JS : ''}
 ${!edit && kinds.has('contact_form') ? ENQ_JS : ''}
-${liveView ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">La Casera</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}
+${liveView ? `<div style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;width:max-content;max-width:94vw;background:#3B4E3E;color:#F1EFDC;font:600 14px Figtree,sans-serif;padding:10px 12px 10px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(25,25,25,.28);display:flex;gap:14px;align-items:center">Published version: what visitors will see <a href="/admin/website?page=${esc(slug)}" style="color:#191919;background:#F0A33A;text-decoration:none;border-radius:999px;padding:7px 14px">Edit this page</a><a href="/admin" style="color:#F1EFDC">La Casera</a></div><script>document.querySelectorAll('a[href^="/"]').forEach(function(a){var h=a.getAttribute('href');if(/^[/](live|admin|media|preview|cdn-cgi)/.test(h))return;var u=new URL(h,location.origin);var s=u.pathname.replace(/^[/]+|[/]+$/g,'')||'home';a.setAttribute('href','/live/'+s+u.search+u.hash);});</script>` : ''}
 ${edit ? QUICK_UPLOAD_JS + '<div id="toast"></div><div id="picker"><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Choose a photo</b><button data-close="1" style="font:inherit;border:0;background:none;font-size:22px;cursor:pointer">×</button></div><div style="display:flex;gap:10px;margin-top:10px;align-items:center;flex-wrap:wrap"><input id="psearch" type="search" placeholder="Search photos: pool, Domo, food…" style="font:inherit;flex:1 1 260px;padding:10px 12px;border:1px solid #cfc8a6;border-radius:8px"><label class="pup">Upload new<input id="pfile" type="file" accept="image/*" multiple hidden></label></div><p id="pupmsg" style="margin:8px 0 0;font-size:14px;color:#3B4E3E"></p><div class="grid"></div><p style="font-size:13px;color:#4a4a42;margin:12px 0 0">Photos matching this spot\'s tags come first (green edge). Upload new ones here: they are made web-sized, tagged for this spot and described automatically.</p></div></div>' + editScript() : ''}
 </body></html>`;
 }

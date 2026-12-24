@@ -1,6 +1,6 @@
 // What a teacher sees: the day told as a story, dates to choose from, sessions to name, and how it's shared.
 // The look was agreed with Jordan on 24 December 2026. It should read like the page we'd sell the day from, not like a form.
-import { esc } from './lib.js';
+import { esc, PROPOSAL_FONTS } from './lib.js';
 
 const W = {
   en: { ok: 'Works for me?', yes: '✓ Works for me', none: 'None of these?', other: 'Write a date you’d love', we: 'We look after', you: 'You bring', pay: 'For your time', saving: 'Saving…', saved: 'Saved for Jordan. You can change it any time.', failed: 'That didn’t save. Check your connection and we’ll try again.', pdf: 'Save as PDF' },
@@ -49,7 +49,7 @@ export function teacherPage(d, lang, { pic, name = '', answers = {}, save = '', 
   const slot = (id, label, value) => `contenteditable="true" role="textbox" spellcheck="true" data-slot="${esc(id)}" aria-label="${esc(label)}" data-p="${esc(label)}">${esc(value)}<`;
   const said = answers.slots || {}, picked = new Set(answers.dates || []), timed = d.flow.some((x) => x.time), col = (h, L) => (L.length ? `<div><h2>${h}</h2>${paras(L)}</div>` : ''), three = col(w.we, d.we) + col(w.you, d.you) + col(w.pay, d.pay), last = d.wide;
   const greet = name ? `${name},` : d.greeting;
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(d.title)} · Finca La Lola</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cinzel+Decorative&family=Figtree:wght@400;600;700&display=swap"><style>${CSS}</style></head><body>
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(d.title)} · Finca La Lola</title>${PROPOSAL_FONTS}<style>${CSS}</style></head><body>
 <header class="hero">${img(d.hero)}<div><span class="brand">Finca La Lola</span><h1${d.title.length > 12 ? ' class="long"' : ''}>${esc(d.title)}</h1>${d.under ? `<p class="with">${esc(d.under)}</p>` : ''}<p class="date">${d.date_line.map(esc).join('<br>')}</p></div></header>
 ${d.letter.length ? `<section class="w note"><div>${greet ? `<p>${esc(greet)}</p>` : ''}${paras(d.letter)}<p class="sig">${esc(d.sign)}</p></div></section>` : ''}
 <main>${d.story.length ? `<div>${d.story.map((x) => `<section class="m${x.photo.k ? '' : ' bare'}">${x.photo.k ? `<figure>${img(x.photo)}</figure>` : ''}<div>${when(x.time)}${x.heading ? `<h2>${esc(x.heading)}</h2>` : ''}${paras(x.text)}</div></section>`).join('')}</div>` : ''}
