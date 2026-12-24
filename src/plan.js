@@ -4,6 +4,7 @@ import { dmy } from './ui.js';
 import { taskLine, taskPopup, TASK_CSS } from './tasks.js';
 import { esc, html, redirect } from './lib.js';
 import { dayIn } from './social.js';
+import { exportRoutes } from './plan-export.js';
 
 const PURPOSES = ['retreats', 'stays', 'events'];
 const CSTATUS = ['idea', 'planned', 'running', 'done'];
@@ -41,6 +42,38 @@ function cleanTargets(t) {
     enquiries: { rate: n(q.rate, 1000), start: n(q.start), from: date(q.from), by: date(q.by), note: text(q.note, 4000) },
     sources: L(t.sources).map((x) => ({ name: text(x.name, 200) || 'New source', expected: n(x.expected), what: text(x.what, 1000), basis: text(x.basis, 1000), match: text(x.match, 500) })),
   };
+}
+
+// The targets as saved, or an empty set to start from.
+export function planTargets(saved, y = new Date().getUTCFullYear()) {
+  let t = null; try { t = cleanTargets(JSON.parse(saved || 'null')); } catch (e) { t = null; }
+  return t || { targets: [], enquiries: { rate: 15, start: 0, from: today(), by: `${y}-06-30`, note: null }, sources: [] };
+}
+async function tallyRows(env, y) {
+  const books = await all(env, `SELECT id, COALESCE(title, 'Booking') AS title, kind, start_date, end_date, status, substr(created_at, 1, 10) AS made FROM bookings WHERE status <> 'cancelled' AND kind IN ('venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental') AND start_date BETWEEN ? AND ? ORDER BY start_date`, `${y - 1}-01-01`, `${y + 1}-12-31`);
+  const enqs = await all(env, `SELECT substr(COALESCE(received_on, created_at), 1, 10) AS d, lower(COALESCE(channel, '') || ' ' || COALESCE(campaign_source, '') || ' ' || COALESCE(source, '')) AS s FROM enquiries WHERE stream IN ${HIRE} AND substr(COALESCE(received_on, created_at), 1, 10) >= ? ORDER BY 1`, `${y - 2}-01-01`);
+  return { books, enqs };
+}
+// How many are booked and how many enquiries there are, for the export. The same sums as in CLIENT below: change both together.
+export async function makeTallies(env, y) {
+  const D = { ...(await tallyRows(env, y)), today: today() };
+  const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), sum = (a) => a.reduce((x, n) => x + n, 0);
+  const hits = (t) => D.books.filter((b) => (t.counts === 'house') === (b.kind === 'rental') && t.from && t.to && b.start_date >= t.from && b.start_date <= t.to);
+  const amount = (t, l) => (t.counts === 'house' ? sum(l.map((b) => (b.end_date ? Math.max(0, days(b.start_date, b.end_date)) / 7 : 0))) : l.length);
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const tally = (t) => { const h = hits(t), n = r1(amount(t, h.filter((b) => b.status !== 'provisional'))); return { all: h, booked: n, held: Math.max(0, r1(amount(t, h) - n)), left: Math.max(0, r1(t.target - n)) }; };
+  const sums = (T) => {
+    const q = T.enquiries, rt = T.targets.filter((t) => t.counts !== 'house'), seen = new Set();
+    for (const t of rt) for (const b of tally(t).all) if (b.status !== 'provisional' && q.from && b.made >= q.from) seen.add(b.id);
+    const got = D.enqs.filter((x) => q.from && x.d >= q.from), want = sum(rt.map((t) => Math.ceil(tally(t).left))) + seen.size, need = Math.ceil(want * q.rate), have = q.start + got.length;
+    return { got, want, need, have, find: Math.max(0, need - have) };
+  };
+  const bySource = (T) => {
+    const words = T.sources.map((x) => String(x.match || '').toLowerCase().split(',').map((w) => w.trim()).filter(Boolean)), other = words.findIndex((w) => !w.length), n = T.sources.map(() => 0);
+    for (const g of sums(T).got) { const i = words.findIndex((w) => w.some((k) => g.s.includes(k))), at = i < 0 ? other : i; if (at >= 0) n[at]++; }
+    return { n };
+  };
+  return { tally, sums, bySource };
 }
 
 const costRow = (r) => ({ id: r.id, campaign_id: r.source_id, name: r.name, months: JSON.parse(r.months), state: r.state });
@@ -223,6 +256,7 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
     const r = parts[2] === 'delete' ? await remove(env, d) : parts[2] === 'save' ? await save(env, d) : null;
     return r ? json(r) : json({ error: 'That could not be saved' }, 400);
   }
+  if (parts[2] === 'export') return exportRoutes({ env, url, parts, email, layout });
   if (parts[2]) return html('Not found', 404);
   const now = new Date(), qy = url.searchParams.get('year');
   const y = /^20\d\d$/.test(qy || '') ? Number(qy) : now.getUTCFullYear() + (now.getUTCMonth() === 11 ? 1 : 0);
@@ -242,10 +276,8 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   const spent = await count("SELECT m.campaign_id AS cid, sum(m.amount_eur - m.iva_eur) AS n FROM money m JOIN campaigns c ON c.id = m.campaign_id WHERE m.type = 'normal' AND m.direction = 'out' AND c.year = ? GROUP BY 1");
   for (const c of campaigns) c.r = { enquiries: (enq.get(c.id) || {}).n || 0, proposals: (enq.get(c.id) || {}).p || 0, bookings: (bk.get(c.id) || {}).n || 0, value: (bk.get(c.id) || {}).v || 0, spent: (spent.get(c.id) || {}).n || 0 };
   // For the targets: bookings by date and type, and retreat enquiries by day and where they came from. No names of people who asked.
-  const books = await all(env, `SELECT id, COALESCE(title, 'Booking') AS title, kind, start_date, end_date, status, substr(created_at, 1, 10) AS made FROM bookings WHERE status <> 'cancelled' AND kind IN ('venue_hire', 'flexible_retreat', 'exclusive_hire', 'rental') AND start_date BETWEEN ? AND ? ORDER BY start_date`, `${y - 1}-01-01`, `${y + 1}-12-31`);
-  const enqs = await all(env, `SELECT substr(COALESCE(received_on, created_at), 1, 10) AS d, lower(COALESCE(channel, '') || ' ' || COALESCE(campaign_source, '') || ' ' || COALESCE(source, '')) AS s FROM enquiries WHERE stream IN ${HIRE} AND substr(COALESCE(received_on, created_at), 1, 10) >= ? ORDER BY 1`, `${y - 2}-01-01`);
-  let targets = null; try { targets = cleanTargets(JSON.parse((plan && plan.targets) || 'null')); } catch (e) { targets = null; }
-  targets = targets || { targets: [], enquiries: { rate: 15, start: 0, from: today(), by: `${y}-06-30`, note: null }, sources: [] };
+  const { books, enqs } = await tallyRows(env, y);
+  const targets = planTargets(plan && plan.targets, y);
   const years = [...new Set([...(await all(env, 'SELECT DISTINCT year FROM campaigns')).map((r) => r.year), now.getUTCFullYear(), now.getUTCFullYear() + 1, y])].sort();
   const data = JSON.stringify({ year: y, today: today(), first: a, last: monday(z), plan: { aim: (plan && plan.aim) || '', notes: (plan && plan.notes) || '' }, targets, books, enqs, campaigns, weeks, posts, jobs, costs, loose }).replace(/</g, '\\u003c');
   const empty = !campaigns.length && !weeks.length && !jobs.length;
@@ -255,7 +287,7 @@ export async function planRoutes({ env, request, url, parts, method, email, layo
   return layout('Marketing plan', 'marketing', email, `${CSS}
 <nav class="pgbar pgtabs pl-t noprint" aria-label="Plan">${[['overview', 'Overview'], ['campaigns', 'Campaigns'], ['calendar', 'Calendar'], ['targets', 'Targets'], ['notes', 'Aim & notes']].map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('')}<a href="/admin/social">Posts</a><span id="pl-s" aria-live="polite">Saved</span></nav>
 <div class="top"><div><h1>Marketing plan</h1><p class="lead">Campaigns, what happens each week, posts and costs. Change anything here and it saves itself.</p></div>
-<form class="yr" method="get" action="/admin/marketing">${years[i - 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i - 1]}" aria-label="Year before">‹</a>` : ''}<select name="year" aria-label="Year" onchange="this.form.submit()">${years.map((v) => `<option${v === y ? ' selected' : ''}>${v}</option>`).join('')}</select>${years[i + 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i + 1]}" aria-label="Year after">›</a>` : ''}</form></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><a class="btn2 i i-download" href="/admin/marketing/export?year=${y}">Export</a><form class="yr" method="get" action="/admin/marketing">${years[i - 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i - 1]}" aria-label="Year before">‹</a>` : ''}<select name="year" aria-label="Year" onchange="this.form.submit()">${years.map((v) => `<option${v === y ? ' selected' : ''}>${v}</option>`).join('')}</select>${years[i + 1] ? `<a class="btn2" href="/admin/marketing?year=${years[i + 1]}" aria-label="Year after">›</a>` : ''}</form></div></div>
 ${err ? `<div class="note" style="background:#f3d6d8">${esc(err)} Nothing has gone in.</div>` : ''}${ld.length === 5 && ld.every(Number.isFinite) ? `<div class="note" style="background:#dfe7d8">${ld.some(Boolean) || url.searchParams.get('changed') ? `Loaded: ${ld[0]} campaigns, ${ld[1]} weeks, ${ld[2]} jobs, ${ld[3]} posts and ${ld[4]} costs.` : 'Nothing new to load.'} Anything already here was left alone.${Number(url.searchParams.get('changed')) ? ` ${Number(url.searchParams.get('changed'))} corrections made to wording and jobs.` : ''}${url.searchParams.get('kept') ? ` These have been edited, so their wording was not changed: ${esc(url.searchParams.get('kept'))}.` : ''}</div>` : ''}
 <div id="pl-week">${await marketingPanel(env, `/admin/marketing?year=${y}`)}</div>
 ${empty ? `<section class="panel"><h2>Start the ${y} plan</h2><p style="margin:0 0 12px">Load the plan file from the Marketing chat, or start with a campaign below.</p>${up}</section>` : ''}
