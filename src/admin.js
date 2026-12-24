@@ -1,4 +1,5 @@
 // The dashboard. Every route here is only reached after Cloudflare Access has signed the person in.
+import { isShowing, setShowing, showingPage, SHOW_BUTTON } from './showing.js';
 import { eventsPage, saveEventStatus } from './events.js';
 import { claudeRoutes } from './claude.js';
 import { esc, html, json, redirect, FONTS } from './lib.js';
@@ -47,7 +48,8 @@ a{color:${G}}
 .side .me i{flex:none;width:38px;height:38px;border-radius:50%;background:${LY};color:${R};font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center}
 .side .me b{display:block;font-size:15px}.side .me span{display:block;font-size:12px;color:${LY};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
 .side .melinks{display:flex;gap:8px}.side .melinks a{flex:1;text-align:center;font-size:13px;color:#F1EFDC;text-decoration:none;border:1px solid rgba(241,239,220,.4);border-radius:8px;padding:7px 6px}
-.side .melinks a:hover{background:#7a2a31}
+.side .melinks a:hover{background:#7a2a31}.side .melinks{flex-wrap:wrap}.side .melinks form{flex:1 1 100%}.side .showbtn{font:inherit;width:100%;font-size:13px;color:#F1EFDC;background:none;border:1px solid rgba(241,239,220,.4);border-radius:8px;padding:7px 6px;cursor:pointer}.side .showbtn:hover{background:#7a2a31}
+.side div.grp .sec{cursor:default;font-size:15px}.side div.grp .sec::after{display:none}.side div.grp .sec:hover{background:none}.side .showon{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:14px;font-weight:600;color:#F1EFDC}.side .showon button{font:inherit;color:#191919;background:#F1DDA9;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 .shell.full main{padding:0;gap:0}
 .shell.full iframe{display:block;width:100%;height:100vh;border:0;background:#FBF8EF}
 main{flex:999 1 560px;min-width:0;padding:32px;display:flex;flex-direction:column;gap:22px}
@@ -139,9 +141,12 @@ function nav(active, email) {
   return `<nav class="side" aria-label="Main menu">
 <a class="brand" href="/admin"><span>Finca La Lola</span><small>La Casera</small></a>
 ${sections}
-<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks"><a href="/cdn-cgi/access/logout">Sign out</a></div></div>
+<div class="who"><div class="me"><i aria-hidden="true">${esc(firstName(email).charAt(0))}</i><div><b>${esc(firstName(email))}</b><span>${esc(email)}</span></div></div><div class="melinks">${SHOW_BUTTON}<a href="/cdn-cgi/access/logout">Sign out</a></div></div>
 </nav>`;
 }
+
+// The page frame without the real menu or the Add or change button, for showing.js.
+const showFrame = (title, menu, content) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · La Casera · Finca La Lola</title><link rel="icon" href="/favicon.png"><meta name="theme-color" content="#A73E46">${FONTS}<style>${CSS}${UI_CSS}${ICON_CSS}</style></head><body><div class="shell">${menu}<main>${content}</main></div><script>${UI_JS}</script></body></html>`;
 
 async function layoutAsync(env, title, active, email, content) {
   [nav.review, nav.wrote] = await Promise.all([reviewCount(env), wroteCount(env)]);
@@ -337,6 +342,8 @@ async function websitePage(env, email, url) {
 }
 
 export async function handleAdmin(request, env, url, email) {
+  if (url.pathname === '/admin/showing' && request.method === 'POST') return setShowing((await request.formData()).get('on') === '1');
+  if (isShowing(request)) return showingPage(request, env, url, showFrame);
   const path = url.pathname.replace(/\/+$/, '') || '/admin';
   const parts = path.split('/').filter(Boolean); // ['admin', ...]
   const method = request.method;
